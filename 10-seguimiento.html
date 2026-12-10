@@ -1,0 +1,1477 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Seguimiento · Visión por computador · Visión por computador</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Cómo una computadora interpreta imágenes: filtros y bordes, características y correspondencias, geometría de cámaras y calibración, estéreo y reconstrucción 3D, flujo óptico, seguimiento, segmentación y detección de objetos, con una app que usa la cámara del lector.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous" referrerpolicy="no-referrer">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="seguimiento">
+<header class="topbar"><a class="brand" href="index.html">Visión por <b>computador</b></a><span class="eyebrow">Curso visual e interactivo · Computación</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 10 DE 11</span><h1>Seguimiento de objetos</h1><p class="lede">La sustracción de fondo del capítulo anterior entrega, cuadro por cuadro, cajas anónimas: no sabe si la caja de ahora es la ficha de hace un instante. Este capítulo les pone identidad. Parte de los seguidores clásicos (plantillas, mean shift, KLT), construye el seguimiento por detección, deduce el filtro de Kalman de velocidad constante con números reales, asocia detecciones con IoU y el método húngaro (*Hungarian method*), compara SORT, DeepSORT y ByteTrack, mide qué pasa cuando dos fichas se tapan y cómo se evalúa un seguidor, y termina con lo que pedía la app desde el principio: contar cuántos objetos cruzan una línea dibujada sobre la cámara, en cada sentido.</p></header>
+<p class="aviso-curado" role="note">El material de Computación está en proceso de curado: puede tener errores.</p>
+<section><h2>Seguir un objeto: plantillas, <i>mean shift</i> y KLT</h2><div class="analogia"><b>Imagínalo así</b><p>Estás en una estación de tren y una amiga te espera con un abrigo rojo. No necesitas reconocerla de nuevo en cada instante: sabes dónde estaba hace un segundo, sabes que camina a paso normal y buscas el abrigo rojo cerca de donde debería estar. Seguir es eso: <b>no</b> volver a buscar en toda la imagen, sino buscar cerca de donde la predicción dice que estará, y quedarte con la misma identidad.</p></div><div class="prose"><p><b>Detectar</b> responde «¿qué hay en este cuadro?». <b>Seguir</b> (<i>tracking</i>) responde otra cosa: «¿cuál de lo que hay es el que ya conocía?». Detectar da cajas sin nombre; seguir les da una <b>identidad</b> (un número, <i>ID</i>) que se conserva a lo largo del video, y de la identidad salen la trayectoria, la velocidad y la cuenta de objetos distintos. Contar cuántas fichas cruzan una línea no es lo mismo que contar cuántas cajas aparecen sobre ella: una ficha puede estar en 20 cuadros seguidos y ser una sola.</p><p>Antes de las redes de detección había tres familias de seguidores de un objeto que se escoge a mano en el primer cuadro:</p><ul><li><b>Seguimiento por plantilla</b> (<i>template matching</i>): se recorta el objeto del primer cuadro y en el siguiente se busca la posición donde la imagen más se le parece, por la correlación o por la suma de diferencias cuadradas. Es simple y falla si el objeto rota, cambia de tamaño o de brillo.</li><li><b><i>Mean shift</b></i> (Comaniciu, Ramesh y Meer, 2000): el objeto se describe por el histograma de color de su región (el del <a href="01-imagenes-como-datos.html">capítulo 1</a>) y en cada cuadro la ventana se mueve hacia donde el histograma se parece más, subiendo por el «mapa de probabilidad» del color con pasos hacia el centro de masa, hasta que deja de moverse. <b>CamShift</b> (<i>Continuously Adaptive Mean Shift</i>, Bradski, 1998) lo adapta para que la ventana cambie de tamaño y orientación. Tolera rotaciones y deformaciones, pero se confunde si el fondo tiene el mismo color.</li><li><b>KLT</b> (Kanade-Lucas-Tomasi): el flujo óptico del <a href="09-flujo-optico.html">capítulo 9</a> aplicado a unas cuantas esquinas del objeto, que se siguen de cuadro en cuadro. Es preciso y rápido, pero cada punto es independiente: los puntos se pierden con las <b>oclusiones</b> (<i>occlusions</i>, cuando otro objeto tapa al que se sigue) y no hay noción de «el objeto» como un todo.</li></ul><p>Los tres comparten una limitación: seguir lo que <b>tú</b> escogiste en el primer cuadro. No saben cuándo aparece un objeto nuevo ni cuándo uno sale, y si lo pierden no se recuperan. Para un sistema que debe contar lo que cruza una línea, con objetos que entran y salen, hace falta otra estructura.</p></div></section>
+<section><h2>Seguimiento por detección: detectar en cada cuadro y asociar</h2><div class="prose"><p>La estructura que dominó el área en la última década se llama <b>seguimiento por detección</b> (<i>tracking by detection</i>) y separa el problema en dos:</p><ol class="steps"><li><span><b>Un detector</b> produce, en cada cuadro, una lista de cajas. Puede ser la sustracción de fondo del capítulo 9, un detector clásico o una red como las del <a href="08-deteccion-de-objetos.html">capítulo 8</a>. Al seguidor le da lo mismo cómo se obtuvieron: solo ve cajas.</span></li><li><span><b>Un seguidor</b> mantiene una lista de <b>pistas</b> (<i>tracks</i>), cada una con su identidad y su estado (posición, velocidad), y en cada cuadro decide qué caja nueva corresponde a qué pista.</span></li></ol><p>Cada cuadro repite el ciclo que muestra la figura: <b>predecir</b> dónde debería estar cada pista, <b>asociar</b> las cajas detectadas con las predicciones y <b>actualizar</b> las pistas con lo que se vio. Los casos que no encajan tienen su regla: una caja sin pista crea una <b>pista nueva</b> (tentativa, porque puede ser un falso positivo), una pista sin caja sigue <b>a ciegas</b> con su predicción un número limitado de cuadros, y una pista que lleva demasiado a ciegas se borra.</p></div><figure class="fig fig-flujo" id="10-diagrama-1"><div class="lienzo"><svg viewBox="0 0 860 400" style="min-width:760px" role="img" aria-label="Ciclo del seguimiento por detección en cada cuadro. Se predice la posición de cada pista con el filtro de Kalman, se asocian las detecciones con las predicciones usando IoU y el método húngaro, y se actualizan las pistas emparejadas. Las detecciones sin pista crean pistas nuevas, las pistas sin detección siguen a ciegas con la predicción y se borran después de diez cuadros seguidos sin detección. Cuando una pista confirmada cruza la línea de conteo, se suma al contador." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f10diagrama1-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--good)"/></marker><marker id="f10diagrama1-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f10diagrama1-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">EL CICLO DE CADA CUADRO: PREDECIR, ASOCIAR, ACTUALIZAR</text>
+<text x="380" y="52" class="t t-s t-b" text-anchor="start">Cuadro nuevo</text>
+<rect x="380" y="62" width="170" height="52" rx="8" class="caja"/>
+<text x="465" y="85" class="t t-s t-b" text-anchor="middle">Detecciones</text>
+<text x="465" y="102" class="t t-xs t-m" text-anchor="middle">cajas del cuadro k</text>
+<path d="M465 114L465 146" class="ln" style="stroke-width:2" marker-end="url(#f10diagrama1-m)"/>
+<rect x="20" y="150" width="150" height="80" rx="8" class="caja"/>
+<text x="95" y="182" class="t t-s t-b" text-anchor="middle">Pistas vivas</text>
+<text x="95" y="199" class="t t-xs t-m" text-anchor="middle">del cuadro anterior</text>
+<text x="95" y="214" class="t t-xs t-m" text-anchor="middle">estado (x, y, vx, vy)</text>
+<rect x="210" y="150" width="130" height="80" rx="8" class="caja" style="fill:var(--accent-soft)"/>
+<text x="275" y="182" class="t t-s t-b" text-anchor="middle">1. Predecir</text>
+<text x="275" y="199" class="t t-xs t-m" text-anchor="middle">Kalman: x ← x + v·Δt</text>
+<text x="275" y="214" class="t t-xs t-m" text-anchor="middle">Δt = 1/15 s</text>
+<rect x="380" y="150" width="170" height="80" rx="8" class="caja" style="fill:var(--accent-soft)"/>
+<text x="465" y="182" class="t t-s t-b" text-anchor="middle">2. Asociar</text>
+<text x="465" y="199" class="t t-xs t-m" text-anchor="middle">IoU entre cajas + húngaro</text>
+<text x="465" y="214" class="t t-xs t-m" text-anchor="middle">IoU mínimo 0,3</text>
+<rect x="620" y="150" width="220" height="80" rx="8" class="caja" style="fill:var(--accent-soft)"/>
+<text x="730" y="187" class="t t-s t-b" text-anchor="middle">3. Actualizar</text>
+<text x="730" y="204" class="t t-xs t-m" text-anchor="middle">Kalman con la medición</text>
+<path d="M170 190L206 190" class="ln" style="stroke-width:2" marker-end="url(#f10diagrama1-m)"/>
+<path d="M340 190L376 190" class="ln" style="stroke-width:2" marker-end="url(#f10diagrama1-m)"/>
+<path d="M550 190L616 190" class="ln" style="stroke-width:2" marker-end="url(#f10diagrama1-m)"/>
+<text x="583" y="180" class="t t-xs t-m" text-anchor="middle">pares</text>
+<path d="M430 230L340 266" class="ln" style="stroke-width:2" marker-end="url(#f10diagrama1-g)"/>
+<path d="M500 230L610 266" class="ln" style="stroke-width:2" marker-end="url(#f10diagrama1-w)"/>
+<rect x="250" y="268" width="180" height="52" rx="8" class="caja"/>
+<text x="340" y="291" class="t t-s t-b" text-anchor="middle">Detección sin pista</text>
+<text x="340" y="308" class="t t-xs t-m" text-anchor="middle">→ pista nueva (tentativa)</text>
+<rect x="500" y="268" width="220" height="52" rx="8" class="caja"/>
+<text x="610" y="291" class="t t-s t-b" text-anchor="middle">Pista sin detección</text>
+<text x="610" y="308" class="t t-xs t-m" text-anchor="middle">sigue a ciegas con la predicción</text>
+<text x="340" y="340" class="t t-s t-b k-good" text-anchor="middle">3 aciertos seguidos → confirmada</text>
+<text x="610" y="340" class="t t-s t-b k-warm" text-anchor="middle">edad ciega &gt; 10 cuadros → se borra</text>
+<rect x="20" y="358" width="820" height="32" rx="8" class="caja"/>
+<text x="34" y="378" class="t t-s" text-anchor="start">Después: si una pista confirmada cruza la línea x = 160, el contador A→B o B→A sube en uno.</text>
+</svg></div><figcaption><b>El ciclo de cada cuadro.</b> Las pistas vivas se predicen con el filtro de Kalman (Δt = 1/15 s); las detecciones del cuadro se asocian con las predicciones usando IoU y el método húngaro (IoU mínimo 0,3). Los pares actualizan el filtro con la medición. Una detección sin pista crea una pista tentativa, que se confirma con 3 aciertos seguidos; una pista sin detección sigue a ciegas con la predicción y se borra si pasa más de 10 cuadros sin ver nada. Al final, las pistas confirmadas que cruzan la línea de conteo suben el contador.</figcaption></figure><div class="prose"><p>Los parámetros de partida del curso, que usan los laboratorios y la práctica, son: <b>IoU mínimo 0,3</b>, <b>3 aciertos</b> para confirmar una pista, <b>10 cuadros</b> a ciegas como máximo y un filtro de Kalman de velocidad constante con <b>Δt = 1/15 s</b>. El filtro es el tema de la sección siguiente.</p></div></section>
+<section><h2>Predecir la posición siguiente: el filtro de Kalman a fondo está en Robótica</h2><div class="analogia"><b>Imagínalo así</b><p>Sabes que tu amiga camina a 1,4 m/s hacia la salida y la perdiste de vista dos segundos detrás de una columna. No dices «no sé dónde está»: dices «a unos 3 metros más allá». Cuando reaparece, no la crees ciegamente en el lugar donde la ves (podrías haberla confundido con otra persona): mezclas lo que predijiste con lo que ves, y confías más en uno u otro según cuánto te fíes de cada uno. Eso es el filtro de Kalman.</p></div><div class="prose"><p>El <b>filtro de Kalman</b> (Rudolf Kalman, 1960) es la forma óptima de mezclar una predicción con una medición ruidosa cuando todo es lineal y el ruido es gaussiano. El curso de Robótica lo trata a fondo (con el control y el mapeo y localización simultáneos, <i>SLAM</i>, en el <a href="https://aaramirez.github.io/robotica/temario.html" target="_blank" rel="noopener">temario de Robótica</a>); aquí se deduce lo que el seguimiento necesita, con los números del video de muestra.</p><p><b>El modelo.</b> Cada eje (x e y) se trata por separado. El estado es la posición y la velocidad, <span class="math">\mathbf{x} = (p, v)^\top</span>, y se supone que la velocidad es <b>constante</b> salvo pequeñas sacudidas al azar (una aceleración desconocida <span class="math">a</span> de varianza <span class="math">\sigma_a^2</span>). En un intervalo <span class="math">\Delta t</span>:</p><div class="math-display">\mathbf{x}_k = F\,\mathbf{x}_{k-1} + \mathbf{w}_k, \qquad F = \begin{pmatrix} 1 &amp; \Delta t \\ 0 &amp; 1 \end{pmatrix}, \qquad \mathbf{w}_k \sim \mathcal{N}(0, Q)</div><p>La aceleración <span class="math">a</span> mueve la posición <span class="math">\tfrac12 a\,\Delta t^2</span> y la velocidad <span class="math">a\,\Delta t</span>, es decir, <span class="math">\mathbf{w} = a\,(\Delta t^2/2,\ \Delta t)^\top</span>, y su covarianza es el producto exterior:</p><div class="math-display">Q = \sigma_a^2 \begin{pmatrix} \Delta t^4/4 &amp; \Delta t^3/2 \\ \Delta t^3/2 &amp; \Delta t^2 \end{pmatrix}</div><p>La <b>medición</b> es la posición de la caja detectada con ruido, <span class="math">z_k = H\mathbf{x}_k + v_k</span> con <span class="math">H = (1\ \ 0)</span> y <span class="math">v_k \sim \mathcal{N}(0, R)</span>, <span class="math">R = \sigma^2</span>. Con σ = 1,5 px, <span class="math">R = 2{,}25</span> px². El estado se describe con una media <span class="math">\hat{\mathbf{x}}</span> y una covarianza <span class="math">P</span> (la incertidumbre).</p><p><b>Predecir.</b> Si el estado era <span class="math">\hat{\mathbf{x}}</span> con covarianza <span class="math">P</span>, la predicción corre el estado con <span class="math">F</span> y <b>agranda</b> la incertidumbre porque pasó el tiempo y hubo una sacudida posible:</p><div class="math-display">\hat{\mathbf{x}}^- = F\hat{\mathbf{x}}, \qquad P^- = F P F^\top + Q</div><p><b>Actualizar.</b> Llega la medición <span class="math">z</span>. La predicción dice «la posición es <span class="math">\hat p^-</span> con varianza <span class="math">P^-_{11}</span>» y la medición dice «es <span class="math">z</span> con varianza <span class="math">R</span>». Son dos estimaciones gaussianas de lo mismo; la mejor combinación pondera cada una por el inverso de su varianza:</p><div class="math-display">\hat p = \frac{R\,\hat p^- + P^-_{11}\,z}{P^-_{11} + R} = \hat p^- + K\,(z - \hat p^-), \qquad K = \frac{P^-_{11}}{P^-_{11} + R}</div><p>y la varianza resultante es <span class="math">P_{11} = (1 - K)\,P^-_{11}</span>, siempre menor que las dos de partida. Esa <span class="math">K</span> es la <b>ganancia de Kalman</b> (<i>Kalman gain</i>): cerca de 0 si la medición es ruidosa (confía en la predicción), cerca de 1 si la predicción es incierta (confía en la medición). En forma matricial, con la <b>innovación</b> (<i>innovation</i>) <span class="math">y = z - H\hat{\mathbf{x}}^-</span> y su covarianza <span class="math">S = H P^- H^\top + R</span>:</p><div class="math-display">K = P^- H^\top S^{-1}, \qquad \hat{\mathbf{x}} = \hat{\mathbf{x}}^- + K\,y, \qquad P = (I - K H)\,P^-</div><p>Lo importante es que <span class="math">K</span> tiene <b>dos</b> componentes: una para la posición y otra para la <b>velocidad</b>. El filtro no mide la velocidad; la deduce de que la posición medida difiere de la predicha y de que <span class="math">P^-_{12}</span>, la correlación entre posición y velocidad, es grande (si la ficha está más adelante de lo esperado, quizás va más rápido de lo supuesto).</p><p><b>Con números.</b> Una pista nace en una detección en <span class="math">p = 100</span> con velocidad desconocida: <span class="math">\hat v = 0</span>, <span class="math">P = \operatorname{diag}(2{,}25;\ 3600)</span> (desviación de 60 px/s). Con <span class="math">\Delta t = 1/15</span> s y <span class="math">\sigma_a = 30</span> px/s²:</p><div class="math-display">P^- = FPF^\top + Q = \begin{pmatrix} 2{,}25 + 3600/225 + 0{,}004 &amp; 3600/15 + 0{,}13 \\ 240{,}13 &amp; 3600 + 4 \end{pmatrix} = \begin{pmatrix} 18{,}25 &amp; 240{,}13 \\ 240{,}13 &amp; 3604 \end{pmatrix}</div><p>La predicción tiene varianza 18,25 en la posición (σ = 4,3 px): la velocidad desconocida ya la ensanchó. En el siguiente cuadro llega una medición <span class="math">z = 103{,}5</span>:</p><div class="math-display">K = \frac{1}{20{,}5}\begin{pmatrix} 18{,}25 \\ 240{,}13 \end{pmatrix} = \begin{pmatrix} 0{,}890 \\ 11{,}71\ \text{s}^{-1} \end{pmatrix}, \qquad \hat p = 100 + 0{,}890 \cdot 3{,}5 = 103{,}12, \qquad \hat v = 0 + 11{,}71 \cdot 3{,}5 = 41{,}0\ \text{px/s}</div><p>La varianza de la posición baja de 18,25 a 2,00 y la de la velocidad de 3604 a 792. En un solo paso el filtro aprendió que la ficha se mueve a unos 41 px/s (la real es 50): con unos pocos cuadros más converge. El diagrama muestra la fusión de las dos gaussianas.</p></div><figure class="fig fig-esquema" id="10-diagrama-2"><div class="lienzo"><svg viewBox="0 0 860 400" style="min-width:760px" role="img" aria-label="Fusión de dos gaussianas en el paso de actualización del filtro de Kalman. La predicción tiene media 100 y varianza 18,25 (ancha). La medición vale 103,5 con varianza 2,25 (angosta, sigma de 1,5 píxeles). La estimación nueva tiene media 103,12 y varianza 2,00, más angosta que ambas y más cerca de la medición porque la medición es más confiable. La velocidad pasa de 0 a 41,0 píxeles por segundo y la varianza de la posición de 3604 a 792 en la entrada de velocidad." xmlns="http://www.w3.org/2000/svg">
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">EL FILTRO DE KALMAN FUSIONA PREDICCIÓN Y MEDICIÓN, PONDERANDO POR SU CONFIANZA</text>
+<path d="M30 306L488 306" class="ln"/>
+<path d="M74 306L74 312" class="ln"/>
+<text x="74" y="326" class="t t-xs t-m" text-anchor="middle">92</text>
+<path d="M142 306L142 312" class="ln"/>
+<text x="142" y="326" class="t t-xs t-m" text-anchor="middle">96</text>
+<path d="M210 306L210 312" class="ln"/>
+<text x="210" y="326" class="t t-xs t-m" text-anchor="middle">100</text>
+<path d="M278 306L278 312" class="ln"/>
+<text x="278" y="326" class="t t-xs t-m" text-anchor="middle">104</text>
+<path d="M346 306L346 312" class="ln"/>
+<text x="346" y="326" class="t t-xs t-m" text-anchor="middle">108</text>
+<path d="M414 306L414 312" class="ln"/>
+<text x="414" y="326" class="t t-xs t-m" text-anchor="middle">112</text>
+<path d="M482 306L482 312" class="ln"/>
+<text x="482" y="326" class="t t-xs t-m" text-anchor="middle">116</text>
+<text x="492" y="310" class="t t-xs t-m" text-anchor="start">x (px)</text>
+<path d="M40 297.5L44.2 297.1L48.5 296.7L52.8 296.2L57 295.7L61.2 295.2L65.5 294.6L69.8 293.9L74 293.2L78.2 292.4L82.5 291.6L86.8 290.7L91 289.8L95.2 288.7L99.5 287.7L103.8 286.5L108 285.4L112.2 284.1L116.5 282.9L120.8 281.6L125 280.2L129.2 278.9L133.5 277.5L137.8 276.1L142 274.7L146.2 273.3L150.5 272L154.8 270.6L159 269.3L163.2 268.1L167.5 267L171.8 265.9L176 264.8L180.2 263.9L184.5 263.1L188.8 262.4L193 261.8L197.2 261.4L201.5 261L205.8 260.8L210 260.8L214.2 260.8L218.5 261L222.8 261.4L227 261.8L231.2 262.4L235.5 263.1L239.8 263.9L244 264.8L248.2 265.9L252.5 267L256.8 268.1L261 269.3L265.2 270.6L269.5 272L273.8 273.3L278 274.7L282.2 276.1L286.5 277.5L290.8 278.9L295 280.2L299.2 281.6L303.5 282.9L307.8 284.1L312 285.4L316.2 286.5L320.5 287.7L324.8 288.7L329 289.8L333.2 290.7L337.5 291.6L341.8 292.4L346 293.2L350.2 293.9L354.5 294.6L358.8 295.2L363 295.7L367.2 296.2L371.5 296.7L375.8 297.1L380 297.5L384.2 297.8L388.5 298.1L392.8 298.3L397 298.6L401.2 298.8L405.5 299L409.8 299.1L414 299.2L418.2 299.4L422.5 299.5L426.8 299.5L431 299.6L435.2 299.7L439.5 299.7L443.8 299.8L448 299.8L452.2 299.8L456.5 299.9L460.8 299.9L465 299.9L469.2 299.9L473.5 299.9L477.8 300L482 300" class="ln s-tra" style="stroke-width:2.6"/>
+<path d="M40 300L44.2 300L48.5 300L52.8 300L57 300L61.2 300L65.5 300L69.8 300L74 300L78.2 300L82.5 300L86.8 300L91 300L95.2 300L99.5 300L103.8 300L108 300L112.2 300L116.5 300L120.8 300L125 300L129.2 300L133.5 300L137.8 300L142 300L146.2 300L150.5 300L154.8 300L159 300L163.2 300L167.5 300L171.8 299.9L176 299.9L180.2 299.8L184.5 299.6L188.8 299.3L193 298.8L197.2 298L201.5 296.8L205.8 295.1L210 292.7L214.2 289.3L218.5 284.9L222.8 279.2L227 272.1L231.2 263.7L235.5 254.1L239.8 243.4L244 232.2L248.2 221.1L252.5 210.6L256.8 201.4L261 194.3L265.2 189.8L269.5 188.3L273.8 189.8L278 194.3L282.2 201.4L286.5 210.6L290.8 221.1L295 232.2L299.2 243.4L303.5 254.1L307.8 263.7L312 272.1L316.2 279.2L320.5 284.9L324.8 289.3L329 292.7L333.2 295.1L337.5 296.8L341.8 298L346 298.8L350.2 299.3L354.5 299.6L358.8 299.8L363 299.9L367.2 299.9L371.5 300L375.8 300L380 300L384.2 300L388.5 300L392.8 300L397 300L401.2 300L405.5 300L409.8 300L414 300L418.2 300L422.5 300L426.8 300L431 300L435.2 300L439.5 300L443.8 300L448 300L452.2 300L456.5 300L460.8 300L465 300L469.2 300L473.5 300L477.8 300L482 300" class="ln s-warm" style="stroke-width:2.6"/>
+<path d="M40 300L44.2 300L48.5 300L52.8 300L57 300L61.2 300L65.5 300L69.8 300L74 300L78.2 300L82.5 300L86.8 300L91 300L95.2 300L99.5 300L103.8 300L108 300L112.2 300L116.5 300L120.8 300L125 300L129.2 300L133.5 300L137.8 300L142 300L146.2 300L150.5 300L154.8 300L159 300L163.2 300L167.5 300L171.8 299.9L176 299.8L180.2 299.7L184.5 299.4L188.8 299L193 298.3L197.2 297.2L201.5 295.5L205.8 293.1L210 289.6L214.2 284.9L218.5 278.7L222.8 270.9L227 261.5L231.2 250.6L235.5 238.5L239.8 225.9L244 213.4L248.2 201.9L252.5 192.4L256.8 185.5L261 181.9L265.2 182L269.5 185.7L273.8 192.7L278 202.4L282.2 213.9L286.5 226.4L290.8 239L295 251L299.2 261.9L303.5 271.2L307.8 279L312 285.1L316.2 289.8L320.5 293.2L324.8 295.6L329 297.3L333.2 298.3L337.5 299L341.8 299.4L346 299.7L350.2 299.8L354.5 299.9L358.8 300L363 300L367.2 300L371.5 300L375.8 300L380 300L384.2 300L388.5 300L392.8 300L397 300L401.2 300L405.5 300L409.8 300L414 300L418.2 300L422.5 300L426.8 300L431 300L435.2 300L439.5 300L443.8 300L448 300L452.2 300L456.5 300L460.8 300L465 300L469.2 300L473.5 300L477.8 300L482 300" class="ln s-apl" style="stroke-width:2.6"/>
+<text x="180" y="250" class="t t-s t-b k-tra" text-anchor="end">predicción</text>
+<text x="180" y="266" class="t t-xs t-m" text-anchor="end">media 100, var 18,25</text>
+<text x="303.5" y="50" class="t t-s t-b k-warm" text-anchor="start">medición z = 103,5</text>
+<text x="303.5" y="66" class="t t-xs t-m" text-anchor="start">var 2,25 (σ = 1,5)</text>
+<text x="303.5" y="100" class="t t-s t-b k-apl" text-anchor="start">estimación</text>
+<text x="303.5" y="116" class="t t-xs t-m" text-anchor="start">media 103,12, var 2,00</text>
+<rect x="546" y="54" width="300" height="330" rx="8" class="caja"/>
+<text x="560" y="80" class="t t-s t-b" text-anchor="start">Con P = 18,25, R = 2,25:</text>
+<text x="560" y="99" class="t t-s t-mono" text-anchor="start">K = P / (P + R) = 0,890</text>
+<text x="560" y="118" class="t t-s t-mono" text-anchor="start">x = 100 + K (103,5 − 100)</text>
+<text x="560" y="137" class="t t-s t-mono" text-anchor="start">  = 103,12</text>
+<text x="560" y="156" class="t t-s t-mono" text-anchor="start">P = (1 − K) P = 2,00</text>
+<text x="560" y="194" class="t t-s t-b" text-anchor="start">La velocidad también se corrige:</text>
+<text x="560" y="213" class="t t-s t-mono" text-anchor="start">v: 0 → 41,0 px/s</text>
+<text x="560" y="232" class="t t-s t-mono" text-anchor="start">(K de la velocidad = 11,7 s⁻¹)</text>
+<text x="560" y="270" class="t t-s t-b" text-anchor="start">Varianza de la velocidad:</text>
+<text x="560" y="289" class="t t-s t-mono" text-anchor="start">P(v,v): 3604 → 792</text>
+<text x="560" y="327" class="t t-s t-m" text-anchor="start">Más ruido en la medición (R grande)</text>
+<text x="560" y="346" class="t t-s t-m" text-anchor="start">→ K pequeña: confía en la predicción.</text>
+<text x="560" y="365" class="t t-s t-m" text-anchor="start">Menos ruido → K grande: confía en z.</text>
+</svg></div><figcaption><b>Fusión de predicción y medición.</b> La predicción (curva ancha, media 100 y varianza 18,25) y la medición (media 103,5 y varianza 2,25) se combinan en una estimación más estrecha que ambas (media 103,12 y varianza 2,00), cerca de la medición porque es la más confiable. Al lado, las cuentas del ejemplo: ganancia de posición 0,890, de velocidad 11,7 s⁻¹, velocidad estimada 41,0 px/s y varianza de la velocidad de 3604 a 792.</figcaption></figure><div class="prose"><p>Qué hace el filtro cuando <b>no hay medición</b> (la pista va a ciegas) es solo el paso de predecir: la posición avanza con la velocidad que ya aprendió y la incertidumbre crece cuadro a cuadro. Esa es la ventaja frente a un seguidor sin predicción, que deja la caja donde la vio por última vez.</p></div><div class="lab" id="10-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Fichas que se mueven y se cruzan: la predicción, la asociación y las identidades</h3></div><p class="hint">El laboratorio corre el seguimiento sobre las <b>detecciones simuladas</b> de las tres fichas del video de muestra: la posición verdadera más un ruido normal de σ = 1,5 px y un 5 % de pérdidas, con semilla fija (42), así que verás lo mismo que cualquier lector. En el cuadro principal, las detecciones, la predicción de Kalman y las pistas con su identidad; abajo, la tabla de IoU entre pistas y detecciones con los pares que escogió el método húngaro, y una línea de tiempo de identidades en la que puedes hacer clic para saltar a un cuadro. Con los valores de partida, y llevando el cuadro al 149 para ver el total de todo el video, hay 282 posiciones verdaderas, 6 detecciones perdidas, ninguna pista falsa, ningún cambio de identidad y 3 identidades en total: una exactitud de seguimiento (MOTA, <i>multiple object tracking accuracy</i>) de 97,9 %. La lectura agrega el error de posición (raíz del error cuadrático medio): 1,3 px en la pista y 2,1 px en la detección cruda, o sea, el filtro quita casi la mitad del ruido. Cambia el modelo a «sin predicción» y deja activa la fusión de cajas (la roja y la azul se rozan en los cuadros 69 a 73): aparecen 3 cambios de identidad y 7 identidades, MOTA baja a 65,2 % y el error de la pista iguala al de la detección cruda (2,1 px). Vuelve a Kalman y rompe el seguimiento de dos maneras: con el ruido σ = 3 salen 5 identidades, 7 cambios y MOTA 67,4 % (con σ = 4, 11 identidades, 9 cambios y 22,3 %), y con solo 3 cuadros sin ver que se toleran salen 5 identidades, 2 cambios y 94,7 %. Mueve σa: con 5 el error de la pista baja a 1,0 px, con 30 es 1,3 px y con 300 sube a 1,8 px, y además aparecen 4 identidades, 1 cambio de identidad y MOTA 92,9 % (con 5 y con 30 sigue en 97,9 %). Un filtro que admite aceleraciones enormes deja de fiarse de su velocidad y sigue peor.</p><style>
+[id="10-lab-1"] .v101-par{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:12px;align-items:start}
+[id="10-lab-1"] .v101-par figure{margin:0;display:grid;gap:4px}
+[id="10-lab-1"] .v101-par figcaption,[id="10-lab-1"] .v101-tl figcaption{font:600 .78rem var(--f-display);color:var(--muted)}
+[id="10-lab-1"] .v101-par canvas{width:100%;max-width:640px;height:auto;display:block;border-radius:8px;border:1px solid var(--line);background:var(--paper);image-rendering:pixelated}
+[id="10-lab-1"] .v101-tl{margin:0;display:grid;gap:4px}
+[id="10-lab-1"] .v101-tl canvas{width:100%;height:auto;display:block;border-radius:8px;border:1px solid var(--line);background:var(--paper);cursor:pointer;touch-action:none}
+[id="10-lab-1"] .v101-tab{overflow-x:auto;font:500 .8rem var(--f-mono);font-variant-numeric:tabular-nums}
+[id="10-lab-1"] .v101-tab table{border-collapse:collapse;width:100%}
+[id="10-lab-1"] .v101-tab th,[id="10-lab-1"] .v101-tab td{border:1px solid var(--line);padding:3px 6px;text-align:right;white-space:nowrap}
+[id="10-lab-1"] .v101-tab th{background:var(--paper);color:var(--muted);font-weight:600}
+[id="10-lab-1"] .v101-tab td.v101-ok{background:var(--accent);color:var(--card);font-weight:700}
+[id="10-lab-1"] .v101-tab td.v101-bajo{color:var(--muted);opacity:.6}
+[id="10-lab-1"] .v101-sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+[id="10-lab-1"] .v101-leyenda{display:flex;flex-wrap:wrap;gap:4px 14px;font:500 .78rem var(--f-display);color:var(--muted);margin-top:6px}
+@media (max-width:700px){[id="10-lab-1"] .v101-par{grid-template-columns:minmax(0,1fr)}}
+</style>
+<div class="ctls">
+  <label class="ctl">Ruido de la detección σ (px) <output id="v101-sg-o">1,5</output><input id="v101-sg" type="range" min="0" max="4" step="0.5" value="1.5" aria-label="Desviación del ruido de las detecciones simuladas, en píxeles"></label>
+  <label class="ctl">Detecciones perdidas (%) <output id="v101-pe-o">5</output><input id="v101-pe" type="range" min="0" max="40" step="1" value="5" aria-label="Porcentaje de detecciones que el detector simulado pierde"></label>
+  <label class="ctl">IoU mínimo para asociar <output id="v101-iu-o">0,30</output><input id="v101-iu" type="range" min="0" max="0.8" step="0.05" value="0.3" aria-label="IoU mínimo para aceptar una pareja pista-detección"></label>
+  <label class="ctl">Cuadros sin ver que se toleran <output id="v101-ed-o">10</output><input id="v101-ed" type="range" min="0" max="20" step="1" value="10" aria-label="Cuadros seguidos sin detección antes de borrar una pista"></label>
+  <label class="ctl">Ruido de proceso σa (px/s²) <output id="v101-sa-o">30</output><input id="v101-sa" type="range" min="5" max="300" step="5" value="30" aria-label="Desviación de la aceleración que el filtro de Kalman admite, en píxeles por segundo al cuadrado"></label>
+  <label class="ctl">Cuadro del video <output id="v101-k-o">72</output><input id="v101-k" type="range" min="0" max="149" step="1" value="72" aria-label="Cuadro del video de muestra"></label>
+</div>
+<div class="opciones">
+  <label>Modelo de movimiento
+    <select id="v101-mod" aria-label="Modelo de movimiento de cada pista">
+      <option value="kalman" selected>Kalman de velocidad constante</option>
+      <option value="estatico">Sin predicción (la pista se queda donde se vio)</option>
+    </select>
+  </label>
+  <label><span><input type="checkbox" id="v101-fu" checked> Las dos fichas que se tocan se funden en una sola detección</span></label>
+  <label><span><input type="checkbox" id="v101-ras" checked> Mostrar el rastro de cada pista</span></label>
+</div>
+<div class="btns">
+  <button type="button" id="v101-play" class="primary" aria-pressed="false">Reproducir</button>
+</div>
+<div class="v101-par">
+  <figure><canvas id="v101-c" width="320" height="240" role="img" aria-label="La mesa del video de muestra con las detecciones simuladas (cruces blancas), la predicción de Kalman de cada pista (caja punteada), la pista (caja continua con su número de identidad) y su rastro"></canvas><figcaption>Cruz blanca = detección; caja punteada = predicción; caja continua = pista con su identidad</figcaption></figure>
+  <figure><div class="v101-tab" id="v101-tab"></div><figcaption>IoU entre cada pista (fila) y cada detección (columna); en azul, las parejas que escogió el método húngaro</figcaption><div class="v101-leyenda" id="v101-ley"></div></figure>
+</div>
+<figure class="v101-tl"><canvas id="v101-tl" width="640" height="104" role="img" aria-label="Línea de tiempo de las identidades: una fila por ficha (roja, azul, verde) y un color por número de pista en cada cuadro; gris es una ficha visible sin pista; la línea vertical marca el cuadro actual"></canvas><figcaption>Línea de tiempo: qué pista cubre a cada ficha en cada cuadro (un color por identidad; clic para ir a un cuadro)</figcaption></figure>
+<div class="readout texto" id="v101-out" aria-live="polite"><span>Cargando…</span></div></div></section>
+<section><h2>Asociar detecciones con IoU y el método húngaro (está en Investigación de operaciones)</h2><div class="prose"><p>Para decidir qué caja nueva corresponde a qué pista hace falta una <b>medida de parecido</b> entre una caja predicha y una detectada. La más usada es la <b>intersección sobre unión</b> (<i>intersection over union</i>, IoU o índice de Jaccard):</p><div class="math-display">\mathrm{IoU}(A, B) = \frac{\lvert A \cap B \rvert}{\lvert A \cup B \rvert} = \frac{\lvert A \cap B \rvert}{\lvert A \rvert + \lvert B \rvert - \lvert A \cap B \rvert}</div><p>Vale 1 si las cajas coinciden y 0 si no se tocan. Para cajas alineadas con los ejes, la intersección es el producto de los solapes en cada eje, <span class="math">\max(0,\ \min(x_2, x_2') - \max(x_1, x_1'))</span> y lo mismo en y. Con dos cajas iguales de 20 × 20 px desplazadas <span class="math">d</span> píxeles en un solo eje, la intersección es <span class="math">(20 - d) \cdot 20</span> y la unión <span class="math">800 - (20 - d)\cdot 20</span>, de modo que <span class="math">\mathrm{IoU} = (20 - d)/(20 + d)</span>: 0,714 con 3,33 px (lo que avanza una ficha en un cuadro), 0,5 con 6,67 px, 0,333 con 10 px y cero a 20 px. Por eso el umbral de 0,3 admite que la caja se haya movido hasta unos 11 px (más de tres cuadros) respecto de la predicción, pero rechaza al vecino de al lado: en el roce, la roja y la azul están separadas 12 px en vertical y su IoU es <span class="math">(20 \cdot 8)/(800 - 160) = 0{,}25</span>, menor que 0,3.</p></div><figure class="fig fig-esquema" id="10-diagrama-3"><div class="lienzo"><svg viewBox="0 0 860 380" style="min-width:760px" role="img" aria-label="Intersección sobre unión de dos cajas de 20 por 20 píxeles desplazadas horizontalmente 0, 3,33, 6,67, 10 y 20 píxeles. El IoU vale 1,00, 0,714, 0,500, 0,333 y 0,000. Abajo a la derecha, la roja y la azul se rozan con un desplazamiento vertical de 12 píxeles y ninguno horizontal: IoU de 0,25, menor que el mínimo de 0,3, y por eso no se emparejan." xmlns="http://www.w3.org/2000/svg">
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">IOU: QUÉ TANTO SE ENCIMA UNA CAJA CON OTRA</text>
+<rect x="24" y="80" width="80" height="80" rx="0" class="caja" style="fill:none;stroke:var(--c-tra);stroke-width:2.4"/>
+<rect x="24" y="80" width="80" height="80" rx="0" class="caja" style="fill:none;stroke:var(--warm);stroke-width:2.4;stroke-dasharray:6 3"/>
+<rect x="24" y="80" width="80" height="80" rx="0" class="" style="fill:var(--accent);fill-opacity:.35;stroke:none"/>
+<text x="64" y="214" class="t t-b" text-anchor="middle">IoU = 1,00</text>
+<text x="64" y="232" class="t t-xs t-m" text-anchor="middle">desplazada 0 px</text>
+<rect x="190" y="80" width="80" height="80" rx="0" class="caja" style="fill:none;stroke:var(--c-tra);stroke-width:2.4"/>
+<rect x="203.3" y="80" width="80" height="80" rx="0" class="caja" style="fill:none;stroke:var(--warm);stroke-width:2.4;stroke-dasharray:6 3"/>
+<rect x="203.3" y="80" width="66.7" height="80" rx="0" class="" style="fill:var(--accent);fill-opacity:.35;stroke:none"/>
+<text x="236.7" y="214" class="t t-b" text-anchor="middle">IoU = 0,714</text>
+<text x="236.7" y="232" class="t t-xs t-m" text-anchor="middle">desplazada 3,33 px</text>
+<rect x="356" y="80" width="80" height="80" rx="0" class="caja" style="fill:none;stroke:var(--c-tra);stroke-width:2.4"/>
+<rect x="382.7" y="80" width="80" height="80" rx="0" class="caja" style="fill:none;stroke:var(--warm);stroke-width:2.4;stroke-dasharray:6 3"/>
+<rect x="382.7" y="80" width="53.3" height="80" rx="0" class="" style="fill:var(--accent);fill-opacity:.35;stroke:none"/>
+<text x="409.3" y="214" class="t t-b" text-anchor="middle">IoU = 0,500</text>
+<text x="409.3" y="232" class="t t-xs t-m" text-anchor="middle">desplazada 6,67 px</text>
+<rect x="522" y="80" width="80" height="80" rx="0" class="caja" style="fill:none;stroke:var(--c-tra);stroke-width:2.4"/>
+<rect x="562" y="80" width="80" height="80" rx="0" class="caja" style="fill:none;stroke:var(--warm);stroke-width:2.4;stroke-dasharray:6 3"/>
+<rect x="562" y="80" width="40" height="80" rx="0" class="" style="fill:var(--accent);fill-opacity:.35;stroke:none"/>
+<text x="582" y="214" class="t t-b" text-anchor="middle">IoU = 0,333</text>
+<text x="582" y="232" class="t t-xs t-m" text-anchor="middle">desplazada 10 px</text>
+<rect x="688" y="80" width="80" height="80" rx="0" class="caja" style="fill:none;stroke:var(--c-tra);stroke-width:2.4"/>
+<rect x="768" y="80" width="80" height="80" rx="0" class="caja" style="fill:none;stroke:var(--warm);stroke-width:2.4;stroke-dasharray:6 3"/>
+<text x="768" y="214" class="t t-b" text-anchor="middle">IoU = 0,000</text>
+<text x="768" y="232" class="t t-xs t-m" text-anchor="middle">desplazada 20 px</text>
+<text x="30" y="62" class="t t-s t-b" text-anchor="start">Dos cajas de 20 × 20 px, una desplazada d píxeles</text>
+<rect x="20" y="252" width="400" height="112" rx="8" class="caja"/>
+<text x="34" y="276" class="t t-s" text-anchor="start">IoU = área de la intersección / área de la unión</text>
+<text x="34" y="296" class="t t-s" text-anchor="start">Para dos cajas iguales de lado a y desplazadas d:</text>
+<text x="34" y="316" class="t t-s t-mono" text-anchor="start">I = (a − d)·a,   U = 2a² − I</text>
+<text x="34" y="336" class="t t-s t-mono" text-anchor="start">IoU = (a − d) / (a + d)</text>
+<text x="34" y="356" class="t t-s" text-anchor="start">(vale para d de 0 a a)</text>
+<rect x="450" y="252" width="390" height="112" rx="8" class="caja"/>
+<text x="464" y="274" class="t t-s t-b" text-anchor="start">La roja y la azul del video, en el roce:</text>
+<rect x="470" y="290" width="44" height="44" rx="0" class="caja" style="fill:#c43034;fill-opacity:.35;stroke:#c43034;stroke-width:2"/>
+<rect x="470" y="316.4" width="44" height="44" rx="0" class="caja" style="fill:#2c58c4;fill-opacity:.35;stroke:#2c58c4;stroke-width:2"/>
+<text x="540" y="310" class="t t-s t-mono" text-anchor="start">dy = 12 px, dx = 0</text>
+<text x="540" y="328" class="t t-s t-mono" text-anchor="start">I = 20 · 8 = 160, U = 640</text>
+<text x="540" y="346" class="t t-s t-b k-warm" text-anchor="start">IoU = 0,25 &lt; 0,3: no se emparejan</text>
+</svg></div><figcaption><b>IoU de dos cajas de 20 × 20 px.</b> Cuanto más se desplaza una caja, menos se encima: 1,00, 0,714, 0,500, 0,333 y 0,000 con desplazamientos de 0, 3,33, 6,67, 10 y 20 px. Abajo, la fórmula para cajas iguales y el caso del roce de la roja y la azul: 12 px de separación vertical dan IoU 0,25 y por eso no se emparejan.</figcaption></figure><div class="prose"><p>Con <span class="math">m</span> pistas y <span class="math">n</span> detecciones se arma una matriz de costos <span class="math">C_{ij} = 1 - \mathrm{IoU}(\text{pista}_i, \text{detección}_j)</span> y se busca el <b>emparejamiento de costo total mínimo</b>, donde cada pista tiene a lo sumo una detección y viceversa. Es el <b>problema de asignación</b> (<i>assignment problem</i>), que se estudia a fondo en <a href="https://aaramirez.github.io/investigacion-de-operaciones/07-transporte-y-asignacion.html" target="_blank" rel="noopener">Investigación de operaciones</a>. La tentación es ir de lo más seguro a lo menos (<b>voraz</b>, <i>greedy</i>: tomar el par de mayor IoU, quitarlo, repetir), pero puede dejar a otra pista con una pareja pésima:</p></div><figure class="fig fig-comparacion" id="10-diagrama-4"><div class="lienzo"><svg viewBox="0 0 860 370" style="min-width:760px" role="img" aria-label="Asociación voraz frente a método húngaro con la matriz de IoU entre dos pistas A y B y dos detecciones. IoU de A con la detección 1 es 0,62 y con la 2 es 0,55; IoU de B con la 1 es 0,58 y con la 2 es 0,05. El voraz toma primero el mayor valor, 0,62 (A con 1), y a B solo le queda la 2 con 0,05: total 0,67 y B queda mal emparejada. El húngaro busca el total máximo: A con 2 y B con 1, 0,55 más 0,58, igual a 1,13." xmlns="http://www.w3.org/2000/svg">
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">VORAZ O HÚNGARO: ELEGIR PARES QUE SUMEN LO MEJOR EN CONJUNTO</text>
+<text x="30" y="62" class="t t-b" text-anchor="start">Voraz: el mejor par primero</text>
+<text x="120" y="100" class="t t-s t-m" text-anchor="middle">det 1</text>
+<text x="200" y="100" class="t t-s t-m" text-anchor="middle">det 2</text>
+<text x="24" y="142" class="t t-s t-m" text-anchor="start">pista A</text>
+<rect x="80" y="110" width="80" height="56" rx="4" class="caja" style="stroke:var(--warm);stroke-width:3;fill:var(--warm);fill-opacity:.15"/>
+<text x="120" y="144" class="t t-b" text-anchor="middle">0,62</text>
+<rect x="160" y="110" width="80" height="56" rx="4" class="caja"/>
+<text x="200" y="144" class="t t-b" text-anchor="middle">0,55</text>
+<text x="24" y="206" class="t t-s t-m" text-anchor="start">pista B</text>
+<rect x="80" y="174" width="80" height="56" rx="4" class="caja"/>
+<text x="120" y="208" class="t t-b" text-anchor="middle">0,58</text>
+<rect x="160" y="174" width="80" height="56" rx="4" class="caja" style="stroke:var(--warm);stroke-width:3;fill:var(--warm);fill-opacity:.15"/>
+<text x="200" y="208" class="t t-b" text-anchor="middle">0,05</text>
+<text x="30" y="262" class="t t-b k-warm" text-anchor="start">Total = 0,62 + 0,05 = 0,67</text>
+<text x="30" y="282" class="t t-s t-m" text-anchor="start">Toma A–det 1 (0,62), el mayor.</text>
+<text x="30" y="300" class="t t-s t-m" text-anchor="start">A B solo le queda la det 2 (0,05):</text>
+<text x="30" y="318" class="t t-s t-m" text-anchor="start">mal par, y B perdió su detección.</text>
+<text x="450" y="62" class="t t-b" text-anchor="start">Húngaro: la mejor suma total</text>
+<text x="540" y="100" class="t t-s t-m" text-anchor="middle">det 1</text>
+<text x="620" y="100" class="t t-s t-m" text-anchor="middle">det 2</text>
+<text x="444" y="142" class="t t-s t-m" text-anchor="start">pista A</text>
+<rect x="500" y="110" width="80" height="56" rx="4" class="caja"/>
+<text x="540" y="144" class="t t-b" text-anchor="middle">0,62</text>
+<rect x="580" y="110" width="80" height="56" rx="4" class="caja" style="stroke:var(--good);stroke-width:3;fill:var(--good);fill-opacity:.15"/>
+<text x="620" y="144" class="t t-b" text-anchor="middle">0,55</text>
+<text x="444" y="206" class="t t-s t-m" text-anchor="start">pista B</text>
+<rect x="500" y="174" width="80" height="56" rx="4" class="caja" style="stroke:var(--good);stroke-width:3;fill:var(--good);fill-opacity:.15"/>
+<text x="540" y="208" class="t t-b" text-anchor="middle">0,58</text>
+<rect x="580" y="174" width="80" height="56" rx="4" class="caja"/>
+<text x="620" y="208" class="t t-b" text-anchor="middle">0,05</text>
+<text x="450" y="262" class="t t-b k-good" text-anchor="start">Total = 0,55 + 0,58 = 1,13</text>
+<text x="450" y="282" class="t t-s t-m" text-anchor="start">Renuncia a 0,62 para que B</text>
+<text x="450" y="300" class="t t-s t-m" text-anchor="start">conserve su detección (0,58).</text>
+<text x="450" y="318" class="t t-s t-m" text-anchor="start">Costo = 1 − IoU; minimiza el costo total.</text>
+<text x="30" y="350" class="t t-s" text-anchor="start">Con 3 fichas es poco; con 30 personas el voraz falla seguido. El húngaro cuesta O(n³).</text>
+</svg></div><figcaption><b>Voraz contra húngaro.</b> Con la matriz de IoU <span class="math">[[0{,}62;\ 0{,}55],[0{,}58;\ 0{,}05]]</span>, el voraz toma A con la detección 1 (0,62) y deja a B con la 2 (0,05): total 0,67. El húngaro ve que A con la 2 (0,55) y B con la 1 (0,58) suman 1,13 y las dos pistas quedan bien emparejadas.</figcaption></figure><div class="prose"><p>El <b>método húngaro</b> (Harold Kuhn, 1955, a partir de trabajos de los matemáticos húngaros Kőnig y Egerváry; con la variante de James Munkres, 1957) encuentra el óptimo en tiempo <span class="math">O(n^3)</span>: unos pocos cientos de operaciones para 10 objetos. Después de la asignación se <b>descartan</b> los pares con IoU menor que el mínimo (0,3), que pasan a ser «pista sin detección» y «detección sin pista». En Python es una sola función, <code>scipy.optimize.linear_sum_assignment</code>, la que usa la práctica del final.</p></div></section>
+<section><h2>SORT, DeepSORT y ByteTrack</h2><div class="prose"><p>Con lo anterior ya se puede describir la familia de seguidores por detección que domina las aplicaciones de video:</p><ul><li><b>SORT</b> (<i>Simple Online and Realtime Tracking</i>, Bewley y colaboradores, 2016) es exactamente el ciclo de este capítulo: un Kalman de velocidad constante por pista, una asociación con IoU y el método húngaro, y las reglas de nacimiento y muerte de pistas. No usa la apariencia de los objetos, solo geometría. Es rápido y fue el primero que mostró que un seguidor así de simple compite con métodos mucho más pesados cuando el detector es bueno. Su debilidad: tras una oclusión larga, el IoU ya no sirve y la identidad cambia.</li><li><b>DeepSORT</b> (Wojke, Bewley y Paulus, 2017) le agrega una <b>descripción de apariencia</b>: una red neuronal pequeña convierte el recorte de cada detección en un vector, y la distancia entre vectores (coseno) se combina con la geometría. Así se puede reconocer a la misma persona después de que se tapó, a costa de ejecutar una red por cada detección.</li><li><b>ByteTrack</b> (Zhang y colaboradores, 2022) conserva SORT y cambia una idea del detector: en vez de tirar las detecciones de baja confianza, las usa en una <b>segunda asociación</b> con las pistas que se quedaron sin pareja en la primera. Un objeto medio tapado suele tener una confianza baja, y sus cajas rescatadas mantienen viva su identidad, sin necesidad de apariencia.</li></ul></div><figure class="fig fig-comparacion" id="10-diagrama-7"><div class="lienzo"><svg viewBox="0 0 860 360" style="min-width:760px" role="img" aria-label="Comparación de SORT, DeepSORT y ByteTrack. SORT (2016) usa Kalman e IoU con húngaro, sin mirar la apariencia. DeepSORT (2017) añade un vector de apariencia de una red de reidentificación y una distancia de coseno, y asocia por cascada de edad. ByteTrack (2022) conserva SORT y añade una segunda asociación que rescata las detecciones de baja confianza con IoU. Cada uno agrega una pieza al anterior." xmlns="http://www.w3.org/2000/svg">
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">TRES SEGUIDORES POR DETECCIÓN, DE MÁS SIMPLE A MÁS COMPLETO</text>
+<rect x="20" y="54" width="268" height="290" rx="8" class="caja" style="stroke:var(--accent);stroke-width:2.4"/>
+<text x="34" y="84" class="t t-b" text-anchor="start" style="fill:var(--accent);font-size:20px">SORT</text>
+<text x="34" y="104" class="t t-xs t-m" text-anchor="start">Bewley et al., 2016</text>
+<text x="34" y="140" class="t t-s" text-anchor="start">Predicción: Kalman</text>
+<path d="M34 152L274 152" class="ln" style="stroke:var(--line);stroke-width:1"/>
+<text x="34" y="176" class="t t-s" text-anchor="start">Asociación: IoU + húngaro</text>
+<path d="M34 188L274 188" class="ln" style="stroke:var(--line);stroke-width:1"/>
+<text x="34" y="212" class="t t-s" text-anchor="start">Apariencia: ninguna</text>
+<path d="M34 224L274 224" class="ln" style="stroke:var(--line);stroke-width:1"/>
+<text x="34" y="248" class="t t-s" text-anchor="start">Detecciones: solo las confiables</text>
+<text x="34" y="298" class="t t-xs t-b" text-anchor="start">Rápido y simple; cambia de ID tras</text>
+<text x="34" y="314" class="t t-xs t-b" text-anchor="start">oclusiones largas.</text>
+<rect x="302" y="54" width="268" height="290" rx="8" class="caja" style="stroke:var(--c-tra);stroke-width:2.4"/>
+<text x="316" y="84" class="t t-b" text-anchor="start" style="fill:var(--c-tra);font-size:20px">DeepSORT</text>
+<text x="316" y="104" class="t t-xs t-m" text-anchor="start">Wojke et al., 2017</text>
+<text x="316" y="140" class="t t-s" text-anchor="start">Predicción: Kalman</text>
+<path d="M316 152L556 152" class="ln" style="stroke:var(--line);stroke-width:1"/>
+<text x="316" y="176" class="t t-s" text-anchor="start">Asociación: IoU + distancia de apariencia</text>
+<path d="M316 188L556 188" class="ln" style="stroke:var(--line);stroke-width:1"/>
+<text x="316" y="212" class="t t-s" text-anchor="start">Apariencia: vector de una red (re-ID)</text>
+<path d="M316 224L556 224" class="ln" style="stroke:var(--line);stroke-width:1"/>
+<text x="316" y="248" class="t t-s" text-anchor="start">Cascada por edad de la pista</text>
+<text x="316" y="298" class="t t-xs t-b" text-anchor="start">Menos cambios de ID; requiere una</text>
+<text x="316" y="314" class="t t-xs t-b" text-anchor="start">red extra por detección.</text>
+<rect x="584" y="54" width="268" height="290" rx="8" class="caja" style="stroke:var(--good);stroke-width:2.4"/>
+<text x="598" y="84" class="t t-b" text-anchor="start" style="fill:var(--good);font-size:20px">ByteTrack</text>
+<text x="598" y="104" class="t t-xs t-m" text-anchor="start">Zhang et al., 2022</text>
+<text x="598" y="140" class="t t-s" text-anchor="start">Predicción: Kalman</text>
+<path d="M598 152L838 152" class="ln" style="stroke:var(--line);stroke-width:1"/>
+<text x="598" y="176" class="t t-s" text-anchor="start">Asociación: IoU + húngaro, dos veces</text>
+<path d="M598 188L838 188" class="ln" style="stroke:var(--line);stroke-width:1"/>
+<text x="598" y="212" class="t t-s" text-anchor="start">Apariencia: ninguna</text>
+<path d="M598 224L838 224" class="ln" style="stroke:var(--line);stroke-width:1"/>
+<text x="598" y="248" class="t t-s" text-anchor="start">Usa también las detecciones de baja confianza</text>
+<text x="598" y="298" class="t t-xs t-b" text-anchor="start">Rescata objetos medio tapados; casi</text>
+<text x="598" y="314" class="t t-xs t-b" text-anchor="start">tan rápido como SORT.</text>
+</svg></div><figcaption><b>Tres seguidores por detección.</b> SORT: Kalman e IoU con húngaro, sin apariencia. DeepSORT: suma un vector de apariencia de una red de reidentificación y asocia por cascada de edad. ByteTrack: conserva SORT y añade una segunda asociación para las detecciones de baja confianza. Cada uno agrega una pieza al anterior.</figcaption></figure><div class="prose"><p>El seguidor de este capítulo es un SORT con tres detalles propios del curso: la confirmación de las pistas por 3 aciertos, la regla de no corregir el filtro con una caja que mide más de <b>1,6 veces</b> el área de la pista (una caja fundida de dos objetos no es una medición confiable de ninguno; la regla está en el laboratorio y la práctica no la necesita) y la <b>histéresis</b> (<i>hysteresis</i>) del conteo.</p></div></section>
+<section><h2>Oclusiones, cambios de identidad y métricas de seguimiento</h2><div class="prose"><p>La roja y la azul del video se cruzan hacia <span class="math">x = 172</span> a los 4,75 s (el cuadro 71): sus cajas se tocan, se <b>fusionan</b> en una sola mancha entre los cuadros 69 y 73 y luego se separan. El detector entrega una sola caja donde había dos, y el seguidor debe decidir qué hacer. Dos fallos clásicos:</p><ul><li><b>Cambio de identidad</b> (<i>identity switch</i>, IDSW): la pista que seguía a la roja termina siguiendo a la azul, o una ficha vuelve a aparecer con un número nuevo. Es el error que más daña un conteo: una persona que cruza la línea con dos identidades se cuenta dos veces.</li><li><b>Fragmentación</b> (<i>fragmentation</i>): una pista se interrumpe y reaparece con otra identidad, aunque el objeto no cambió.</li></ul><p>El Kalman salva la oclusión así: durante los cuadros fundidos, cada pista sigue <b>a ciegas</b> con la velocidad que ya aprendió (+50 y −50 px/s) y, al separarse, las cajas caen sobre las predicciones, con IoU por encima de 0,3. Un seguidor sin predicción deja la caja donde la vio: después de cinco cuadros a ciegas, la roja avanzó unos 16 px y el IoU con su caja guardada es de 0,09, menor que el umbral, y se crea una identidad nueva. La regla del 1,6 evita además que la caja fundida (más grande) arrastre la estimación del filtro hacia un punto intermedio.</p></div><figure class="fig fig-flujo" id="10-diagrama-5"><div class="lienzo"><svg viewBox="0 0 860 430" style="min-width:760px" role="img" aria-label="Cruce de la roja y la azul en el video, visto como posición en x contra número de cuadro. La roja sube de izquierda a derecha y la azul baja; sus cajas se funden en una sola entre los cuadros 69 y 73, cerca de x igual a 172. Arriba, un seguimiento sin predicción: tras cinco cuadros a ciegas la caja guardada queda quieta, su IoU con la caja que reaparece es 0,09 y se crea una identidad nueva. Abajo, con Kalman la predicción sigue la velocidad de cada pista, el IoU supera 0,3 al reaparecer y las dos identidades se conservan." xmlns="http://www.w3.org/2000/svg">
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">CUANDO DOS CAJAS SE FUNDEN: QUÉ HACE EL SEGUIMIENTO CON Y SIN KALMAN</text>
+<rect x="62" y="44" width="436" height="156" rx="6" class="caja" style="fill:none"/>
+<rect x="210" y="44" width="112" height="156" rx="0" class="" style="fill:var(--warm);fill-opacity:.14;stroke:none"/>
+<text x="266" y="58" class="t t-xs k-warm" text-anchor="middle">una sola caja</text>
+<path d="M70 163.5L98 158.7L126 153.9L154 149.1L182 144.3L210 139.5" class="ln" style="stroke:#c43034;stroke-width:3"/>
+<path d="M70 93.7L98 98.5L126 103.3L154 108.1L182 112.9L210 117.7" class="ln" style="stroke:#2c58c4;stroke-width:3"/>
+<path d="M322 120.2L350 115.4L378 110.6L406 105.8L434 101L462 96.1L490 91.3" class="ln" style="stroke:#c43034;stroke-width:3"/>
+<path d="M322 137L350 141.8L378 146.6L406 151.4L434 156.3L462 161.1L490 165.9" class="ln" style="stroke:#2c58c4;stroke-width:3"/>
+<path d="M210 128.6L322 128.6" class="ln" style="stroke:var(--ink);stroke-width:3"/>
+<path d="M210 139.5L322 139.5" class="ln ln-d" style="stroke:#c43034;stroke-width:2.4"/>
+<path d="M210 117.7L322 117.7" class="ln ln-d" style="stroke:#2c58c4;stroke-width:2.4"/>
+<text x="58" y="161.1" class="t t-xs t-m" text-anchor="end">x</text>
+<text x="70" y="216" class="t t-xs t-m" text-anchor="middle">64</text>
+<text x="154" y="216" class="t t-xs t-m" text-anchor="middle">67</text>
+<text x="238" y="216" class="t t-xs t-m" text-anchor="middle">70</text>
+<text x="322" y="216" class="t t-xs t-m" text-anchor="middle">73</text>
+<text x="406" y="216" class="t t-xs t-m" text-anchor="middle">76</text>
+<text x="490" y="216" class="t t-xs t-m" text-anchor="middle">79</text>
+<text x="508" y="216" class="t t-xs t-m" text-anchor="start">cuadro</text>
+<rect x="62" y="254" width="436" height="156" rx="6" class="caja" style="fill:none"/>
+<rect x="210" y="254" width="112" height="156" rx="0" class="" style="fill:var(--warm);fill-opacity:.14;stroke:none"/>
+<text x="266" y="268" class="t t-xs k-warm" text-anchor="middle">una sola caja</text>
+<path d="M70 373.5L98 368.7L126 363.9L154 359.1L182 354.3L210 349.5" class="ln" style="stroke:#c43034;stroke-width:3"/>
+<path d="M70 303.7L98 308.5L126 313.3L154 318.1L182 322.9L210 327.7" class="ln" style="stroke:#2c58c4;stroke-width:3"/>
+<path d="M322 330.2L350 325.4L378 320.6L406 315.8L434 311L462 306.1L490 301.3" class="ln" style="stroke:#c43034;stroke-width:3"/>
+<path d="M322 347L350 351.8L378 356.6L406 361.4L434 366.3L462 371.1L490 375.9" class="ln" style="stroke:#2c58c4;stroke-width:3"/>
+<path d="M210 338.6L322 338.6" class="ln" style="stroke:var(--ink);stroke-width:3"/>
+<path d="M210 349.5L322 330.2" class="ln ln-d" style="stroke:#c43034;stroke-width:2.4"/>
+<path d="M210 327.7L322 347" class="ln ln-d" style="stroke:#2c58c4;stroke-width:2.4"/>
+<text x="58" y="371.1" class="t t-xs t-m" text-anchor="end">x</text>
+<text x="70" y="426" class="t t-xs t-m" text-anchor="middle">64</text>
+<text x="154" y="426" class="t t-xs t-m" text-anchor="middle">67</text>
+<text x="238" y="426" class="t t-xs t-m" text-anchor="middle">70</text>
+<text x="322" y="426" class="t t-xs t-m" text-anchor="middle">73</text>
+<text x="406" y="426" class="t t-xs t-m" text-anchor="middle">76</text>
+<text x="490" y="426" class="t t-xs t-m" text-anchor="middle">79</text>
+<text x="508" y="426" class="t t-xs t-m" text-anchor="start">cuadro</text>
+<text x="530" y="76" class="t t-s t-b k-warm" text-anchor="start">Sin predicción (la caja se queda)</text>
+<text x="530" y="96" class="t t-s" text-anchor="start">Al cuadro 74 la caja guardada sigue en x ≈ 165,</text>
+<text x="530" y="114" class="t t-s" text-anchor="start">y la roja ya está en x ≈ 182: IoU = 0,09 &lt; 0,3.</text>
+<text x="530" y="132" class="t t-s" text-anchor="start">Sin pareja: nace una identidad nueva</text>
+<text x="530" y="150" class="t t-s" text-anchor="start">y la vieja se pierde (cambio de ID).</text>
+<text x="530" y="286" class="t t-s t-b k-good" text-anchor="start">Con Kalman (la caja avanza)</text>
+<text x="530" y="306" class="t t-s" text-anchor="start">Cada pista sigue su velocidad: +50 y −50 px/s.</text>
+<text x="530" y="324" class="t t-s" text-anchor="start">Al reaparecer, la predicción cae sobre la caja</text>
+<text x="530" y="342" class="t t-s" text-anchor="start">y el IoU pasa de 0,3. Las dos identidades</text>
+<text x="530" y="360" class="t t-s" text-anchor="start">se conservan. Las cajas fundidas no se usan</text>
+<text x="530" y="378" class="t t-s" text-anchor="start">para corregir (regla de 1,6 veces el área).</text>
+</svg></div><figcaption><b>El cruce de la roja y la azul, con y sin Kalman.</b> Posición en x contra número de cuadro. Entre los cuadros 69 y 73 las cajas se funden en una. Arriba, sin predicción: la caja guardada se queda quieta y al reaparecer el IoU es 0,09, menor que 0,3, así que nace una identidad nueva. Abajo, con Kalman, la predicción sigue la velocidad de cada pista, el IoU supera 0,3 y las dos identidades se conservan.</figcaption></figure><div class="prose"><p>Para saber si un seguidor es bueno hay que medirlo contra una <b>verdad</b> (cuáles objetos hay y con qué identidad en cada cuadro). Las métricas clásicas, las de <b>CLEAR MOT</b> (de <i>Classification of Events, Activities and Relationships</i>, la campaña de evaluación donde nacieron; Bernardin y Stiefelhagen, 2008), cuentan en cada cuadro:</p><ul><li><b>FN</b> (falsos negativos): objetos verdaderos que ninguna pista cubre.</li><li><b>FP</b> (falsos positivos): pistas que no corresponden a ningún objeto.</li><li><b>IDSW</b> (cambios de identidad): veces que la pista asignada a un objeto verdadero cambia.</li></ul><p>y las reúnen en la <b>exactitud de seguimiento</b> (MOTA):</p><div class="math-display">\mathrm{MOTA} = 1 - \frac{\mathrm{FN} + \mathrm{FP} + \mathrm{IDSW}}{\mathrm{GT}}</div><p>donde GT (<i>ground truth</i>, la verdad) es el número total de objetos verdaderos sumados sobre todos los cuadros. En el laboratorio de arriba, con los valores de partida y el cuadro en el 149, GT = 282 (la suma de fichas dentro del cuadro en los 150 cuadros), FN = 6, FP = 0 e IDSW = 0, así que <span class="math">\mathrm{MOTA} = 1 - 6/282 = 97{,}9\,\%</span>; sin predicción y con la fusión de cajas aparecen 3 cambios de identidad y 7 identidades en total, y MOTA baja a 65,2 %. MOTA premia mucho el detector y poco la identidad. Por eso hay otras métricas más recientes: <b>IDF1</b> (<i>identification F1</i>, Ristani y colaboradores, 2016), que mide qué parte del tiempo cada objeto conserva su identidad, y <b>HOTA</b> (<i>Higher Order Tracking Accuracy</i>, Luiten y colaboradores, 2021), que equilibra detección y asociación en una sola cifra.</p></div></section>
+<section><h2>Contar los objetos que cruzan una línea</h2><div class="prose"><p>Con identidades estables, contar es geometría. Se dibuja un segmento de línea de <span class="math">A</span> a <span class="math">B</span> y se cuenta cuántas pistas lo atraviesan en cada sentido. Para cada pista se calcula la <b>distancia con signo</b> de su centro <span class="math">P</span> a la recta, con el producto cruz:</p><div class="math-display">s = \frac{(B - A) \times (P - A)}{\lVert B - A \rVert} = \frac{(B_x - A_x)(P_y - A_y) - (B_y - A_y)(P_x - A_x)}{\lVert B - A \rVert}</div><p>El signo dice de qué lado está; el valor absoluto, a cuántos píxeles. Una pista <b>cruza</b> cuando su lado cambia. Pero un centro que tiembla justo sobre la línea cambiaría de signo varias veces y se contaría de más. La solución es la <b>histéresis</b>: el lado solo cambia cuando <span class="math">s</span> pasa de menos de <span class="math">-2</span> a más de <span class="math">+2</span> px (o al revés); dentro de la banda de ±2 px se conserva el lado anterior. Se cuentan solo las pistas <b>confirmadas</b> (con 3 aciertos), para que una caja de ruido no sume.</p></div><figure class="fig fig-esquema" id="10-diagrama-6"><div class="lienzo"><svg viewBox="0 0 860 400" style="min-width:760px" role="img" aria-label="Conteo de cruces de una línea. La línea vertical x igual a 160 separa el lado A (izquierda) del lado B (derecha). Se calcula la distancia con signo del centro de cada pista a la línea y se exige pasar de menos 2 a más 2 píxeles, una banda de histéresis, para contar. Con el video de muestra se cuentan tres cruces: en el cuadro 57 la pista 1 (verde) de A a B, en el cuadro 69 la pista 2 (roja) de A a B, y en el cuadro 76 la pista 3 (azul) de B a A. Resultado: 2 hacia la derecha y 1 hacia la izquierda." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f10diagrama6-i" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--ink)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">CONTAR LOS CRUCES DE UNA LÍNEA CON DISTANCIA CON SIGNO E HISTÉRESIS</text>
+<rect x="328" y="60" width="4" height="250" rx="0" class="" style="fill:var(--warm);stroke:none"/>
+<rect x="316" y="60" width="28" height="250" rx="0" class="" style="fill:var(--warm);fill-opacity:.12;stroke:none"/>
+<text x="330" y="54" class="t t-s t-b k-warm" text-anchor="middle">línea x = 160</text>
+<text x="210" y="80" class="t t-b t-m" text-anchor="middle">lado A</text>
+<text x="450" y="80" class="t t-b t-m" text-anchor="middle">lado B</text>
+<text x="348" y="328" class="t t-xs t-m" text-anchor="start">banda ±2 px</text>
+<path d="M250 110L410 110" class="ln" style="stroke:#288c46;stroke-width:3" marker-end="url(#f10diagrama6-i)"/>
+<circle cx="330" cy="110" r="6" style="fill:#288c46"/>
+<text x="240" y="114" class="t t-s t-b" text-anchor="end">#1 verde</text>
+<text x="344" y="98" class="t t-xs t-b" text-anchor="start">cuadro 57: A→B</text>
+<path d="M230 180L420 180" class="ln" style="stroke:#c43034;stroke-width:3" marker-end="url(#f10diagrama6-i)"/>
+<circle cx="330" cy="180" r="6" style="fill:#c43034"/>
+<text x="220" y="184" class="t t-s t-b" text-anchor="end">#2 roja</text>
+<text x="344" y="168" class="t t-xs t-b" text-anchor="start">cuadro 69: A→B</text>
+<path d="M430 250L240 250" class="ln" style="stroke:#2c58c4;stroke-width:3" marker-end="url(#f10diagrama6-i)"/>
+<circle cx="330" cy="250" r="6" style="fill:#2c58c4"/>
+<text x="230" y="254" class="t t-s t-b" text-anchor="end">#3 azul</text>
+<text x="344" y="238" class="t t-xs t-b" text-anchor="start">cuadro 76: B→A</text>
+<rect x="566" y="54" width="280" height="270" rx="8" class="caja"/>
+<text x="580" y="80" class="t t-s t-b" text-anchor="start">Distancia con signo al segmento:</text>
+<text x="580" y="99" class="t t-s t-mono" text-anchor="start">s = (B−A) × (P−A) / |B−A|</text>
+<text x="580" y="137" class="t t-s" text-anchor="start">Lado A: s &lt; −2</text>
+<text x="580" y="156" class="t t-s" text-anchor="start">Lado B: s &gt; +2</text>
+<text x="580" y="175" class="t t-s" text-anchor="start">Entre −2 y +2: no cambia</text>
+<text x="580" y="213" class="t t-s t-b" text-anchor="start">Cruce = pasa de un lado</text>
+<text x="580" y="232" class="t t-s t-b" text-anchor="start">al otro con la banda de</text>
+<text x="580" y="251" class="t t-s t-b" text-anchor="start">histéresis, una sola vez.</text>
+<text x="580" y="289" class="t t-s t-m" text-anchor="start">Evita contar dos veces a una</text>
+<text x="580" y="308" class="t t-s t-m" text-anchor="start">pista que tiembla sobre la línea.</text>
+<rect x="20" y="338" width="820" height="50" rx="8" class="caja"/>
+<text x="34" y="360" class="t t-s" text-anchor="start">Cruces reales: verde cuadro 57, roja 68, azul 75. La app cuenta en 57, 69 y 76: la banda de ±2 px retrasa 0 o 1 cuadro.</text>
+<text x="34" y="378" class="t t-s t-b" text-anchor="start">Resultado: 2 hacia la derecha (verde, roja) y 1 hacia la izquierda (azul), con 3 identidades.</text>
+</svg></div><figcaption><b>Conteo de cruces con la línea x = 160.</b> El lado A es la izquierda y el B la derecha. Con una banda de histéresis de ±2 px, la pista 1 (verde) cruza de A a B en el cuadro 57, la 2 (roja) de A a B en el 69 y la 3 (azul) de B a A en el 76. Los cruces reales ocurren en los cuadros 57, 68 y 75: el 69 y el 76 son los cruces reales 68 y 75 retrasados por la histéresis de ±2 px.</figcaption></figure><div class="prose"><p>En el video de muestra la línea es <span class="math">x = 160</span> y el resultado es <b>2 hacia la derecha y 1 hacia la izquierda</b>, con 3 identidades: la verde y la roja (de izquierda a derecha) y la azul (de derecha a izquierda). Es el número que debe dar el laboratorio siguiente y el que sale de la práctica. Con un seguimiento más débil el conteo cambia: en la práctica, si cambias la matriz de transición del filtro por la identidad (la pista no avanza entre cuadros, como un seguidor sin predicción), el script cuenta 0 y 0 con 47 identidades; y en el laboratorio de la app, con una tolerancia de solo 3 cuadros a ciegas la azul se pierde en el roce y el resultado es 2 y 0 con 6 identidades (la práctica con <code>MAX_EDAD = 3</code> no es idéntica a esa tubería y da 2 y 1 con 3 identidades).</p></div><div class="lab" id="10-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>La app del curso: dibuja una línea sobre el video (o tu cámara) y cuenta lo que la cruza</h3></div><p class="hint">Es la tubería completa de los dos capítulos: sustracción de fondo, detección de cajas, seguimiento con Kalman y asociación húngara, y conteo de cruces en cada sentido. Elige la fuente (el video de muestra o tu cámara, solo si pulsas «Usar mi cámara»; nada sale del equipo), mueve los dos extremos de la línea (con el ratón sobre el lienzo o con los cuatro deslizadores) y pulsa «Reproducir». Cada recuadro cambia de color según el estado de su pista: una pista normal, una que ya se contó y una que va a ciegas. Pulsa «Procesar todo el video» para ver el resultado final: <b>2 hacia la derecha y 1 hacia la izquierda</b>, con la nota «coincide con la cuenta de referencia». Cambia la línea de lugar, mueve el umbral T, el área mínima, el IoU mínimo y los cuadros que se toleran a ciegas, y mira cuándo el conteo deja de coincidir. Con la cámara, tapa un objeto con otro y mira si conserva su identidad.</p><style>
+[id="10-lab-2"] .v102-par{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:12px;align-items:start}
+[id="10-lab-2"] .v102-par figure{margin:0;display:grid;gap:4px}
+[id="10-lab-2"] .v102-par figcaption{font:600 .78rem var(--f-display);color:var(--muted)}
+[id="10-lab-2"] .v102-par canvas{width:100%;max-width:640px;height:auto;display:block;border-radius:8px;border:1px solid var(--line);background:var(--paper);image-rendering:pixelated}
+[id="10-lab-2"] #v102-c{touch-action:none;cursor:crosshair}
+[id="10-lab-2"] .v102-lado{display:grid;gap:10px}
+[id="10-lab-2"] .v102-cuentas{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+[id="10-lab-2"] .v102-n{background:var(--paper);border-radius:8px;padding:8px 10px;text-align:center}
+[id="10-lab-2"] .v102-n b{display:block;font:700 2rem/1.1 var(--f-display);color:var(--good);font-variant-numeric:tabular-nums}
+[id="10-lab-2"] .v102-n span{font:600 .76rem var(--f-display);color:var(--muted)}
+@media (max-width:700px){[id="10-lab-2"] .v102-par{grid-template-columns:minmax(0,1fr)}}
+</style>
+<div class="ctls">
+  <label class="ctl">Umbral de diferencia T <output id="v102-t-o">25</output><input id="v102-t" type="range" min="6" max="80" step="1" value="25" aria-label="Umbral de diferencia con el fondo"></label>
+  <label class="ctl">Área mínima (px) <output id="v102-m-o">60</output><input id="v102-m" type="range" min="10" max="300" step="5" value="60" aria-label="Área mínima de una región en píxeles"></label>
+  <label class="ctl">IoU mínimo <output id="v102-iu-o">0,30</output><input id="v102-iu" type="range" min="0" max="0.8" step="0.05" value="0.3" aria-label="IoU mínimo para asociar"></label>
+  <label class="ctl">Cuadros sin ver que se toleran <output id="v102-ed-o">10</output><input id="v102-ed" type="range" min="0" max="20" step="1" value="10" aria-label="Cuadros sin detección antes de borrar una pista"></label>
+  <label class="ctl">Línea · extremo 1, x <output id="v102-ax-o">160</output><input id="v102-ax" type="range" min="0" max="320" step="1" value="160" aria-label="Posición horizontal del primer extremo de la línea"></label>
+  <label class="ctl">Línea · extremo 1, y <output id="v102-ay-o">0</output><input id="v102-ay" type="range" min="0" max="240" step="1" value="0" aria-label="Posición vertical del primer extremo de la línea"></label>
+  <label class="ctl">Línea · extremo 2, x <output id="v102-bx-o">160</output><input id="v102-bx" type="range" min="0" max="320" step="1" value="160" aria-label="Posición horizontal del segundo extremo de la línea"></label>
+  <label class="ctl">Línea · extremo 2, y <output id="v102-by-o">240</output><input id="v102-by" type="range" min="0" max="240" step="1" value="240" aria-label="Posición vertical del segundo extremo de la línea"></label>
+</div>
+<div class="opciones">
+  <label><span><input type="checkbox" id="v102-ras" checked> Mostrar el rastro de cada pista</span></label>
+</div>
+<div class="btns">
+  <button type="button" id="v102-play" class="primary" aria-pressed="false">Reproducir</button>
+  <button type="button" id="v102-todo">Procesar todo el video</button>
+  <button type="button" id="v102-rei">Reiniciar</button>
+  <button type="button" id="v102-cam">Usar mi cámara</button>
+  <button type="button" id="v102-stop" disabled>Detener la cámara</button>
+</div>
+<div class="v102-par">
+  <figure><canvas id="v102-c" width="320" height="240" role="img" aria-label="La mesa con la línea de conteo, las pistas con su número de identidad y el rastro de cada una. Arrastra los extremos de la línea para moverla"></canvas><figcaption>Arrastra los extremos de la línea. Caja azul = pista, verde = ya contada, naranja = sin detección (a ciegas)</figcaption></figure>
+  <div class="v102-lado">
+    <div class="v102-cuentas">
+      <div class="v102-n"><b id="v102-nab">0</b><span id="v102-lab">A → B</span></div>
+      <div class="v102-n"><b id="v102-nba">0</b><span id="v102-lba">B → A</span></div>
+    </div>
+    <figure><canvas id="v102-mk" width="320" height="240" role="img" aria-label="La máscara de movimiento después de la apertura: blanco donde el cuadro se aleja del fondo"></canvas><figcaption>Máscara de movimiento (sustracción de fondo)</figcaption></figure>
+  </div>
+</div>
+<div class="readout texto" id="v102-out" aria-live="polite"><span>Cargando…</span></div></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Sigue las fichas y cuenta cuántas cruzan la línea, con OpenCV y SciPy</h3></div><p>Necesitas la carpeta <code>vision</code> con el entorno activado y el video generado (<code>python mesa.py --video</code>, <a href="01-imagenes-como-datos.html">capítulo 1</a>). Este script usa una dependencia más, SciPy, para el método húngaro: <code>pip install scipy</code> con el entorno activado.</p><ol class="steps"><li><span>Guarda este script como <code>seguir.py</code>:</span></li></ol><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">"""seguir.py: seguimiento por detección sobre video/ y conteo de lo que cruza la línea x = 160.</span>
+<span class="ln"></span>
+<span class="ln">Tubería: sustracción de fondo -&gt; cajas -&gt; Kalman de velocidad constante + IoU + método húngaro -&gt; cruces de la línea.</span>
+<span class="ln">"""</span>
+<span class="ln">import cv2</span>
+<span class="ln">import numpy as np</span>
+<span class="ln">from scipy.optimize import linear_sum_assignment</span>
+<span class="ln"></span>
+<span class="ln">CUADROS, FPS, DT = 150, 15, 1 / 15</span>
+<span class="ln">LINEA_X = 160</span>
+<span class="ln">UMBRAL, AREA_MIN, ALFA = 25, 60, 0.02         # sustracción de fondo</span>
+<span class="ln">IOU_MIN, MAX_EDAD, MIN_ACIERTOS = 0.3, 10, 3  # asociación y vida de las pistas</span>
+<span class="ln">SIGMA_MED, SIGMA_ACEL = 1.5, 30.0             # ruido de la medición (px) y aceleración admitida (px/s²)</span>
+<span class="ln"></span>
+<span class="ln"></span>
+<span class="ln">def detectar(cuadro, fondo):</span>
+<span class="ln">    """Devuelve las cajas (x, y, w, h) de lo que se movió respecto del fondo y actualiza el fondo."""</span>
+<span class="ln">    dif = cv2.absdiff(cuadro, cv2.convertScaleAbs(fondo)).max(axis=2)          # el mayor cambio entre canales</span>
+<span class="ln">    mascara = (dif &gt; UMBRAL).astype(np.uint8)</span>
+<span class="ln">    mascara = cv2.morphologyEx(mascara, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))</span>
+<span class="ln">    cv2.accumulateWeighted(cuadro, fondo, ALFA)                                # fondo = promedio móvil</span>
+<span class="ln">    n, _, stats, _ = cv2.connectedComponentsWithStats(mascara, connectivity=8)</span>
+<span class="ln">    alto, ancho = mascara.shape</span>
+<span class="ln">    cajas = []</span>
+<span class="ln">    for x, y, w, h, area in stats[1:]:</span>
+<span class="ln">        toca_borde = x == 0 or y == 0 or x + w == ancho or y + h == alto</span>
+<span class="ln">        if area &gt;= AREA_MIN and not toca_borde:</span>
+<span class="ln">            cajas.append((x, y, w, h))</span>
+<span class="ln">    return cajas</span>
+<span class="ln"></span>
+<span class="ln"></span>
+<span class="ln">def iou(a, b):</span>
+<span class="ln">    ix = max(0, min(a[0] + a[2], b[0] + b[2]) - max(a[0], b[0]))</span>
+<span class="ln">    iy = max(0, min(a[1] + a[3], b[1] + b[3]) - max(a[1], b[1]))</span>
+<span class="ln">    inter = ix * iy</span>
+<span class="ln">    return inter / (a[2] * a[3] + b[2] * b[3] - inter)</span>
+<span class="ln"></span>
+<span class="ln"></span>
+<span class="ln">class Pista:</span>
+<span class="ln">    """Una pista: un filtro de Kalman de velocidad constante (estado x, y, vx, vy) y su caja."""</span>
+<span class="ln">    siguiente_id = 1</span>
+<span class="ln"></span>
+<span class="ln">    def __init__(self, caja):</span>
+<span class="ln">        x, y, w, h = caja</span>
+<span class="ln">        self.id = Pista.siguiente_id</span>
+<span class="ln">        Pista.siguiente_id += 1</span>
+<span class="ln">        self.w, self.h = w, h</span>
+<span class="ln">        self.kf = cv2.KalmanFilter(4, 2)</span>
+<span class="ln">        self.kf.transitionMatrix = np.array([[1, 0, DT, 0], [0, 1, 0, DT], [0, 0, 1, 0], [0, 0, 0, 1]], np.float32)</span>
+<span class="ln">        self.kf.measurementMatrix = np.array([[1, 0, 0, 0], [0, 1, 0, 0]], np.float32)</span>
+<span class="ln">        q = SIGMA_ACEL ** 2                                       # ruido de proceso: aceleración al azar</span>
+<span class="ln">        self.kf.processNoiseCov = q * np.array([[DT**4 / 4, 0, DT**3 / 2, 0], [0, DT**4 / 4, 0, DT**3 / 2],</span>
+<span class="ln">                                                [DT**3 / 2, 0, DT**2, 0], [0, DT**3 / 2, 0, DT**2]], np.float32)</span>
+<span class="ln">        self.kf.measurementNoiseCov = np.eye(2, dtype=np.float32) * SIGMA_MED ** 2</span>
+<span class="ln">        self.kf.errorCovPost = np.diag([SIGMA_MED ** 2, SIGMA_MED ** 2, 60.0 ** 2, 60.0 ** 2]).astype(np.float32)</span>
+<span class="ln">        self.kf.statePost = np.array([[x + w / 2], [y + h / 2], [0], [0]], np.float32)</span>
+<span class="ln">        self.aciertos, self.sin_ver, self.confirmada, self.lado = 1, 0, False, 0</span>
+<span class="ln"></span>
+<span class="ln">    def predecir(self):</span>
+<span class="ln">        self.kf.predict()</span>
+<span class="ln">        self.sin_ver += 1</span>
+<span class="ln"></span>
+<span class="ln">    def actualizar(self, caja):</span>
+<span class="ln">        x, y, w, h = caja</span>
+<span class="ln">        self.kf.correct(np.array([[x + w / 2], [y + h / 2]], np.float32))</span>
+<span class="ln">        self.sin_ver = 0</span>
+<span class="ln">        self.aciertos += 1</span>
+<span class="ln">        if self.aciertos &gt;= MIN_ACIERTOS:</span>
+<span class="ln">            self.confirmada = True</span>
+<span class="ln"></span>
+<span class="ln">    @property</span>
+<span class="ln">    def centro(self):</span>
+<span class="ln">        return float(self.kf.statePost[0, 0]), float(self.kf.statePost[1, 0])</span>
+<span class="ln"></span>
+<span class="ln">    @property</span>
+<span class="ln">    def caja(self):</span>
+<span class="ln">        cx, cy = self.kf.statePre[0, 0], self.kf.statePre[1, 0]     # la predicción de este cuadro</span>
+<span class="ln">        return (cx - self.w / 2, cy - self.h / 2, self.w, self.h)</span>
+<span class="ln"></span>
+<span class="ln"></span>
+<span class="ln">def asociar(pistas, cajas):</span>
+<span class="ln">    """Método húngaro sobre el costo 1 - IoU; descarta las parejas con IoU menor que IOU_MIN."""</span>
+<span class="ln">    if not pistas or not cajas:</span>
+<span class="ln">        return []</span>
+<span class="ln">    costo = np.array([[1 - iou(p.caja, c) for c in cajas] for p in pistas])</span>
+<span class="ln">    filas, cols = linear_sum_assignment(costo)</span>
+<span class="ln">    return [(i, j) for i, j in zip(filas, cols) if 1 - costo[i, j] &gt;= IOU_MIN]</span>
+<span class="ln"></span>
+<span class="ln"></span>
+<span class="ln">def main():</span>
+<span class="ln">    pistas, cruces = [], {"derecha": 0, "izquierda": 0}</span>
+<span class="ln">    fondo = None</span>
+<span class="ln">    rastro = {}</span>
+<span class="ln">    for k in range(CUADROS):</span>
+<span class="ln">        cuadro = cv2.imread(f"video/cuadro-{k:03d}.png")</span>
+<span class="ln">        if fondo is None:</span>
+<span class="ln">            fondo = cuadro.astype(np.float32)</span>
+<span class="ln">        cajas = detectar(cuadro, fondo)</span>
+<span class="ln">        for p in pistas:</span>
+<span class="ln">            p.predecir()</span>
+<span class="ln">        parejas = asociar(pistas, cajas)</span>
+<span class="ln">        usadas = {j for _, j in parejas}</span>
+<span class="ln">        for i, j in parejas:</span>
+<span class="ln">            pistas[i].actualizar(cajas[j])</span>
+<span class="ln">        for j, c in enumerate(cajas):</span>
+<span class="ln">            if j not in usadas:</span>
+<span class="ln">                pistas.append(Pista(c))</span>
+<span class="ln">        pistas = [p for p in pistas if p.sin_ver &lt;= (MAX_EDAD if p.confirmada else 0)]</span>
+<span class="ln">        for p in pistas:</span>
+<span class="ln">            if not p.confirmada:</span>
+<span class="ln">                continue</span>
+<span class="ln">            rastro.setdefault(p.id, []).append(p.centro)</span>
+<span class="ln">            dist = p.centro[0] - LINEA_X</span>
+<span class="ln">            lado = 1 if dist &gt;= 2 else -1 if dist &lt;= -2 else 0      # histéresis de 2 px</span>
+<span class="ln">            if lado and p.lado and lado != p.lado:</span>
+<span class="ln">                sentido = "derecha" if lado &gt; 0 else "izquierda"</span>
+<span class="ln">                cruces[sentido] += 1</span>
+<span class="ln">                print(f"cuadro {k:3d}: la pista #{p.id} cruza hacia la {sentido}")</span>
+<span class="ln">            if lado:</span>
+<span class="ln">                p.lado = lado</span>
+<span class="ln">    print(f"Cruzaron la línea x = {LINEA_X}: {cruces['derecha']} hacia la derecha, {cruces['izquierda']} hacia la izquierda")</span>
+<span class="ln">    print(f"Identidades creadas: {Pista.siguiente_id - 1}")</span>
+<span class="ln"></span>
+<span class="ln">    final = cv2.imread("video/cuadro-100.png")</span>
+<span class="ln">    cv2.line(final, (LINEA_X, 0), (LINEA_X, 239), (0, 220, 255), 1)</span>
+<span class="ln">    for id_, pts in rastro.items():</span>
+<span class="ln">        cv2.polylines(final, [np.array(pts, np.int32).reshape(-1, 1, 2)], False, (255, 120, 0), 1)</span>
+<span class="ln">        cv2.putText(final, f"#{id_}", (int(pts[0][0]) + 2, int(pts[0][1]) - 8), cv2.FONT_HERSHEY_SIMPLEX, 0.4, (255, 255, 255), 1)</span>
+<span class="ln">    cv2.imwrite("seguir.png", cv2.resize(final, None, fx=2, fy=2, interpolation=cv2.INTER_NEAREST))</span>
+<span class="ln"></span>
+<span class="ln"></span>
+<span class="ln">if __name__ == "__main__":</span>
+<span class="ln">    main()</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 133 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><ol class="steps" start="2" style="counter-reset:st 1"><li><span>Con el entorno activado, ejecútalo:</span></li></ol><div class="cmds"><div class="cmd-panel" data-so="win mac linux"><div class="cmd-l"><code>pip install scipy</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python seguir.py</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps" start="3" style="counter-reset:st 2"><li><span>Abre <code>seguir.png</code>: la línea amarilla es <span class="math">x = 160</span> y cada trayectoria lleva el número de su pista. Cambia <code>IOU_MIN</code> a <code>0.6</code>, o <code>MAX_EDAD</code> a <code>2</code>, y vuelve a ejecutar.</span></li></ol><p><b>Qué observar:</b> el script imprime tres cruces: la pista #1 hacia la derecha en el cuadro 57, la #2 hacia la derecha en el 69 y la #3 hacia la izquierda en el 76 (el 69 y el 76 son los cruces reales 68 y 75 retrasados por la histéresis de ±2 px), y la cuenta final, <b>2 hacia la derecha y 1 hacia la izquierda</b>, con <b>3 identidades creadas</b>: es lo mismo que cuenta el laboratorio de la app, y lo que cuentan los ojos al mirar el video. En el paso 3, mira cuántas identidades se crean y si la cuenta sigue siendo 2 y 1: eso mide lo robusto que es el seguimiento a sus parámetros.</p></div><div class="caso"><b>Un caso real</b><p><b>Contar personas en una puerta.</b> Un operador de transporte de la región pone una cámara sobre la puerta de cada vagón para saber cuánta gente entra y sale en cada estación, sin sensores en el piso. Sobre el video corre un detector de personas, un seguidor de la familia SORT asigna una identidad a cada persona y una línea virtual sobre el umbral cuenta los cruces en cada sentido. Lo difícil no es contar: es la <b>hora punta</b>, cuando varias personas se tapan entre sí y una identidad que cambia a mitad de la puerta se cuenta dos veces. Por eso lo que se mide no es la exactitud del detector sino el error del conteo contra una cuenta manual en un tramo grabado, con la luz y el ángulo reales de cada estación. Y como son personas, la decisión de grabarlas, qué se guarda y por cuánto tiempo no es un detalle técnico: se resuelve con el aviso a los usuarios y guardando solo el número, no el video (la discusión está en <a href="https://aaramirez.github.io/etica-de-la-computacion/06-privacidad-y-vigilancia.html" target="_blank" rel="noopener">Ética y sociedad de la computación</a>).</p></div></section>
+<section><h2>La idea clave</h2><div class="prose"><p><b>Seguir</b> no es detectar de nuevo en cada cuadro, sino <b>conservar la identidad</b>. Cada pista lleva un <b>filtro de Kalman</b> que <b>predice</b> dónde estará (con velocidad constante y una incertidumbre que crece mientras no ve nada) y, cuando llega la medición, la <b>mezcla</b> ponderando por confianza con la ganancia <span class="math">K = P^-/(P^- + R)</span>. Las detecciones del cuadro se <b>asocian</b> con las predicciones por <b>IoU</b> y el <b>método húngaro</b>, que escoge el conjunto de parejas de mejor suma total (no el mejor par primero) y descarta las de IoU menor que el mínimo. Lo que no se empareja nace, sigue a ciegas o muere por reglas simples. Con identidades estables, <b>contar</b> es geometría: una distancia con signo a la línea y una banda de histéresis. SORT, DeepSORT y ByteTrack son variaciones de este ciclo, y MOTA, IDF1 y HOTA miden qué tan bien funciona. Predecir dónde estará cada objeto y asociar lo detectado con lo predicho: así se conserva la identidad.</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>¿En qué se diferencia detectar de seguir, y por qué contar objetos que cruzan una línea necesita seguir?</summary><p>Detectar da cajas en un cuadro, sin memoria. Seguir asocia las cajas de cuadros distintos y les da una identidad; sin ella, una ficha que está en 20 cuadros seguidos sobre la línea se contaría 20 veces.</p></details><details><summary>Una pista tiene <span class="math">P^-_{11} = 18{,}25</span> y la medición tiene <span class="math">R = 2{,}25</span>. ¿Cuánto vale la ganancia <span class="math">K</span> de la posición y qué significa?</summary><p><span class="math">K = 18{,}25 / (18{,}25 + 2{,}25) = 0{,}890</span>: el filtro corrige el 89 % de la diferencia entre la medición y la predicción, porque la medición es mucho más confiable (varianza 2,25 contra 18,25).</p></details><details><summary>Dos cajas de 20 × 20 px están desplazadas 10 px en horizontal. ¿Cuál es su IoU y se emparejan con un mínimo de 0,3?</summary><p><span class="math">\mathrm{IoU} = (20 - 10)/(20 + 10) = 0{,}333</span>: sí, por muy poco. A 11 px o más ya no.</p></details><details><summary>¿Por qué el método húngaro y no escoger siempre el par de mayor IoU?</summary><p>Porque el par de mayor IoU puede dejar a otra pista con una pareja pésima; el húngaro minimiza el costo <b>total</b>. Con la matriz [[0,62; 0,55], [0,58; 0,05]], el voraz suma 0,67 y el húngaro 1,13.</p></details><details><summary>Una pista confirmada pierde su detección durante 4 cuadros. ¿Qué hace el seguidor con la regla de máximo 10 cuadros a ciegas?</summary><p>Sigue avanzándola con la predicción de velocidad constante (sin corregirla), con incertidumbre creciente, y si en los cuadros siguientes aparece una caja con IoU mayor que 0,3 respecto de la predicción, la retoma con la misma identidad. Pasados 10 cuadros sin ver nada, la borra.</p></details><details><summary>Un seguidor falla en FN = 10, FP = 0 e IDSW = 2 sobre GT = 200 objetos-cuadro. ¿Cuánto es MOTA?</summary><p><span class="math">1 - (10 + 0 + 2)/200 = 0{,}94</span>, es decir, 94 %.</p></details><details><summary>¿Para qué sirve la banda de histéresis de ±2 px en el conteo de la línea?</summary><p>Para que una pista cuyo centro tiembla sobre la línea no cambie de lado varias veces y se cuente de más: el lado solo cambia cuando la distancia con signo cruza de menos de −2 a más de +2.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿Qué es el filtro de Kalman extendido y el filtro de partículas, y cuándo habría que usarlos en lugar del lineal para seguir un objeto que gira o maniobra?<small>Pista: busca «extended Kalman filter vs particle filter tracking».</small></li><li>¿Qué es la distancia de Mahalanobis y cómo la usa DeepSORT, junto con la cascada por edad (<i>matching cascade</i>), para decidir qué pistas compiten primero por una detección?</li><li>¿Qué es la reidentificación (<i>re-identification</i>) de personas y cómo se entrena una red para que dos fotos de la misma persona queden cerca en el espacio de vectores?</li><li>¿Cómo se calculan el F1 de identidad (IDF1) y HOTA, que es la media geométrica de la exactitud de detección (DetA) y la de asociación (AssA), y cómo usa MOTChallenge estas métricas para comparar seguidores?</li><li>¿Qué hace un seguidor cuando varias cámaras ven la misma escena (seguimiento multicámara), y cómo se resuelve que una persona salga de una cámara y entre a otra?</li><li>¿Qué se puede inferir sobre una persona con solo su trayectoria sobre una línea contadora, y qué decisiones de privacidad conviene tomar antes de guardar trayectorias?<small>Pista: busca «anonymized trajectory data re-identification risk».</small></li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://arxiv.org/abs/1602.00763" target="_blank" rel="noopener">Bewley y colaboradores, «Simple Online and Realtime Tracking» (SORT, 2016) <small>el artículo original, corto y legible, en inglés</small></a><a class="vid" href="https://arxiv.org/abs/1703.07402" target="_blank" rel="noopener">Wojke, Bewley y Paulus, «Simple Online and Realtime Tracking with a Deep Association Metric» (DeepSORT, 2017) <small>la versión con apariencia, en inglés</small></a><a class="vid" href="https://arxiv.org/abs/2110.06864" target="_blank" rel="noopener">Zhang y colaboradores, «ByteTrack: Multi-Object Tracking by Associating Every Detection Box» (arXiv 2021, ECCV (<i>European Conference on Computer Vision</i>) 2022) <small>la segunda asociación para las detecciones de baja confianza, en inglés</small></a><a class="vid" href="https://arxiv.org/abs/2009.07736" target="_blank" rel="noopener">Luiten y colaboradores, «HOTA: A Higher Order Metric for Evaluating Multi-Object Tracking» (arXiv 2020, IJCV (<i>International Journal of Computer Vision</i>) 2021) <small>una métrica que equilibra detección y asociación, en inglés</small></a><a class="vid" href="https://www.kalmanfilter.net/" target="_blank" rel="noopener">kalmanfilter.net <small>el filtro de Kalman con ejemplos numéricos paso a paso, en inglés</small></a><a class="vid" href="https://github.com/opencv/opencv/tree/4.x/samples/python" target="_blank" rel="noopener">Ejemplos de OpenCV en Python <small>incluye un ejemplo del filtro de Kalman con <code>cv2.KalmanFilter</code>, la clase que usa la práctica, en inglés</small></a><a class="vid" href="https://docs.scipy.org/doc/scipy/reference/generated/scipy.optimize.linear_sum_assignment.html" target="_blank" rel="noopener">Documentación de SciPy: linear_sum_assignment <small>el método húngaro en una función, en inglés</small></a><a class="vid" href="https://szeliski.org/Book/" target="_blank" rel="noopener">Szeliski, <i>Computer Vision: Algorithms and Applications</i>, 2.ª ed. <small>el seguimiento y el flujo en el contexto de toda el área, gratis, en inglés</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function(){
+  var raiz=document.querySelector('[id="10-lab-1"]');
+  function $(id){return raiz.querySelector('#v101-'+id);}
+  function nf(n,d){var s=Math.abs(n).toFixed(d).split('.');s[0]=s[0].replace(/\B(?=(\d{3})+(?!\d))/g,'.');return (n<0?'−':'')+s.join(',');}
+
+  /* ====== Del núcleo común del curso (mesa, video de muestra, azar con semilla, IoU) ====== */
+  const ANCHO = 320, ALTO = 240;
+  // ---------- Azar con semilla (mulberry32, el mismo de los demás cursos) ----------
+  function azar(semilla) {
+    let a = semilla >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function normal(rnd) { // Box-Muller
+    const u = Math.max(rnd(), 1e-12), v = rnd();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+  }
+  // ---------- La mesa del curso ----------
+  const COLOR = {
+    plateada: [196, 198, 204], dorada: [212, 172, 82],
+    roja: [196, 48, 52], azul: [44, 88, 196], verde: [40, 140, 70],
+    taza: [232, 232, 226], cafe: [78, 50, 34],
+  };
+  // Escena fija (caps. 1, 2, 7 y 8). r en px (= mm). M4 y M5 se tocan: el umbral las une en una sola mancha.
+  const ESCENA = [
+    { id: "M1", tipo: "moneda", color: "plateada", x: 60, y: 55, r: 13 },
+    { id: "M2", tipo: "moneda", color: "dorada", x: 112, y: 48, r: 12 },
+    { id: "M3", tipo: "moneda", color: "plateada", x: 78, y: 112, r: 13 },
+    { id: "M4", tipo: "moneda", color: "plateada", x: 150, y: 178, r: 12 },
+    { id: "M5", tipo: "moneda", color: "dorada", x: 173, y: 182, r: 13 },
+    { id: "M6", tipo: "moneda", color: "plateada", x: 262, y: 200, r: 12 },
+    { id: "roja", tipo: "ficha", color: "roja", x: 245, y: 42, r: 10 },
+    { id: "azul", tipo: "ficha", color: "azul", x: 290, y: 118, r: 10 },
+    { id: "verde", tipo: "ficha", color: "verde", x: 36, y: 196, r: 10 },
+    { id: "taza", tipo: "taza", color: "taza", x: 196, y: 92, r: 36, rIn: 27 },
+  ];
+  // Video de muestra (caps. 9 a 11): 10 s a 15 cuadros/s = 150 cuadros; las monedas y la taza quedan quietas,
+  // las tres fichas se deslizan en línea recta. Línea de conteo vertical en x = 160.
+  const FPS = 15, CUADROS = 150, LINEA_X = 160;
+  const TRAYECTOS = {
+    roja: { x0: -15, y0: 140, x1: 335, y1: 140, t0: 1.0, t1: 8.0 },   // izquierda -> derecha
+    azul: { x0: 335, y0: 152, x1: -15, y1: 152, t0: 1.5, t1: 8.5 },   // derecha -> izquierda
+    verde: { x0: -15, y0: 228, x1: 335, y1: 228, t0: 0.5, t1: 7.0 },  // izquierda -> derecha
+  };
+  function objetosEn(t) { // t en segundos; t = null da la escena fija
+    if (t == null) return ESCENA.map(o => Object.assign({}, o));
+    const out = [];
+    for (const o of ESCENA) {
+      const tr = TRAYECTOS[o.id];
+      if (!tr) { out.push(Object.assign({}, o)); continue; }
+      const u = Math.min(1, Math.max(0, (t - tr.t0) / (tr.t1 - tr.t0)));
+      out.push(Object.assign({}, o, { x: tr.x0 + (tr.x1 - tr.x0) * u, y: tr.y0 + (tr.y1 - tr.y0) * u }));
+    }
+    return out;
+  }
+  // mesa({t, cuadro, luz, fondo, ruido, semilla}) -> {ancho, alto, datos (RGBA), objetos}
+  // fondo: "pano" (paño oscuro, por omisión) o "madera" (clara, con vetas). luz multiplica todo (1 = normal).
+  function mesa(op) {
+    op = op || {};
+    const cuadro = op.cuadro != null ? op.cuadro : null;
+    const t = cuadro != null ? cuadro / FPS : (op.t != null ? op.t : null);
+    const luz = op.luz != null ? op.luz : 1, fondo = op.fondo || "pano";
+    const sigma = op.ruido != null ? op.ruido : 4;
+    const rnd = azar(op.semilla != null ? op.semilla : (cuadro != null ? 1000 + cuadro : 42));
+    const objs = objetosEn(t);
+    const datos = new Uint8ClampedArray(ANCHO * ALTO * 4);
+    for (let y = 0; y < ALTO; y++) for (let x = 0; x < ANCHO; x++) {
+      const px = x + 0.5, py = y + 0.5;
+      const dc = Math.hypot(px - 160, py - 120) / 200;
+      let c;
+      if (fondo === "madera") {
+        const veta = 10 * Math.sin(py * 0.23 + 3 * Math.sin(px * 0.021)) + 6 * Math.sin(py * 0.071);
+        const k = 1 - 0.18 * dc * dc;
+        c = [(186 + veta) * k, (146 + veta * 0.8) * k, (102 + veta * 0.5) * k];
+      } else {
+        const k = 1 + 0.25 * (1 - dc * dc);
+        c = [38 * k, 46 * k, 58 * k];
+      }
+      for (const o of objs) {
+        const d = Math.hypot(px - o.x, py - o.y);
+        const cob = Math.min(1, Math.max(0, o.r - d + 0.5));
+        if (cob <= 0) continue;
+        let col = COLOR[o.color];
+        if (o.tipo === "taza") {
+          const cin = Math.min(1, Math.max(0, o.rIn - d + 0.5));
+          col = col.map((v, i) => v * (1 - cin) + COLOR.cafe[i] * cin);
+        }
+        const sh = 1 - 0.15 * (d / o.r) * (d / o.r);
+        for (let i = 0; i < 3; i++) c[i] = c[i] * (1 - cob) + col[i] * sh * cob;
+      }
+      const j = 4 * (y * ANCHO + x);
+      for (let i = 0; i < 3; i++) datos[j + i] = Math.round(c[i] * luz + sigma * normal(rnd));
+      datos[j + 3] = 255;
+    }
+    return { ancho: ANCHO, alto: ALTO, datos, objetos: objs };
+  }
+  // ---------- Cajas: IoU y supresión de no máximos ----------
+  // Caja: {x, y, w, h, s (puntaje), clase}
+  function iou(a, b) {
+    const ix = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x));
+    const iy = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+    const inter = ix * iy, uni = a.w * a.h + b.w * b.h - inter;
+    return uni > 0 ? inter / uni : 0;
+  }
+
+  /* ====== Seguimiento por detección: Kalman, método húngaro, rastreador ====== */
+  // ======================= FILTRO DE KALMAN DE VELOCIDAD CONSTANTE =======================
+  // Estado [x, y, vx, vy], medición [x, y]. Como x e y no se mezclan, la matriz de 4 x 4 se parte en dos filtros iguales
+  // de 2 x 2 (uno por coordenada): estado e = [posición, velocidad], covarianza P = [[p00, p01], [p01, p11]].
+  //   F = [[1, dt], [0, 1]]   H = [1, 0]   R = sigmaMed^2   Q = sigmaAcel^2 [[dt^4/4, dt^3/2], [dt^3/2, dt^2]]
+  // (el objeto sufre una aceleración al azar de desviación sigmaAcel entre un cuadro y el siguiente).
+  function kalmanNuevo(z, sigmaMed, sigmaVel0) {
+    return { p: z, v: 0, p00: sigmaMed * sigmaMed, p01: 0, p11: sigmaVel0 * sigmaVel0 };
+  }
+  function kalmanPredecir(k, dt, sigmaAcel) { // e <- F e;  P <- F P F^T + Q
+    const q = sigmaAcel * sigmaAcel;
+    k.p += dt * k.v;
+    const p00 = k.p00 + 2 * dt * k.p01 + dt * dt * k.p11 + q * dt * dt * dt * dt / 4;
+    const p01 = k.p01 + dt * k.p11 + q * dt * dt * dt / 2;
+    k.p00 = p00; k.p01 = p01; k.p11 = k.p11 + q * dt * dt;
+  }
+  function kalmanActualizar(k, z, sigmaMed) { // innovación y = z - H e;  S = H P H^T + R;  K = P H^T / S
+    const S = k.p00 + sigmaMed * sigmaMed, K0 = k.p00 / S, K1 = k.p01 / S, y = z - k.p;
+    k.p += K0 * y; k.v += K1 * y;
+    const p00 = (1 - K0) * k.p00, p01 = (1 - K0) * k.p01, p11 = k.p11 - K1 * k.p01;
+    k.p00 = p00; k.p01 = p01; k.p11 = p11;
+    return y;
+  }
+  // ======================= MÉTODO HÚNGARO (Kuhn, 1955; Munkres, 1957) =======================
+  // Asignación de costo mínimo con potenciales, O(n^2 m). costo[i][j] (n filas, m columnas).
+  // Devuelve asig[i] = columna de la fila i, o -1 si la fila queda sin pareja (cuando n > m).
+  function hungaro(costo) {
+    const n = costo.length, m = n ? costo[0].length : 0;
+    if (n === 0 || m === 0) return new Array(n).fill(-1);
+    if (n > m) {
+      const t = []; for (let j = 0; j < m; j++) t.push(costo.map(f => f[j]));
+      const a = hungaro(t), res = new Array(n).fill(-1);
+      a.forEach((i, j) => { if (i >= 0) res[i] = j; });
+      return res;
+    }
+    const INF = 1e18, u = new Array(n + 1).fill(0), v = new Array(m + 1).fill(0), p = new Array(m + 1).fill(0), way = new Array(m + 1).fill(0);
+    for (let i = 1; i <= n; i++) {
+      p[0] = i; let j0 = 0;
+      const minv = new Array(m + 1).fill(INF), usado = new Array(m + 1).fill(false);
+      do {
+        usado[j0] = true;
+        const i0 = p[j0]; let delta = INF, j1 = 0;
+        for (let j = 1; j <= m; j++) if (!usado[j]) {
+          const cur = costo[i0 - 1][j - 1] - u[i0] - v[j];
+          if (cur < minv[j]) { minv[j] = cur; way[j] = j0; }
+          if (minv[j] < delta) { delta = minv[j]; j1 = j; }
+        }
+        for (let j = 0; j <= m; j++) { if (usado[j]) { u[p[j]] += delta; v[j] -= delta; } else minv[j] -= delta; }
+        j0 = j1;
+      } while (p[j0] !== 0);
+      do { const j1 = way[j0]; p[j0] = p[j1]; j0 = j1; } while (j0);
+    }
+    const res = new Array(n).fill(-1);
+    for (let j = 1; j <= m; j++) if (p[j]) res[p[j] - 1] = j - 1;
+    return res;
+  }
+  // ======================= SEGUIMIENTO POR DETECCIÓN (estilo SORT) =======================
+  // En cada cuadro: 1) predecir cada pista con Kalman, 2) IoU entre cajas predichas y detecciones, 3) húngaro sobre 1 - IoU
+  // y descartar parejas con IoU < iouMin, 4) actualizar las parejas, crear pistas con las detecciones sueltas y borrar las
+  // pistas que llevan más de maxEdad cuadros sin ver nada. Una pista es «confirmada» desde minAciertos aciertos.
+  // opciones: {dt, iouMin, maxEdad, minAciertos, sigmaMed, sigmaAcel, modelo: "kalman" | "estatico", granDet}
+  // granDet: si una detección tiene más de granDet veces el área de la pista (dos objetos fundidos en una caja), la pareja
+  // se acepta pero NO se actualiza el filtro con ella (su centro no es el de ningún objeto): la pista sigue «a ciegas»
+  // con su predicción. 0 desactiva la regla.
+  function nuevoRastreador(opc) {
+    return {
+      o: Object.assign({ dt: 1 / 15, iouMin: 0.3, maxEdad: 10, minAciertos: 3, sigmaMed: 1.5, sigmaAcel: 30, modelo: "kalman", granDet: 1.6 }, opc || {}),
+      pistas: [], sigId: 1, cuadro: 0,
+    };
+  }
+  function cajaDePista(p) { return { x: p.kx.p - p.w / 2, y: p.ky.p - p.h / 2, w: p.w, h: p.h }; }
+  // dets: lista de cajas {x, y, w, h, cx, cy}. Devuelve {iou (matriz pistas x detecciones), filas (id de cada fila), pares [[fila, det, iou]], nuevas, borradas}.
+  function pasoRastreador(R, dets) {
+    const o = R.o; R.cuadro++;
+    for (const p of R.pistas) { // 1) predecir
+      if (o.modelo === "kalman") { kalmanPredecir(p.kx, o.dt, o.sigmaAcel); kalmanPredecir(p.ky, o.dt, o.sigmaAcel); }
+      p.pred = { x: p.kx.p, y: p.ky.p };
+      p.sinVer++; p.ocluida = false;
+    }
+    const filas = R.pistas.map(p => p.id);                                   // las pistas que existían antes de este cuadro
+    const iou_ = R.pistas.map(p => dets.map(d => iou(cajaDePista(p), d)));  // 2) IoU
+    const asig = hungaro(iou_.map(f => f.map(v => 1 - v)));                // 3) asignación óptima
+    const pares = [], detUsada = new Set();
+    asig.forEach((j, i) => {
+      if (j < 0 || iou_[i][j] < o.iouMin) return;
+      pares.push([i, j, iou_[i][j]]); detUsada.add(j);
+    });
+    for (const [i, j, v] of pares) { // 4) actualizar
+      const p = R.pistas[i], d = dets[j];
+      if (o.granDet > 0 && d.w * d.h > o.granDet * p.w * p.h) { p.ocluida = true; continue; } // caja fundida: no se actualiza
+      p.ocluida = false;
+      if (o.modelo === "kalman") { kalmanActualizar(p.kx, d.cx, o.sigmaMed); kalmanActualizar(p.ky, d.cy, o.sigmaMed); }
+      else { p.kx.p = d.cx; p.ky.p = d.cy; }
+      if (v >= 0.5) { p.w += 0.2 * (d.w - p.w); p.h += 0.2 * (d.h - p.h); } // el tamaño solo se aprende de cajas muy parecidas
+      p.sinVer = 0; p.aciertos++; p.edad++;
+      if (p.aciertos >= o.minAciertos) p.confirmada = true;
+    }
+    const nuevas = [];
+    dets.forEach((d, j) => {
+      if (detUsada.has(j)) return;
+      const p = { id: R.sigId++, kx: kalmanNuevo(d.cx, o.sigmaMed, 60), ky: kalmanNuevo(d.cy, o.sigmaMed, 60), w: d.w, h: d.h, sinVer: 0, aciertos: 1, edad: 1, confirmada: o.minAciertos <= 1, lado: 0 };
+      p.pred = { x: d.cx, y: d.cy };
+      R.pistas.push(p); nuevas.push(p);
+    });
+    const borradas = R.pistas.filter(p => p.sinVer > (p.confirmada ? o.maxEdad : 0));
+    R.pistas = R.pistas.filter(p => !borradas.includes(p));
+    return { iou: iou_, filas, pares, nuevas, borradas };
+  }
+
+  /* ====== Detecciones simuladas y métricas ====== */
+  // ======================= DETECCIONES SIMULADAS Y MÉTRICAS (laboratorio de juguete del capítulo 10) =======================
+  // Detección = posición verdadera + ruido normal de desviación sigma (px) en x e y, y una probabilidad `perdida` de no verla.
+  // Se sortean SIEMPRE los mismos números en el mismo orden (por cuadro y por ficha, semilla 42): cambiar sigma o `perdida`
+  // no cambia el resto de la simulación. Cada caja mide 20 x 20 px (el diámetro de la ficha).
+  const FICHAS = ["roja", "azul", "verde"];
+  function simularDetecciones(sigma, perdida, fundir, semilla) {
+    const rnd = azar(semilla), cuadros = [];
+    for (let k = 0; k < CUADROS; k++) {
+      const objs = objetosEn(k / FPS), verdad = [], dets = [];
+      for (const id of FICHAS) {
+        const o = objs.find(q => q.id === id);
+        const u = rnd(), nx = normal(rnd), ny = normal(rnd);
+        const visible = o.x >= 0 && o.x <= ANCHO && o.y >= 0 && o.y <= ALTO;
+        verdad.push({ id, x: o.x, y: o.y, visible });
+        if (visible && u >= perdida) {
+          const cx = o.x + sigma * nx, cy = o.y + sigma * ny;
+          dets.push({ x: cx - 10, y: cy - 10, w: 20, h: 20, cx, cy, ids: [id] });
+        }
+      }
+      // Dos fichas que se tocan (centros a menos de 20 px) se funden en una sola caja, como pasa con la sustracción de fondo.
+      if (fundir) {
+        const a = dets.find(d => d.ids[0] === "roja"), b = dets.find(d => d.ids[0] === "azul");
+        const ra = verdad[0], rb = verdad[1];
+        if (a && b && Math.hypot(ra.x - rb.x, ra.y - rb.y) < 20) {
+          const x0 = Math.min(a.x, b.x), y0 = Math.min(a.y, b.y), x1 = Math.max(a.x + a.w, b.x + b.w), y1 = Math.max(a.y + a.h, b.y + b.h);
+          const m = { x: x0, y: y0, w: x1 - x0, h: y1 - y0, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, ids: ["roja", "azul"] };
+          dets.splice(dets.indexOf(a), 1); dets.splice(dets.indexOf(b), 1); dets.push(m);
+        }
+      }
+      cuadros.push({ k, verdad, dets });
+    }
+    return cuadros;
+  }
+  // Corre el rastreador sobre todos los cuadros, guarda una foto de cada uno y calcula las métricas (CLEAR MOT, simplificadas):
+  // una pista confirmada acierta a un objeto si su caja tiene IoU >= 0,5 con la caja verdadera (las pistas fuera de la imagen no cuentan como falsos positivos).
+  //   FN = objeto visible sin pista, FP = pista confirmada sin objeto, CI = cambio de identidad (el objeto pasa a otra pista),
+  //   MOTA = 1 - (FN + FP + CI) / (objetos visibles sumados cuadro por cuadro).
+  function correrSimulacion(cuadros, opc) {
+    const R = nuevoRastreador(opc), fotos = [], ultimo = {}, creadas = new Set();
+    const tot = { gt: 0, fn: 0, fp: 0, ci: 0, ep2: 0, ed2: 0, np: 0 }; // ep2, ed2, np: error de posición al cuadrado (pista y detección cruda) y cuántas veces se midió
+    for (const c of cuadros) {
+      const res = pasoRastreador(R, c.dets);
+      const pistas = R.pistas.map(p => ({ id: p.id, cx: p.kx.p, cy: p.ky.p, w: p.w, h: p.h, px: p.pred.x, py: p.pred.y,
+        confirmada: p.confirmada, sinVer: p.sinVer, ocluida: !!p.ocluida }));
+      for (const p of pistas) if (p.confirmada) creadas.add(p.id);
+      // emparejar objetos verdaderos con pistas confirmadas
+      const cand = [];
+      c.verdad.forEach((g, gi) => { if (!g.visible) return; pistas.forEach((p, pi) => { if (!p.confirmada) return;
+        const v = iou({ x: g.x - 10, y: g.y - 10, w: 20, h: 20 }, { x: p.cx - p.w / 2, y: p.cy - p.h / 2, w: p.w, h: p.h }); if (v >= 0.5) cand.push([v, gi, pi]); }); });
+      cand.sort((a, b) => b[0] - a[0]);
+      const gUsado = new Set(), pUsada = new Set(), asignado = {};
+      for (const [, gi, pi] of cand) { if (gUsado.has(gi) || pUsada.has(pi)) continue; gUsado.add(gi); pUsada.add(pi); asignado[c.verdad[gi].id] = pistas[pi].id; }
+      const cambios = [];
+      c.verdad.forEach((g, gi) => {
+        if (!g.visible) return;
+        tot.gt++;
+        if (!gUsado.has(gi)) { tot.fn++; return; }
+        const id = asignado[g.id];
+        if (ultimo[g.id] !== undefined && ultimo[g.id] !== id) { tot.ci++; cambios.push(g.id); }
+        ultimo[g.id] = id;
+        // Error de posición: la pista (estado filtrado) y la detección cruda de la misma ficha, contra la posición verdadera, solo en los cuadros donde existen las dos.
+        const pp = pistas.find(q => q.id === id), dd = c.dets.find(d => d.ids.length === 1 && d.ids[0] === g.id);
+        if (pp && dd) { const e1 = Math.hypot(pp.cx - g.x, pp.cy - g.y), e2 = Math.hypot(dd.cx - g.x, dd.cy - g.y); tot.ep2 += e1 * e1; tot.ed2 += e2 * e2; tot.np++; }
+      });
+      const fp = pistas.filter((p, pi) => p.confirmada && !pUsada.has(pi) && p.cx >= 0 && p.cx <= ANCHO && p.cy >= 0 && p.cy <= ALTO).length; tot.fp += fp;
+      fotos.push({ k: c.k, pistas, dets: c.dets, iou: res.iou, filas: res.filas, pares: res.pares, nuevas: res.nuevas.map(p => p.id), borradas: res.borradas.map(p => p.id),
+        asignado, cambios, acum: Object.assign({}, tot, { ids: creadas.size }) });
+    }
+    return { fotos, total: Object.assign({}, tot, { ids: creadas.size }) };
+  }
+
+  /* ====== Interfaz ====== */
+  var W=ANCHO,H=ALTO,cv=$('c'),cx=cv.getContext('2d'),tl=$('tl'),tx=tl.getContext('2d');
+  var PAL=['#e6872b','#2f9e8f','#a45ee0','#d94f70','#3d8bd6','#8aa51e','#c9a227','#8a8f98'];
+  function colId(id){return PAL[(id-1)%PAL.length];}
+  var sim=null,res=null,k=72,corriendo=false,ultimoT=0,fondoK=-1,fondoImg=null;
+  function color(n){return getComputedStyle(raiz).getPropertyValue(n).trim()||'#2a4fd6';}
+  function recalcular(){
+    var sg=+$('sg').value,pe=+$('pe').value/100,iu=+$('iu').value,ed=+$('ed').value,sa=+$('sa').value;
+    $('sg-o').textContent=nf(sg,1);$('pe-o').textContent=Math.round(pe*100);$('iu-o').textContent=nf(iu,2);$('ed-o').textContent=ed;$('sa-o').textContent=sa;
+    sim=simularDetecciones(sg,pe,$('fu').checked,42);
+    res=correrSimulacion(sim,{sigmaMed:Math.max(sg,0.5),sigmaAcel:sa,iouMin:iu,maxEdad:ed,modelo:$('mod').value});
+  }
+  function etiqueta(txt,x,y,col){
+    cx.font='700 11px sans-serif';cx.lineWidth=3;cx.strokeStyle='rgba(0,0,0,.75)';cx.strokeText(txt,x,y);cx.fillStyle=col;cx.fillText(txt,x,y);
+  }
+  function dibujar(){
+    try{
+      $('k-o').textContent=k;
+      var f=res.fotos[k],c=sim[k];
+      if(fondoK!==k){fondoImg=mesa({cuadro:k});fondoK=k;}
+      cx.putImageData(new ImageData(new Uint8ClampedArray(fondoImg.datos),W,H),0,0);
+      /* rastros */
+      if($('ras').checked){
+        var ids={};f.pistas.forEach(function(p){if(p.confirmada)ids[p.id]=[];});
+        for(var j=Math.max(0,k-40);j<=k;j++)res.fotos[j].pistas.forEach(function(p){if(ids[p.id])ids[p.id].push([p.cx,p.cy]);});
+        cx.lineWidth=1.6;
+        Object.keys(ids).forEach(function(id){var pts=ids[id];if(pts.length<2)return;cx.strokeStyle=colId(+id);cx.beginPath();cx.moveTo(pts[0][0],pts[0][1]);for(var q=1;q<pts.length;q++)cx.lineTo(pts[q][0],pts[q][1]);cx.stroke();});
+      }
+      /* detecciones */
+      f.dets.forEach(function(d){
+        cx.lineWidth=1;cx.strokeStyle='rgba(255,255,255,.65)';cx.strokeRect(d.x,d.y,d.w,d.h);
+        cx.lineWidth=3;cx.strokeStyle='rgba(0,0,0,.7)';cx.beginPath();cx.moveTo(d.cx-4,d.cy);cx.lineTo(d.cx+4,d.cy);cx.moveTo(d.cx,d.cy-4);cx.lineTo(d.cx,d.cy+4);cx.stroke();
+        cx.lineWidth=1.4;cx.strokeStyle='#ffffff';cx.beginPath();cx.moveTo(d.cx-4,d.cy);cx.lineTo(d.cx+4,d.cy);cx.moveTo(d.cx,d.cy-4);cx.lineTo(d.cx,d.cy+4);cx.stroke();
+      });
+      /* pistas: predicción punteada y caja filtrada */
+      f.pistas.forEach(function(p){
+        var col=p.confirmada?colId(p.id):'#aaaaaa';
+        cx.setLineDash([3,3]);cx.lineWidth=1.4;cx.strokeStyle=col;cx.strokeRect(p.px-p.w/2,p.py-p.h/2,p.w,p.h);cx.setLineDash([]);
+        cx.lineWidth=p.sinVer>0?1.2:2.2;
+        if(p.sinVer>0)cx.setLineDash([1,2]);
+        cx.strokeStyle=col;cx.strokeRect(p.cx-p.w/2,p.cy-p.h/2,p.w,p.h);cx.setLineDash([]);
+        etiqueta('#'+p.id+(p.confirmada?'':'?')+(p.sinVer>0?' (ciega)':''),p.cx-p.w/2,p.cy-p.h/2-4,col);
+      });
+      /* tabla de IoU */
+      var iu=+$('iu').value,h='<table><thead><tr><th>pista</th>';
+      f.dets.forEach(function(d,j){h+='<th>D'+(j+1)+(d.ids.length>1?' (fundida)':'')+'</th>';});
+      h+='</tr></thead><tbody>';
+      f.iou.forEach(function(fila,i){
+        h+='<tr><th><span class="v101-sw" style="background:'+colId(f.filas[i])+'"></span>#'+f.filas[i]+'</th>';
+        fila.forEach(function(v,j){
+          var ok=f.pares.some(function(q){return q[0]===i&&q[1]===j;});
+          h+='<td class="'+(ok?'v101-ok':(v<iu?'v101-bajo':''))+'">'+nf(v,2)+'</td>';
+        });
+        h+='</tr>';
+      });
+      if(!f.iou.length)h+='<tr><td colspan="'+(f.dets.length+1)+'">Todavía no hay pistas.</td></tr>';
+      $('tab').innerHTML=h+'</tbody></table>';
+      var ley='',vistos={};res.fotos.forEach(function(g){g.pistas.forEach(function(p){if(p.confirmada&&!vistos[p.id]){vistos[p.id]=1;ley+='<span><span class="v101-sw" style="background:'+colId(p.id)+'"></span>#'+p.id+'</span>';}});});
+      $('ley').innerHTML=ley;
+      dibujarLinea();
+      informar(f,c);
+    }catch(ex){
+      $('out').innerHTML='<span>Algo falló al dibujar ('+String(ex&&ex.message||ex).slice(0,120)+'). Cambia un control para reintentar.</span>';
+    }
+  }
+  function dibujarLinea(){
+    var TW=tl.width,TH=tl.height,x0=52,pw=(TW-x0-8)/CUADROS,ink=color('--ink'),paper=color('--paper'),muted=color('--muted'),warm=color('--warm');
+    tx.clearRect(0,0,TW,TH);tx.fillStyle=paper;tx.fillRect(0,0,TW,TH);
+    tx.font='600 11px sans-serif';tx.textBaseline='middle';
+    FICHAS.forEach(function(id,fi){
+      var y=10+fi*26;
+      tx.fillStyle=muted;tx.textAlign='left';tx.fillText(id,6,y+9);
+      for(var j=0;j<CUADROS;j++){
+        var g=sim[j].verdad[fi];if(!g.visible)continue;
+        var a=res.fotos[j].asignado[id];
+        tx.fillStyle=a?colId(a):'#8a8f98';tx.globalAlpha=a?1:0.45;tx.fillRect(x0+j*pw,y,Math.ceil(pw),18);tx.globalAlpha=1;
+        if(res.fotos[j].cambios.indexOf(id)>=0){tx.fillStyle=warm;tx.fillRect(x0+j*pw-1,y-4,3,26);}
+      }
+    });
+    tx.fillStyle=muted;tx.textAlign='center';tx.font='500 10px sans-serif';
+    [0,30,60,90,120,149].forEach(function(j){tx.fillText(String(j),x0+j*pw+pw/2,94);});
+    tx.fillStyle=ink;tx.fillRect(x0+k*pw+pw/2-1,4,2,80);
+  }
+  function informar(f,c){
+    var a=f.acum,n=[];
+    var ciegas=f.pistas.filter(function(p){return p.confirmada&&p.sinVer>0;});
+    var fund=c.dets.filter(function(d){return d.ids.length>1;});
+    var t='<b>Cuadro '+k+' (t = '+nf(k/FPS,2)+' s): '+c.dets.length+(c.dets.length===1?' detección':' detecciones')+' y '+f.pistas.filter(function(p){return p.confirmada;}).length+' pistas confirmadas.</b> ';
+    if(fund.length)t+='Las fichas roja y azul se tocan y el detector da <b>una sola caja</b> para las dos. ';
+    if(ciegas.length)t+=ciegas.map(function(p){return p.ocluida?'La pista #'+p.id+' recibió la caja fundida, pero es mucho más grande que ella: no la usa y avanza «a ciegas» con su predicción ('+p.sinVer+' de '+$('ed').value+' cuadros tolerados).':'La pista #'+p.id+' no recibió ninguna caja y avanza «a ciegas» con su predicción ('+p.sinVer+' de '+$('ed').value+' cuadros tolerados).';}).join(' ')+' ';
+    if(f.nuevas.length)t+='Nació la pista #'+f.nuevas.join(', #')+'. ';
+    if(f.borradas.length)t+='Se borró la pista #'+f.borradas.join(', #')+'. ';
+    if(f.cambios.length)t+='<b>Cambio de identidad en '+f.cambios.join(', ')+'.</b> ';
+    var mota=a.gt?100*(1-(a.fn+a.fp+a.ci)/a.gt):100;
+    t+='Hasta este cuadro: '+a.ids+' identidades confirmadas para 3 fichas, '+a.ci+' cambios de identidad, '+a.fn+' fichas visibles sin pista (FN: incluye los dos primeros cuadros de cada ficha, antes de confirmar la pista), '+a.fp+' pistas de más (FP), MOTA = '+nf(mota,1)+' %.';
+    if(a.np)t+=' Error de posición (raíz del error cuadrático medio, '+a.np+' mediciones): '+nf(Math.sqrt(a.ep2/a.np),1)+' px la pista y '+nf(Math.sqrt(a.ed2/a.np),1)+' px la detección cruda.';
+    if($('mod').value==='estatico'&&a.ids>3)t+=' Sin predicción, una pista que no ve nada se queda atrás y, cuando la ficha reaparece más adelante, el IoU es 0: nace una identidad nueva.';
+    $('out').innerHTML='<span>'+t+'</span>';
+  }
+  function ir(nk){k=Math.max(0,Math.min(CUADROS-1,nk));$('k').value=k;dibujar();}
+  function bucle(t){
+    if(!corriendo)return;
+    if(t-ultimoT>=1000/FPS){ultimoT=t;ir((k+1)%CUADROS);}
+    requestAnimationFrame(bucle);
+  }
+  $('play').addEventListener('click',function(){
+    corriendo=!corriendo;$('play').textContent=corriendo?'Pausa':'Reproducir';$('play').setAttribute('aria-pressed',corriendo?'true':'false');
+    if(corriendo){ultimoT=0;requestAnimationFrame(bucle);}
+  });
+  $('k').addEventListener('input',function(){ir(+$('k').value);});
+  ['sg','pe','iu','ed','sa'].forEach(function(id){$(id).addEventListener('input',function(){recalcular();dibujar();});});
+  ['mod','fu'].forEach(function(id){$(id).addEventListener('change',function(){recalcular();dibujar();});});
+  $('ras').addEventListener('change',dibujar);
+  function clicLinea(ev){var r=tl.getBoundingClientRect(),px=(ev.clientX-r.left)/r.width*tl.width,x0=52,pw=(tl.width-x0-8)/CUADROS;ir(Math.floor((px-x0)/pw));}
+  var arrastra=false;
+  tl.addEventListener('pointerdown',function(ev){arrastra=true;try{tl.setPointerCapture(ev.pointerId);}catch(e){}clicLinea(ev);});
+  tl.addEventListener('pointermove',function(ev){if(arrastra)clicLinea(ev);});
+  tl.addEventListener('pointerup',function(){arrastra=false;});
+  tl.addEventListener('pointercancel',function(){arrastra=false;});
+  recalcular();dibujar();
+})();
+</script>
+<script>
+(function(){
+  var raiz=document.querySelector('[id="10-lab-2"]');
+  function $(id){return raiz.querySelector('#v102-'+id);}
+  function nf(n,d){var s=Math.abs(n).toFixed(d).split('.');s[0]=s[0].replace(/\B(?=(\d{3})+(?!\d))/g,'.');return (n<0?'−':'')+s.join(',');}
+  function esc(t){return String(t).replace(/[&<>]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c];});}
+
+  /* ====== Del núcleo común del curso (mesa, video de muestra, fuente de cuadros, filtros, componentes conexas, IoU) ====== */
+  const ANCHO = 320, ALTO = 240;
+  // ---------- Azar con semilla (mulberry32, el mismo de los demás cursos) ----------
+  function azar(semilla) {
+    let a = semilla >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function normal(rnd) { // Box-Muller
+    const u = Math.max(rnd(), 1e-12), v = rnd();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+  }
+  // ---------- La mesa del curso ----------
+  const COLOR = {
+    plateada: [196, 198, 204], dorada: [212, 172, 82],
+    roja: [196, 48, 52], azul: [44, 88, 196], verde: [40, 140, 70],
+    taza: [232, 232, 226], cafe: [78, 50, 34],
+  };
+  // Escena fija (caps. 1, 2, 7 y 8). r en px (= mm). M4 y M5 se tocan: el umbral las une en una sola mancha.
+  const ESCENA = [
+    { id: "M1", tipo: "moneda", color: "plateada", x: 60, y: 55, r: 13 },
+    { id: "M2", tipo: "moneda", color: "dorada", x: 112, y: 48, r: 12 },
+    { id: "M3", tipo: "moneda", color: "plateada", x: 78, y: 112, r: 13 },
+    { id: "M4", tipo: "moneda", color: "plateada", x: 150, y: 178, r: 12 },
+    { id: "M5", tipo: "moneda", color: "dorada", x: 173, y: 182, r: 13 },
+    { id: "M6", tipo: "moneda", color: "plateada", x: 262, y: 200, r: 12 },
+    { id: "roja", tipo: "ficha", color: "roja", x: 245, y: 42, r: 10 },
+    { id: "azul", tipo: "ficha", color: "azul", x: 290, y: 118, r: 10 },
+    { id: "verde", tipo: "ficha", color: "verde", x: 36, y: 196, r: 10 },
+    { id: "taza", tipo: "taza", color: "taza", x: 196, y: 92, r: 36, rIn: 27 },
+  ];
+  // Video de muestra (caps. 9 a 11): 10 s a 15 cuadros/s = 150 cuadros; las monedas y la taza quedan quietas,
+  // las tres fichas se deslizan en línea recta. Línea de conteo vertical en x = 160.
+  const FPS = 15, CUADROS = 150, LINEA_X = 160;
+  const TRAYECTOS = {
+    roja: { x0: -15, y0: 140, x1: 335, y1: 140, t0: 1.0, t1: 8.0 },   // izquierda -> derecha
+    azul: { x0: 335, y0: 152, x1: -15, y1: 152, t0: 1.5, t1: 8.5 },   // derecha -> izquierda
+    verde: { x0: -15, y0: 228, x1: 335, y1: 228, t0: 0.5, t1: 7.0 },  // izquierda -> derecha
+  };
+  function objetosEn(t) { // t en segundos; t = null da la escena fija
+    if (t == null) return ESCENA.map(o => Object.assign({}, o));
+    const out = [];
+    for (const o of ESCENA) {
+      const tr = TRAYECTOS[o.id];
+      if (!tr) { out.push(Object.assign({}, o)); continue; }
+      const u = Math.min(1, Math.max(0, (t - tr.t0) / (tr.t1 - tr.t0)));
+      out.push(Object.assign({}, o, { x: tr.x0 + (tr.x1 - tr.x0) * u, y: tr.y0 + (tr.y1 - tr.y0) * u }));
+    }
+    return out;
+  }
+  // mesa({t, cuadro, luz, fondo, ruido, semilla}) -> {ancho, alto, datos (RGBA), objetos}
+  // fondo: "pano" (paño oscuro, por omisión) o "madera" (clara, con vetas). luz multiplica todo (1 = normal).
+  function mesa(op) {
+    op = op || {};
+    const cuadro = op.cuadro != null ? op.cuadro : null;
+    const t = cuadro != null ? cuadro / FPS : (op.t != null ? op.t : null);
+    const luz = op.luz != null ? op.luz : 1, fondo = op.fondo || "pano";
+    const sigma = op.ruido != null ? op.ruido : 4;
+    const rnd = azar(op.semilla != null ? op.semilla : (cuadro != null ? 1000 + cuadro : 42));
+    const objs = objetosEn(t);
+    const datos = new Uint8ClampedArray(ANCHO * ALTO * 4);
+    for (let y = 0; y < ALTO; y++) for (let x = 0; x < ANCHO; x++) {
+      const px = x + 0.5, py = y + 0.5;
+      const dc = Math.hypot(px - 160, py - 120) / 200;
+      let c;
+      if (fondo === "madera") {
+        const veta = 10 * Math.sin(py * 0.23 + 3 * Math.sin(px * 0.021)) + 6 * Math.sin(py * 0.071);
+        const k = 1 - 0.18 * dc * dc;
+        c = [(186 + veta) * k, (146 + veta * 0.8) * k, (102 + veta * 0.5) * k];
+      } else {
+        const k = 1 + 0.25 * (1 - dc * dc);
+        c = [38 * k, 46 * k, 58 * k];
+      }
+      for (const o of objs) {
+        const d = Math.hypot(px - o.x, py - o.y);
+        const cob = Math.min(1, Math.max(0, o.r - d + 0.5));
+        if (cob <= 0) continue;
+        let col = COLOR[o.color];
+        if (o.tipo === "taza") {
+          const cin = Math.min(1, Math.max(0, o.rIn - d + 0.5));
+          col = col.map((v, i) => v * (1 - cin) + COLOR.cafe[i] * cin);
+        }
+        const sh = 1 - 0.15 * (d / o.r) * (d / o.r);
+        for (let i = 0; i < 3; i++) c[i] = c[i] * (1 - cob) + col[i] * sh * cob;
+      }
+      const j = 4 * (y * ANCHO + x);
+      for (let i = 0; i < 3; i++) datos[j + i] = Math.round(c[i] * luz + sigma * normal(rnd));
+      datos[j + 3] = 255;
+    }
+    return { ancho: ANCHO, alto: ALTO, datos, objetos: objs };
+  }
+  // ---------- Fuente de cuadros: la cámara del lector o el video de muestra ----------
+  // En el navegador: const f = fuente(lienzoOculto320x240); f.usarCamara().catch(() => aviso); f.cuadro() -> ImageData-like
+  // La cámara se pide SOLO al pulsar un botón; si falla o el lector no quiere, sigue el video de muestra.
+  // Ninguna imagen sale del equipo: no hay fetch ni envío; el stream se detiene con f.detener().
+  function fuente(lienzo) {
+    let video = null, flujo = null, k = 0;
+    const ctx = lienzo.getContext("2d", { willReadFrequently: true });
+    return {
+      get enVivo() { return !!flujo; },
+      async usarCamara() {
+        flujo = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 }, audio: false });
+        video = document.createElement("video"); video.muted = true; video.playsInline = true;
+        video.srcObject = flujo; await video.play();
+      },
+      detener() { if (flujo) flujo.getTracks().forEach(t => t.stop()); flujo = null; video = null; },
+      cuadro() { // devuelve {ancho, alto, datos}
+        if (flujo && video && video.videoWidth) {
+          const vw = video.videoWidth, vh = video.videoHeight, esc = Math.max(ANCHO / vw, ALTO / vh);
+          const sw = ANCHO / esc, sh = ALTO / esc;
+          ctx.drawImage(video, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, ANCHO, ALTO);
+          const id = ctx.getImageData(0, 0, ANCHO, ALTO);
+          return { ancho: ANCHO, alto: ALTO, datos: id.data };
+        }
+        const img = mesa({ cuadro: k }); k = (k + 1) % CUADROS; return img;
+      },
+      irA(c) { k = ((c % CUADROS) + CUADROS) % CUADROS; },
+    };
+  }
+  // ---------- Filtros ----------
+  function convolucion(g, w, h, k, kw, kh) { // correlación con k (kw x kh), bordes repetidos
+    const out = new Float32Array(w * h), rx = kw >> 1, ry = kh >> 1;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let s = 0;
+      for (let j = 0; j < kh; j++) {
+        const yy = Math.min(h - 1, Math.max(0, y + j - ry));
+        for (let i = 0; i < kw; i++) {
+          const xx = Math.min(w - 1, Math.max(0, x + i - rx));
+          s += k[j * kw + i] * g[yy * w + xx];
+        }
+      }
+      out[y * w + x] = s;
+    }
+    return out;
+  }
+  // ---------- Morfología (elemento cuadrado de lado 2r+1) y componentes conexas ----------
+  function erosion(b, w, h, r) {
+    const out = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let v = 1;
+      for (let j = -r; j <= r && v; j++) for (let i = -r; i <= r; i++) {
+        const xx = x + i, yy = y + j;
+        if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue; // fuera de la imagen no cuenta
+        if (!b[yy * w + xx]) { v = 0; break; }
+      }
+      out[y * w + x] = v;
+    }
+    return out;
+  }
+  function dilatacion(b, w, h, r) {
+    const out = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let v = 0;
+      for (let j = -r; j <= r && !v; j++) for (let i = -r; i <= r; i++) {
+        const xx = x + i, yy = y + j;
+        if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+        if (b[yy * w + xx]) { v = 1; break; }
+      }
+      out[y * w + x] = v;
+    }
+    return out;
+  }
+  const apertura = (b, w, h, r) => dilatacion(erosion(b, w, h, r), w, h, r);
+  // componentes(b, w, h, minArea) -> {etiquetas (Int32Array, 0 = fondo), n, regiones:[{id, area, x0, y0, x1, y1, cx, cy}]}
+  // 8-conectividad; las regiones de área < minArea se descartan (su etiqueta queda en 0).
+  function componentes(b, w, h, minArea) {
+    minArea = minArea || 0;
+    const et = new Int32Array(w * h), regiones = [], cola = new Int32Array(w * h);
+    let n = 0;
+    for (let s = 0; s < w * h; s++) {
+      if (!b[s] || et[s]) continue;
+      const id = ++n; let ini = 0, fin = 0; cola[fin++] = s; et[s] = id;
+      let area = 0, sx = 0, sy = 0, x0 = w, y0 = h, x1 = 0, y1 = 0;
+      while (ini < fin) {
+        const i = cola[ini++], x = i % w, y = (i - x) / w;
+        area++; sx += x; sy += y; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+          const j = yy * w + xx; if (b[j] && !et[j]) { et[j] = id; cola[fin++] = j; }
+        }
+      }
+      regiones.push({ id, area, x0, y0, x1, y1, cx: sx / area, cy: sy / area, pix: cola.slice(0, fin) });
+    }
+    const buenas = [];
+    for (const r of regiones) {
+      if (r.area < minArea) { for (const i of r.pix) et[i] = 0; continue; }
+      delete r.pix; buenas.push(r);
+    }
+    return { etiquetas: et, n: buenas.length, regiones: buenas };
+  }
+  // ---------- Cajas: IoU y supresión de no máximos ----------
+  // Caja: {x, y, w, h, s (puntaje), clase}
+  function iou(a, b) {
+    const ix = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x));
+    const iy = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+    const inter = ix * iy, uni = a.w * a.h + b.w * b.h - inter;
+    return uni > 0 ? inter / uni : 0;
+  }
+
+  /* ====== La tubería: sustracción de fondo -> detección -> Kalman + húngaro -> conteo en la línea ====== */
+  // ======================= SUSTRACCIÓN DE FONDO Y DETECCIÓN POR MOVIMIENTO =======================
+  // Cámara fija: el fondo es lo que casi no cambia. Modelo = promedio móvil exponencial por canal:  m <- m + alfa (I - m).
+  // Las imágenes son RGBA (como ImageData.data); el modelo guarda solo R, G y B (3 valores por píxel).
+  // Cajas: {x, y, w, h, cx, cy, area}  (x, y = esquina superior izquierda; w, h en px).
+  function nuevoFondo(datos) {
+    const n = datos.length / 4, m = new Float32Array(3 * n);
+    for (let i = 0; i < n; i++) { m[3 * i] = datos[4 * i]; m[3 * i + 1] = datos[4 * i + 1]; m[3 * i + 2] = datos[4 * i + 2]; }
+    return { m };
+  }
+  // Se llama DESPUÉS de calcular la máscara del cuadro. Si `mascara` no es null, no se actualiza donde hay primer plano.
+  function actualizarFondo(fondo, datos, alfa, mascara) {
+    const m = fondo.m, n = m.length / 3;
+    for (let i = 0; i < n; i++) {
+      if (mascara && mascara[i]) continue;
+      m[3 * i] += alfa * (datos[4 * i] - m[3 * i]); m[3 * i + 1] += alfa * (datos[4 * i + 1] - m[3 * i + 1]); m[3 * i + 2] += alfa * (datos[4 * i + 2] - m[3 * i + 2]);
+    }
+  }
+  // Primer plano = píxeles donde algún canal se aleja del fondo más de T niveles (0..255).
+  function primerPlano(datos, fondo, T) {
+    const m = fondo.m, n = m.length / 3, b = new Uint8Array(n);
+    for (let i = 0; i < n; i++) {
+      const d = Math.max(Math.abs(datos[4 * i] - m[3 * i]), Math.abs(datos[4 * i + 1] - m[3 * i + 1]), Math.abs(datos[4 * i + 2] - m[3 * i + 2]));
+      b[i] = d > T ? 1 : 0;
+    }
+    return b;
+  }
+  // Máscara -> apertura (quita el ruido suelto) -> componentes conexas -> una caja por región de al menos areaMin píxeles.
+  // Con ignorarBorde, se descartan las cajas que tocan el borde de la imagen: un objeto cortado por el borde engaña al
+  // seguimiento (su caja crece al entrar y su centro no avanza con el objeto), y se le deja de ver cuando ya está entero.
+  function detectarMovimiento(mascara, w, h, areaMin, ignorarBorde) {
+    const limpia = apertura(mascara, w, h, 1), c = componentes(limpia, w, h, areaMin);
+    const cajas = c.regiones
+      .filter(r => !(ignorarBorde && (r.x0 === 0 || r.y0 === 0 || r.x1 === w - 1 || r.y1 === h - 1)))
+      .map(r => ({ x: r.x0, y: r.y0, w: r.x1 - r.x0 + 1, h: r.y1 - r.y0 + 1, cx: r.cx, cy: r.cy, area: r.area }));
+    return { limpia, cajas };
+  }
+
+  // ======================= FILTRO DE KALMAN DE VELOCIDAD CONSTANTE =======================
+  // Estado [x, y, vx, vy], medición [x, y]. Como x e y no se mezclan, la matriz de 4 x 4 se parte en dos filtros iguales
+  // de 2 x 2 (uno por coordenada): estado e = [posición, velocidad], covarianza P = [[p00, p01], [p01, p11]].
+  //   F = [[1, dt], [0, 1]]   H = [1, 0]   R = sigmaMed^2   Q = sigmaAcel^2 [[dt^4/4, dt^3/2], [dt^3/2, dt^2]]
+  // (el objeto sufre una aceleración al azar de desviación sigmaAcel entre un cuadro y el siguiente).
+  function kalmanNuevo(z, sigmaMed, sigmaVel0) {
+    return { p: z, v: 0, p00: sigmaMed * sigmaMed, p01: 0, p11: sigmaVel0 * sigmaVel0 };
+  }
+  function kalmanPredecir(k, dt, sigmaAcel) { // e <- F e;  P <- F P F^T + Q
+    const q = sigmaAcel * sigmaAcel;
+    k.p += dt * k.v;
+    const p00 = k.p00 + 2 * dt * k.p01 + dt * dt * k.p11 + q * dt * dt * dt * dt / 4;
+    const p01 = k.p01 + dt * k.p11 + q * dt * dt * dt / 2;
+    k.p00 = p00; k.p01 = p01; k.p11 = k.p11 + q * dt * dt;
+  }
+  function kalmanActualizar(k, z, sigmaMed) { // innovación y = z - H e;  S = H P H^T + R;  K = P H^T / S
+    const S = k.p00 + sigmaMed * sigmaMed, K0 = k.p00 / S, K1 = k.p01 / S, y = z - k.p;
+    k.p += K0 * y; k.v += K1 * y;
+    const p00 = (1 - K0) * k.p00, p01 = (1 - K0) * k.p01, p11 = k.p11 - K1 * k.p01;
+    k.p00 = p00; k.p01 = p01; k.p11 = p11;
+    return y;
+  }
+
+  // ======================= MÉTODO HÚNGARO (Kuhn, 1955; Munkres, 1957) =======================
+  // Asignación de costo mínimo con potenciales, O(n^2 m). costo[i][j] (n filas, m columnas).
+  // Devuelve asig[i] = columna de la fila i, o -1 si la fila queda sin pareja (cuando n > m).
+  function hungaro(costo) {
+    const n = costo.length, m = n ? costo[0].length : 0;
+    if (n === 0 || m === 0) return new Array(n).fill(-1);
+    if (n > m) {
+      const t = []; for (let j = 0; j < m; j++) t.push(costo.map(f => f[j]));
+      const a = hungaro(t), res = new Array(n).fill(-1);
+      a.forEach((i, j) => { if (i >= 0) res[i] = j; });
+      return res;
+    }
+    const INF = 1e18, u = new Array(n + 1).fill(0), v = new Array(m + 1).fill(0), p = new Array(m + 1).fill(0), way = new Array(m + 1).fill(0);
+    for (let i = 1; i <= n; i++) {
+      p[0] = i; let j0 = 0;
+      const minv = new Array(m + 1).fill(INF), usado = new Array(m + 1).fill(false);
+      do {
+        usado[j0] = true;
+        const i0 = p[j0]; let delta = INF, j1 = 0;
+        for (let j = 1; j <= m; j++) if (!usado[j]) {
+          const cur = costo[i0 - 1][j - 1] - u[i0] - v[j];
+          if (cur < minv[j]) { minv[j] = cur; way[j] = j0; }
+          if (minv[j] < delta) { delta = minv[j]; j1 = j; }
+        }
+        for (let j = 0; j <= m; j++) { if (usado[j]) { u[p[j]] += delta; v[j] -= delta; } else minv[j] -= delta; }
+        j0 = j1;
+      } while (p[j0] !== 0);
+      do { const j1 = way[j0]; p[j0] = p[j1]; j0 = j1; } while (j0);
+    }
+    const res = new Array(n).fill(-1);
+    for (let j = 1; j <= m; j++) if (p[j]) res[p[j] - 1] = j - 1;
+    return res;
+  }
+
+  // ======================= SEGUIMIENTO POR DETECCIÓN (estilo SORT) =======================
+  // En cada cuadro: 1) predecir cada pista con Kalman, 2) IoU entre cajas predichas y detecciones, 3) húngaro sobre 1 - IoU
+  // y descartar parejas con IoU < iouMin, 4) actualizar las parejas, crear pistas con las detecciones sueltas y borrar las
+  // pistas que llevan más de maxEdad cuadros sin ver nada. Una pista es «confirmada» desde minAciertos aciertos.
+  // opciones: {dt, iouMin, maxEdad, minAciertos, sigmaMed, sigmaAcel, modelo: "kalman" | "estatico", granDet}
+  // granDet: si una detección tiene más de granDet veces el área de la pista (dos objetos fundidos en una caja), la pareja
+  // se acepta pero NO se actualiza el filtro con ella (su centro no es el de ningún objeto): la pista sigue «a ciegas»
+  // con su predicción. 0 desactiva la regla.
+  function nuevoRastreador(opc) {
+    return {
+      o: Object.assign({ dt: 1 / 15, iouMin: 0.3, maxEdad: 10, minAciertos: 3, sigmaMed: 1.5, sigmaAcel: 30, modelo: "kalman", granDet: 1.6 }, opc || {}),
+      pistas: [], sigId: 1, cuadro: 0,
+    };
+  }
+  function cajaDePista(p) { return { x: p.kx.p - p.w / 2, y: p.ky.p - p.h / 2, w: p.w, h: p.h }; }
+  // dets: lista de cajas {x, y, w, h, cx, cy}. Devuelve {iou (matriz pistas x detecciones), filas (id de cada fila), pares [[fila, det, iou]], nuevas, borradas}.
+  function pasoRastreador(R, dets) {
+    const o = R.o; R.cuadro++;
+    for (const p of R.pistas) { // 1) predecir
+      if (o.modelo === "kalman") { kalmanPredecir(p.kx, o.dt, o.sigmaAcel); kalmanPredecir(p.ky, o.dt, o.sigmaAcel); }
+      p.pred = { x: p.kx.p, y: p.ky.p };
+      p.sinVer++; p.ocluida = false;
+    }
+    const filas = R.pistas.map(p => p.id);                                   // las pistas que existían antes de este cuadro
+    const iou_ = R.pistas.map(p => dets.map(d => iou(cajaDePista(p), d)));  // 2) IoU
+    const asig = hungaro(iou_.map(f => f.map(v => 1 - v)));                // 3) asignación óptima
+    const pares = [], detUsada = new Set();
+    asig.forEach((j, i) => {
+      if (j < 0 || iou_[i][j] < o.iouMin) return;
+      pares.push([i, j, iou_[i][j]]); detUsada.add(j);
+    });
+    for (const [i, j, v] of pares) { // 4) actualizar
+      const p = R.pistas[i], d = dets[j];
+      if (o.granDet > 0 && d.w * d.h > o.granDet * p.w * p.h) { p.ocluida = true; continue; } // caja fundida: no se actualiza
+      p.ocluida = false;
+      if (o.modelo === "kalman") { kalmanActualizar(p.kx, d.cx, o.sigmaMed); kalmanActualizar(p.ky, d.cy, o.sigmaMed); }
+      else { p.kx.p = d.cx; p.ky.p = d.cy; }
+      if (v >= 0.5) { p.w += 0.2 * (d.w - p.w); p.h += 0.2 * (d.h - p.h); } // el tamaño solo se aprende de cajas muy parecidas
+      p.sinVer = 0; p.aciertos++; p.edad++;
+      if (p.aciertos >= o.minAciertos) p.confirmada = true;
+    }
+    const nuevas = [];
+    dets.forEach((d, j) => {
+      if (detUsada.has(j)) return;
+      const p = { id: R.sigId++, kx: kalmanNuevo(d.cx, o.sigmaMed, 60), ky: kalmanNuevo(d.cy, o.sigmaMed, 60), w: d.w, h: d.h, sinVer: 0, aciertos: 1, edad: 1, confirmada: o.minAciertos <= 1, lado: 0 };
+      p.pred = { x: d.cx, y: d.cy };
+      R.pistas.push(p); nuevas.push(p);
+    });
+    const borradas = R.pistas.filter(p => p.sinVer > (p.confirmada ? o.maxEdad : 0));
+    R.pistas = R.pistas.filter(p => !borradas.includes(p));
+    return { iou: iou_, filas, pares, nuevas, borradas };
+  }
+
+  // ======================= CONTAR LOS QUE CRUZAN UNA LÍNEA =======================
+  // Distancia con signo de (x, y) a la recta de p1 a p2: positiva en el lado B, negativa en el lado A.
+  // Para la línea vertical x = 160 dibujada de arriba (160, 0) a abajo (160, 240): s = x - 160 (B = derecha, A = izquierda).
+  function ladoDeLinea(p1, p2, x, y) {
+    const dx = p2.x - p1.x, dy = p2.y - p1.y;
+    return (dy * (x - p1.x) - dx * (y - p1.y)) / Math.hypot(dx, dy);
+  }
+  // Cada pista recuerda su último lado «claro» (a más de `histeresis` px de la línea). Si el lado cambia, es un cruce.
+  // La posición que se usa es la del filtro de Kalman, no la detección cruda (que tiembla).
+  // cuenta = {ab, ba, eventos: [{cuadro, id, sentido}]}; devuelve los cruces de este cuadro.
+  function contarCruces(cuenta, pistas, p1, p2, histeresis, cuadro) {
+    const nuevos = [];
+    for (const p of pistas) {
+      if (!p.confirmada) continue;
+      const s = ladoDeLinea(p1, p2, p.kx.p, p.ky.p), l = s >= histeresis ? 1 : s <= -histeresis ? -1 : 0;
+      if (l === 0) continue;
+      if (p.lado !== 0 && l !== p.lado) {
+        const ev = { cuadro, id: p.id, sentido: l > 0 ? "AB" : "BA" };
+        if (l > 0) cuenta.ab++; else cuenta.ba++;
+        cuenta.eventos.push(ev); nuevos.push(ev);
+      }
+      p.lado = l;
+    }
+    return nuevos;
+  }
+
+  /* ====== Interfaz ====== */
+  var W=ANCHO,H=ALTO,cv=$('c'),cx=cv.getContext('2d'),mk=$('mk'),mx=mk.getContext('2d');
+  var oculto=document.createElement('canvas');oculto.width=W;oculto.height=H;
+  var fu=fuente(oculto),ALFA=0.02;
+  var modo='video',corriendo=false,lote=false,k=0,fondo=null,R=null,cuenta=null,ultimoT=0,aviso='',ult=null,destello=0,reinicioLado=false,eventos=[],rastro={},contadas={},fin=false;
+  var p1={x:160,y:0},p2={x:160,y:240};
+  function color(n){return getComputedStyle(raiz).getPropertyValue(n).trim()||'#2a4fd6';}
+  function reiniciar(){
+    fondo=null;R=nuevoRastreador({});cuenta={ab:0,ba:0,eventos:[]};rastro={};contadas={};eventos=[];fin=false;ult=null;
+    if(modo==='video')k=0;
+  }
+  function leer(){
+    if(modo==='camara'){var im=fu.cuadro();return {datos:im.datos,k:null};}
+    var img=mesa({cuadro:k});return {datos:img.datos,k:k};
+  }
+  function paso(){ /* UN cuadro de la tubería completa */
+    var f=leer();
+    if(!fondo)fondo=nuevoFondo(f.datos);
+    var T=+$('t').value,mask=primerPlano(f.datos,fondo,T);
+    var det=detectarMovimiento(mask,W,H,+$('m').value,true);              /* 1) detectar lo que se mueve */
+    actualizarFondo(fondo,f.datos,ALFA,null);
+    R.o.iouMin=+$('iu').value;R.o.maxEdad=+$('ed').value;
+    var r=pasoRastreador(R,det.cajas);                                    /* 2) predecir, asociar, actualizar */
+    if(reinicioLado){R.pistas.forEach(function(p){p.lado=0;});reinicioLado=false;}
+    var nuevos=contarCruces(cuenta,R.pistas,p1,p2,2,f.k===null?R.cuadro:f.k); /* 3) contar los cruces de la línea */
+    nuevos.forEach(function(e){contadas[e.id]=true;eventos.push(e);destello=8;});
+    R.pistas.forEach(function(p){if(p.confirmada){(rastro[p.id]=rastro[p.id]||[]).push([p.kx.p,p.ky.p]);if(rastro[p.id].length>40)rastro[p.id].shift();}});
+    ult={f:f,mask:mask,det:det,nuevos:nuevos};
+    if(modo==='video'){k++;if(k>=CUADROS){fin=true;k=CUADROS-1;}}
+  }
+  function dibujar(){
+    $('t-o').textContent=$('t').value;$('m-o').textContent=$('m').value;$('iu-o').textContent=nf(+$('iu').value,2);$('ed-o').textContent=$('ed').value;
+    $('ax-o').textContent=$('ax').value;$('ay-o').textContent=$('ay').value;$('bx-o').textContent=$('bx').value;$('by-o').textContent=$('by').value;
+    try{
+      var acc=color('--accent'),good=color('--good'),warm=color('--warm'),card=color('--card');
+      var datos=ult?ult.f.datos:mesa({cuadro:0}).datos;
+      cx.putImageData(new ImageData(new Uint8ClampedArray(datos),W,H),0,0);
+      /* rastros y pistas */
+      if($('ras').checked)Object.keys(rastro).forEach(function(id){
+        var pts=rastro[id];if(pts.length<2||!R.pistas.some(function(p){return p.id===+id;}))return;
+        cx.lineWidth=1.4;cx.strokeStyle=contadas[id]?good:acc;cx.beginPath();cx.moveTo(pts[0][0],pts[0][1]);for(var q=1;q<pts.length;q++)cx.lineTo(pts[q][0],pts[q][1]);cx.stroke();
+      });
+      if(ult)ult.det.cajas.forEach(function(b){cx.lineWidth=1;cx.strokeStyle='rgba(255,255,255,.55)';cx.strokeRect(b.x,b.y,b.w,b.h);});
+      R.pistas.forEach(function(p){
+        if(!p.confirmada)return;
+        var col=p.sinVer>0?warm:(contadas[p.id]?good:acc),b=cajaDePista(p);
+        cx.lineWidth=4;cx.strokeStyle=card;cx.strokeRect(b.x,b.y,b.w,b.h);cx.lineWidth=1.8;cx.strokeStyle=col;cx.strokeRect(b.x,b.y,b.w,b.h);
+        cx.font='700 11px sans-serif';cx.lineWidth=3;cx.strokeStyle='rgba(0,0,0,.75)';cx.strokeText('#'+p.id,b.x,b.y-3);cx.fillStyle=col;cx.fillText('#'+p.id,b.x,b.y-3);
+      });
+      /* la línea y sus lados */
+      var dx=p2.x-p1.x,dy=p2.y-p1.y,L=Math.hypot(dx,dy)||1,nx=dy/L,ny=-dx/L,mxp=(p1.x+p2.x)/2,myp=(p1.y+p2.y)/2;
+      cx.lineCap='round';cx.lineWidth=5;cx.strokeStyle=card;cx.beginPath();cx.moveTo(p1.x,p1.y);cx.lineTo(p2.x,p2.y);cx.stroke();
+      cx.lineWidth=2.4;cx.strokeStyle=destello>0?warm:acc;cx.beginPath();cx.moveTo(p1.x,p1.y);cx.lineTo(p2.x,p2.y);cx.stroke();
+      [p1,p2].forEach(function(p){cx.fillStyle=card;cx.beginPath();cx.arc(p.x,p.y,6,0,Math.PI*2);cx.fill();cx.fillStyle=acc;cx.beginPath();cx.arc(p.x,p.y,4,0,Math.PI*2);cx.fill();});
+      cx.font='700 14px sans-serif';cx.textAlign='center';cx.textBaseline='middle';
+      [['A',-1],['B',1]].forEach(function(q){var x=Math.max(10,Math.min(W-10,mxp+q[1]*nx*20)),y=Math.max(10,Math.min(H-10,myp+q[1]*ny*20));cx.lineWidth=4;cx.strokeStyle='rgba(0,0,0,.8)';cx.strokeText(q[0],x,y);cx.fillStyle='#ffffff';cx.fillText(q[0],x,y);});
+      cx.textAlign='start';cx.textBaseline='alphabetic';
+      if(destello>0)destello--;
+      /* máscara */
+      var im=mx.createImageData(W,H),lim=ult?ult.det.limpia:null;
+      for(var i=0;i<W*H;i++){var v=lim&&lim[i]?255:(ult&&ult.mask[i]?70:0);im.data[4*i]=v;im.data[4*i+1]=v;im.data[4*i+2]=v;im.data[4*i+3]=255;}
+      mx.putImageData(im,0,0);
+      informar();
+    }catch(ex){
+      $('out').innerHTML='<span>Algo falló al dibujar ('+esc(String(ex&&ex.message||ex).slice(0,120))+').</span>';
+    }
+  }
+  function informar(){
+    $('nab').textContent=cuenta.ab;$('nba').textContent=cuenta.ba;
+    var vert=Math.abs(p2.x-p1.x)<Math.abs(p2.y-p1.y)*0.3&&p2.y>p1.y;
+    $('lab').textContent=vert?'A → B (izquierda a derecha)':'A → B';$('lba').textContent=vert?'B → A (derecha a izquierda)':'B → A';
+    var conf=R.pistas.filter(function(p){return p.confirmada;}),ciegas=conf.filter(function(p){return p.sinVer>0;}).length;
+    var t='<b>'+(modo==='video'?(fin?'Fin del video (150 cuadros). ':'Cuadro '+(ult&&ult.f.k!==null?ult.f.k:0)+'. '):'Cámara en vivo. ')+'A → B: '+cuenta.ab+'; B → A: '+cuenta.ba+'.</b> ';
+    t+=conf.length+(conf.length===1?' pista confirmada':' pistas confirmadas')+(ciegas?' ('+ciegas+' sin detección en este cuadro)':'')+'; '+(R.sigId-1)+' identidades creadas hasta ahora. ';
+    if(eventos.length)t+='Cruces: '+eventos.slice(-4).map(function(e){return 'cuadro '+e.cuadro+', pista #'+e.id+' '+(e.sentido==='AB'?'A → B':'B → A');}).join('; ')+'. ';
+    var lineaRef=p1.x===160&&p2.x===160&&p1.y===0&&p2.y===240;
+    if(modo==='video'&&fin){
+      if(lineaRef)t+=cuenta.ab===2&&cuenta.ba===1?'Coincide con la cuenta de referencia del video de muestra: 2 fichas hacia la derecha (la verde y la roja) y 1 hacia la izquierda (la azul).':'La cuenta de referencia de este video con esta línea es 2 → y 1 ←: algo de lo que cambiaste hizo que la app pierda o repita una ficha. Mira en qué cuadro y vuelve a ajustar.';
+      else t+='Con otra línea la cuenta de referencia ya no es 2 y 1: depende de por dónde pasan las fichas.';
+    }else if(modo==='video'&&lineaRef)t+='Con esta línea, el video de muestra debe terminar en 2 → y 1 ←.';
+    if(modo==='camara')t+='Con la cámara, el fondo es lo primero que vio: quédate fuera de cuadro al empezar y usa «Reiniciar» si cambias la escena. Ninguna imagen sale de tu equipo.';
+    $('out').innerHTML='<span>'+t+(aviso?' '+esc(aviso):'')+'</span>';
+  }
+  function bucle(t){
+    if(!corriendo)return;
+    if(lote){for(var i=0;i<10&&!fin;i++)paso();dibujar();if(fin){lote=false;jugar(false);return;}requestAnimationFrame(bucle);return;}
+    if(t-ultimoT>=1000/FPS){ultimoT=t;paso();dibujar();if(fin){jugar(false);return;}}
+    requestAnimationFrame(bucle);
+  }
+  function jugar(si){
+    corriendo=si;$('play').textContent=si?'Pausa':'Reproducir';$('play').setAttribute('aria-pressed',si?'true':'false');
+    if(si){if(fin){reiniciar();}ultimoT=0;requestAnimationFrame(bucle);}
+  }
+  $('play').addEventListener('click',function(){lote=false;jugar(!corriendo);});
+  $('todo').addEventListener('click',function(){reiniciar();lote=true;jugar(true);});
+  $('rei').addEventListener('click',function(){lote=false;jugar(false);reiniciar();dibujar();});
+  $('cam').addEventListener('click',function(){
+    aviso='';
+    try{
+      fu.usarCamara().then(function(){modo='camara';$('cam').disabled=true;$('stop').disabled=false;lote=false;reiniciar();jugar(true);})
+        .catch(function(e){aviso='No se pudo abrir la cámara ('+(e&&e.name||'error')+'): sigue el video de muestra.';dibujar();});
+    }catch(e){aviso='Este navegador no da acceso a la cámara: sigue el video de muestra.';dibujar();}
+  });
+  $('stop').addEventListener('click',function(){fu.detener();modo='video';$('cam').disabled=false;$('stop').disabled=true;lote=false;jugar(false);reiniciar();dibujar();});
+  ['t','m','iu','ed'].forEach(function(id){$(id).addEventListener('input',dibujar);});
+  $('ras').addEventListener('change',dibujar);
+  function aLinea(){p1.x=+$('ax').value;p1.y=+$('ay').value;p2.x=+$('bx').value;p2.y=+$('by').value;reinicioLado=true;dibujar();}
+  ['ax','ay','bx','by'].forEach(function(id){$(id).addEventListener('input',aLinea);});
+  /* arrastrar los extremos de la línea sobre la imagen */
+  var asa=null;
+  function pos(ev){var r=cv.getBoundingClientRect();return {x:(ev.clientX-r.left)/r.width*W,y:(ev.clientY-r.top)/r.height*H};}
+  cv.addEventListener('pointerdown',function(ev){
+    var q=pos(ev),d1=Math.hypot(q.x-p1.x,q.y-p1.y),d2=Math.hypot(q.x-p2.x,q.y-p2.y);
+    if(Math.min(d1,d2)>22)return;
+    asa=d1<=d2?p1:p2;try{cv.setPointerCapture(ev.pointerId);}catch(e){}
+  });
+  cv.addEventListener('pointermove',function(ev){
+    if(!asa)return;
+    var q=pos(ev);asa.x=Math.round(Math.max(0,Math.min(W,q.x)));asa.y=Math.round(Math.max(0,Math.min(H,q.y)));
+    $('ax').value=p1.x;$('ay').value=p1.y;$('bx').value=p2.x;$('by').value=p2.y;reinicioLado=true;dibujar();
+  });
+  cv.addEventListener('pointerup',function(){asa=null;});
+  cv.addEventListener('pointercancel',function(){asa=null;});
+  window.addEventListener('pagehide',function(){fu.detener();});
+  reiniciar();setTimeout(dibujar,50);
+})();
+</script>
+</body>
+</html>

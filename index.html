@@ -39,7 +39,7 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 <section>
   <h2>Cómo usar este curso</h2>
   <div class="prose">
-    <p><b>Estado.</b> El curso está en preparación. La <a href="temario.html">tabla de contenido</a> ya tiene los 11 capítulos con sus secciones y sus laboratorios, y está en revisión.</p>
+    <p><b>Estado.</b> Curso completo: los 11 capítulos tienen sus laboratorios, diagramas y prácticas. Empieza por la <a href="temario.html">tabla de contenido</a> o por el primer capítulo.</p>
     <p><b>Para quién es.</b> Para estudiantes de computación y programadores con base de álgebra lineal (en Álgebra lineal) y probabilidad (en Probabilidad y estadística). Las redes convolucionales no se explican aquí: están en Aprendizaje profundo, y conviene haberlas visto antes de la parte 3. La proyección de una cámara como la usa quien dibuja está en Computación gráfica; aquí se recorre al revés, de la imagen al mundo.</p>
     <p><b>Cómo está hecho.</b> Una app con la cámara recorre el curso: apuntas a una mesa donde mueves monedas, fichas o tazas, y la app aprende a separarlas del fondo, a medirlas, a reconocerlas y a seguirlas mientras se mueven, hasta contar cuántas cruzan una línea. Todo corre en el navegador, con la cámara en vivo o con un video de muestra para quien no quiera usarla, y ninguna imagen sale del equipo. Los laboratorios dejan mover un filtro, un umbral o un parámetro de la cámara y ver el resultado sobre la imagen.</p>
   </div>
@@ -53,32 +53,32 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
 
 <details class="stage" id="parte-1" open><summary><h2><span class="pn">Parte 1</span> La imagen</h2><span class="cuenta" data-etapa-cuenta="1"></span></summary>
   <div class="mods">
-    <div class="mod soon" data-id="imagenes-como-datos"><span class="n">01</span><b>Imágenes como datos</b><p>Cómo se forma una imagen en el sensor, qué guarda cada píxel y la app con la cámara que crece en el curso.</p></div>
-    <div class="mod soon" data-id="filtros-bordes-y-regiones"><span class="n">02</span><b>Filtros, bordes, umbrales y morfología</b><p>Suavizar, encontrar bordes y separar los objetos del fondo para contarlos por primera vez.</p></div>
+    <a class="mod" data-id="imagenes-como-datos" href="01-imagenes-como-datos.html"><span class="n">01</span><b>Imágenes como datos</b><p>Cómo se forma una imagen en el sensor, qué guarda cada píxel y la app con la cámara que crece en el curso.</p></a>
+    <a class="mod" data-id="filtros-bordes-y-regiones" href="02-filtros-bordes-y-regiones.html"><span class="n">02</span><b>Filtros, bordes, umbrales y morfología</b><p>Suavizar, encontrar bordes y separar los objetos del fondo para contarlos por primera vez.</p></a>
   </div>
 </details>
 
 <details class="stage" id="parte-2" open><summary><h2><span class="pn">Parte 2</span> Geometría</h2><span class="cuenta" data-etapa-cuenta="2"></span></summary>
   <div class="mods">
-    <div class="mod soon" data-id="caracteristicas-y-correspondencias"><span class="n">03</span><b>Características, correspondencias y homografías</b><p>Encontrar los mismos puntos en dos imágenes y la transformación que las une, aunque haya errores.</p></div>
-    <div class="mod soon" data-id="geometria-de-camaras"><span class="n">04</span><b>Geometría de cámaras y calibración</b><p>El modelo estenopeico al revés: de los píxeles a los rayos, y cómo medir los parámetros de una cámara real.</p></div>
-    <div class="mod soon" data-id="estereo-y-profundidad"><span class="n">05</span><b>Geometría epipolar, estéreo y profundidad</b><p>Dos vistas bastan para medir distancias: la restricción epipolar y el mapa de disparidad.</p></div>
-    <div class="mod soon" data-id="reconstruccion-3d"><span class="n">06</span><b>Reconstrucción 3D: estructura a partir del movimiento</b><p>Recuperar la forma de una escena y la posición de la cámara a partir de muchas fotos.</p></div>
+    <a class="mod" data-id="caracteristicas-y-correspondencias" href="03-caracteristicas-y-correspondencias.html"><span class="n">03</span><b>Características, correspondencias y homografías</b><p>Encontrar los mismos puntos en dos imágenes y la transformación que las une, aunque haya errores.</p></a>
+    <a class="mod" data-id="geometria-de-camaras" href="04-geometria-de-camaras.html"><span class="n">04</span><b>Geometría de cámaras y calibración</b><p>El modelo estenopeico al revés: de los píxeles a los rayos, y cómo medir los parámetros de una cámara real.</p></a>
+    <a class="mod" data-id="estereo-y-profundidad" href="05-estereo-y-profundidad.html"><span class="n">05</span><b>Geometría epipolar, estéreo y profundidad</b><p>Dos vistas bastan para medir distancias: la restricción epipolar y el mapa de disparidad.</p></a>
+    <a class="mod" data-id="reconstruccion-3d" href="06-reconstruccion-3d.html"><span class="n">06</span><b>Reconstrucción 3D: estructura a partir del movimiento</b><p>Recuperar la forma de una escena y la posición de la cámara a partir de muchas fotos.</p></a>
   </div>
 </details>
 
 <details class="stage" id="parte-3" open><summary><h2><span class="pn">Parte 3</span> Reconocer</h2><span class="cuenta" data-etapa-cuenta="3"></span></summary>
   <div class="mods">
-    <div class="mod soon" data-id="segmentacion"><span class="n">07</span><b>Segmentación</b><p>Dividir la imagen en regiones con sentido: de los métodos clásicos a la segmentación por píxel con redes.</p></div>
-    <div class="mod soon" data-id="deteccion-de-objetos"><span class="n">08</span><b>Detección de objetos</b><p>Encontrar y nombrar cada objeto con una caja: de las ventanas deslizantes a YOLO y DETR.</p></div>
+    <a class="mod" data-id="segmentacion" href="07-segmentacion.html"><span class="n">07</span><b>Segmentación</b><p>Segmentación semántica, por instancias y panóptica; crecimiento de regiones, watershed, k-means y GrabCut; U-Net, Mask R-CNN y SAM; IoU y Dice.</p></a>
+    <a class="mod" data-id="deteccion-de-objetos" href="08-deteccion-de-objetos.html"><span class="n">08</span><b>Detección de objetos</b><p>Clasificar, localizar y detectar; ventanas deslizantes, Viola-Jones y HOG; la familia R-CNN; YOLO y las cajas ancla; DETR (*detection transformer*); supresión de no máximos, IoU, precisión, exhaustividad y mAP; ajustar un detector a objetos propios.</p></a>
   </div>
 </details>
 
 <details class="stage" id="parte-4" open><summary><h2><span class="pn">Parte 4</span> Movimiento</h2><span class="cuenta" data-etapa-cuenta="4"></span></summary>
   <div class="mods">
-    <div class="mod soon" data-id="flujo-optico"><span class="n">09</span><b>Flujo óptico</b><p>Cuánto y hacia dónde se mueve cada parte de la imagen entre un cuadro y el siguiente.</p></div>
-    <div class="mod soon" data-id="seguimiento"><span class="n">10</span><b>Seguimiento de objetos</b><p>Dar identidad a cada objeto a lo largo del video y contar los que cruzan una línea.</p></div>
-    <div class="mod soon" data-id="la-app-completa"><span class="n">11</span><b>La app completa: rendimiento, evaluación y uso responsable</b><p>Juntar todo en una app que corre en el dispositivo, medirla con honestidad y decidir dónde no debe usarse.</p></div>
+    <a class="mod" data-id="flujo-optico" href="09-flujo-optico.html"><span class="n">09</span><b>Flujo óptico</b><p>Brillo constante, problema de la apertura, Lucas-Kanade, Horn-Schunck, pirámides y sustracción de fondo sobre el video de la mesa.</p></a>
+    <a class="mod" data-id="seguimiento" href="10-seguimiento.html"><span class="n">10</span><b>Seguimiento de objetos</b><p>Predecir, asociar y actualizar: identidades que se conservan, oclusiones, métricas y el conteo de una línea sobre el video de la mesa.</p></a>
+    <a class="mod" data-id="la-app-completa" href="11-la-app-completa.html"><span class="n">11</span><b>La app completa: rendimiento, evaluación y uso responsable</b><p>La tubería completa de la app; rendimiento, WebGPU y cuantización; evaluación con datos propios; fallos y ataques adversariales; cámaras, personas y sesgo; modelos fundacionales y de visión y lenguaje.</p></a>
   </div>
 </details>
 

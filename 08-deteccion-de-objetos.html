@@ -1,0 +1,1515 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Detección de objetos · Visión por computador · Visión por computador</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Cómo una computadora interpreta imágenes: filtros y bordes, características y correspondencias, geometría de cámaras y calibración, estéreo y reconstrucción 3D, flujo óptico, seguimiento, segmentación y detección de objetos, con una app que usa la cámara del lector.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="deteccion-de-objetos">
+<header class="topbar"><a class="brand" href="index.html">Visión por <b>computador</b></a><span class="eyebrow">Curso visual e interactivo · Computación</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 08 DE 11</span><h1>Detección de objetos</h1><p class="lede">El capítulo 7 separó los objetos de la mesa píxel por píxel. Pero para contar, seguir y decidir, la app del curso casi nunca necesita la forma exacta: le basta una caja alrededor de cada objeto, con su nombre y con cuánta seguridad tiene el sistema. Eso es detectar. Este capítulo recorre la idea en el orden en que la historia la fue refinando: probar una ventana en cada posición, mirar la imagen con una red en una o dos etapas, y, en todos los casos, el mismo problema final de quedarse con una caja por objeto y medir con honestidad cuántos aciertos y cuántas falsas hay. Al final, el detector clásico de los laboratorios y un detector real de 2,6 millones de parámetros se miran con la misma vara.</p></header>
+<p class="aviso-curado" role="note">El material de Computación está en proceso de curado: puede tener errores.</p>
+<section><h2>Clasificar, localizar y detectar</h2><div class="analogia"><b>Imagínalo así</b><p>Un portero de discoteca con una lista. Clasificar es decir «esta persona está en la lista». Localizar es señalarla con el dedo entre la multitud. Detectar es recorrer toda la fila, señalar a cada una de las personas de la lista y decir su nombre, con una cara de «estoy casi seguro» o de «no estoy tan seguro». Y no repetir: si dos porteros señalan a la misma persona, solo cuenta uno.</p></div><div class="prose"><p>Hay tres preguntas distintas que se le hacen a una imagen, y cada una pide una salida diferente. <b>Clasificar</b> (<i>image classification</i>) responde una sola cosa para toda la imagen: «hay monedas, fichas y una taza». <b>Localizar</b> (<i>localization</i>) agrega dónde está un único objeto: una caja y una clase. <b>Detectar</b> (<i>object detection</i>) hace lo anterior para todos los objetos a la vez, sin saber de antemano cuántos hay: devuelve una lista de <b>cajas delimitadoras</b> (<i>bounding boxes</i>), cada una con su <b>clase</b> (<i>class label</i>) y una <b>confianza</b> (<i>confidence score</i>), un número entre 0 y 1 que mide cuán seguro está el detector.</p></div><figure class="fig fig-comparacion" id="08-diagrama-1"><div class="lienzo"><svg viewBox="0 0 840 330" style="min-width:800px" role="img" aria-label="Clasificar, localizar y detectar sobre la mesa del curso. Clasificar da una sola etiqueta para toda la imagen: hay monedas, fichas y una taza. Localizar dibuja una caja alrededor de un único objeto, la taza, y le pone su clase. Detectar dibuja una caja con su clase y su confianza alrededor de cada uno de los diez objetos." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="a08d1-fl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">TRES PREGUNTAS DISTINTAS SOBRE LA MISMA IMAGEN</text>
+<rect x="20" y="40" width="249.6" height="187.2" class="d-inet" style="stroke-width:1.2"/>
+<circle cx="66.8" cy="82.9" r="10.14" class="c-tra" style="stroke-width:1.4"/>
+<circle cx="107.36" cy="77.44" r="9.36" class="c-tra" style="stroke-width:1.4"/>
+<circle cx="80.84" cy="127.36" r="10.14" class="c-tra" style="stroke-width:1.4"/>
+<circle cx="137" cy="178.84" r="9.36" class="c-tra" style="stroke-width:1.4"/>
+<circle cx="154.94" cy="181.96" r="10.14" class="c-tra" style="stroke-width:1.4"/>
+<circle cx="224.36" cy="196" r="9.36" class="c-tra" style="stroke-width:1.4"/>
+<circle cx="211.1" cy="72.76" r="7.8" class="c-fis" style="stroke-width:1.4"/>
+<circle cx="246.2" cy="132.04" r="7.8" class="c-fis" style="stroke-width:1.4"/>
+<circle cx="48.08" cy="192.88" r="7.8" class="c-fis" style="stroke-width:1.4"/>
+<circle cx="172.88" cy="111.76" r="28.08" class="c-enl" style="stroke-width:1.4"/>
+<circle cx="172.88" cy="111.76" r="21.06" class="caja" style="stroke-width:1;opacity:.85"/>
+<rect x="292" y="40" width="249.6" height="187.2" class="d-inet" style="stroke-width:1.2"/>
+<circle cx="338.8" cy="82.9" r="10.14" class="c-tra" style="stroke-width:1.4"/>
+<circle cx="379.36" cy="77.44" r="9.36" class="c-tra" style="stroke-width:1.4"/>
+<circle cx="352.84" cy="127.36" r="10.14" class="c-tra" style="stroke-width:1.4"/>
+<circle cx="409" cy="178.84" r="9.36" class="c-tra" style="stroke-width:1.4"/>
+<circle cx="426.94" cy="181.96" r="10.14" class="c-tra" style="stroke-width:1.4"/>
+<circle cx="496.36" cy="196" r="9.36" class="c-tra" style="stroke-width:1.4"/>
+<circle cx="483.1" cy="72.76" r="7.8" class="c-fis" style="stroke-width:1.4"/>
+<circle cx="518.2" cy="132.04" r="7.8" class="c-fis" style="stroke-width:1.4"/>
+<circle cx="320.08" cy="192.88" r="7.8" class="c-fis" style="stroke-width:1.4"/>
+<circle cx="444.88" cy="111.76" r="28.08" class="c-enl" style="stroke-width:1.4"/>
+<circle cx="444.88" cy="111.76" r="21.06" class="caja" style="stroke-width:1;opacity:.85"/>
+<rect x="564" y="40" width="249.6" height="187.2" class="d-inet" style="stroke-width:1.2"/>
+<circle cx="610.8" cy="82.9" r="10.14" class="c-tra" style="stroke-width:1.4"/>
+<circle cx="651.36" cy="77.44" r="9.36" class="c-tra" style="stroke-width:1.4"/>
+<circle cx="624.84" cy="127.36" r="10.14" class="c-tra" style="stroke-width:1.4"/>
+<circle cx="681" cy="178.84" r="9.36" class="c-tra" style="stroke-width:1.4"/>
+<circle cx="698.94" cy="181.96" r="10.14" class="c-tra" style="stroke-width:1.4"/>
+<circle cx="768.36" cy="196" r="9.36" class="c-tra" style="stroke-width:1.4"/>
+<circle cx="755.1" cy="72.76" r="7.8" class="c-fis" style="stroke-width:1.4"/>
+<circle cx="790.2" cy="132.04" r="7.8" class="c-fis" style="stroke-width:1.4"/>
+<circle cx="592.08" cy="192.88" r="7.8" class="c-fis" style="stroke-width:1.4"/>
+<circle cx="716.88" cy="111.76" r="28.08" class="c-enl" style="stroke-width:1.4"/>
+<circle cx="716.88" cy="111.76" r="21.06" class="caja" style="stroke-width:1;opacity:.85"/>
+<rect x="416.8" y="83.68" width="56.16" height="56.16" class="caja" style="fill:none;stroke:var(--warm);stroke-width:2.4"/>
+<text x="416.8" y="78.68" class="t t-s t-b" text-anchor="start">taza 0,97</text>
+<rect x="600.66" y="72.76" width="20.28" height="20.28" class="caja" style="fill:none;stroke:var(--warm);stroke-width:1.8"/>
+<rect x="642" y="68.08" width="18.72" height="18.72" class="caja" style="fill:none;stroke:var(--warm);stroke-width:1.8"/>
+<rect x="614.7" y="117.22" width="20.28" height="20.28" class="caja" style="fill:none;stroke:var(--warm);stroke-width:1.8"/>
+<rect x="671.64" y="169.48" width="18.72" height="18.72" class="caja" style="fill:none;stroke:var(--warm);stroke-width:1.8"/>
+<rect x="688.8" y="171.82" width="20.28" height="20.28" class="caja" style="fill:none;stroke:var(--warm);stroke-width:1.8"/>
+<rect x="759" y="186.64" width="18.72" height="18.72" class="caja" style="fill:none;stroke:var(--warm);stroke-width:1.8"/>
+<rect x="747.3" y="64.96" width="15.6" height="15.6" class="caja" style="fill:none;stroke:var(--warm);stroke-width:1.8"/>
+<rect x="782.4" y="124.24" width="15.6" height="15.6" class="caja" style="fill:none;stroke:var(--warm);stroke-width:1.8"/>
+<rect x="584.28" y="185.08" width="15.6" height="15.6" class="caja" style="fill:none;stroke:var(--warm);stroke-width:1.8"/>
+<rect x="688.8" y="83.68" width="56.16" height="56.16" class="caja" style="fill:none;stroke:var(--warm);stroke-width:1.8"/>
+<text x="688.8" y="78.68" class="t t-s t-b" text-anchor="start">taza</text>
+<rect x="30" y="144" width="180" height="22" class="caja" style="fill:var(--paper);stroke:var(--accent);stroke-width:1.6"/>
+<text x="38" y="160" class="t t-s t-b" text-anchor="start">«monedas, fichas y taza»</text>
+<text x="20" y="248" class="t t-b" text-anchor="start">Clasificar</text>
+<text x="20" y="266" class="t t-s t-m" text-anchor="start">Una etiqueta para toda la imagen.</text>
+<text x="20" y="281" class="t t-s t-m" text-anchor="start">No dice dónde ni cuántas.</text>
+<text x="292" y="248" class="t t-b" text-anchor="start">Localizar</text>
+<text x="292" y="266" class="t t-s t-m" text-anchor="start">Una caja y una clase, pero</text>
+<text x="292" y="281" class="t t-s t-m" text-anchor="start">para un solo objeto (el principal).</text>
+<text x="564" y="248" class="t t-b" text-anchor="start">Detectar</text>
+<text x="564" y="266" class="t t-s t-m" text-anchor="start">Una caja, una clase y una confianza</text>
+<text x="564" y="281" class="t t-s t-m" text-anchor="start">por cada objeto: aquí, diez.</text>
+<text x="20" y="316" class="t t-s t-m" text-anchor="start">La salida de un detector es una lista de (caja, clase, confianza) sin orden ni longitud fija: no es un número ni un mapa de píxeles.</text>
+</svg></div><figcaption><b>Tres preguntas sobre la misma mesa.</b> A la izquierda, clasificar: una etiqueta para toda la imagen, sin posición ni cantidad. En el centro, localizar: una caja y una clase para un solo objeto, la taza. A la derecha, detectar: una caja con su clase y su confianza por cada uno de los diez objetos.</figcaption></figure><div class="prose"><p>La salida de un detector es difícil de manejar para una red neuronal por una razón simple: la lista no tiene un tamaño fijo. Una imagen puede tener cero objetos o doscientos. Toda la historia de este capítulo es la historia de cómo se resolvió eso: o se prueba una cantidad enorme de cajas candidatas y se descartan casi todas, o se obliga a la red a producir un número fijo de cajas y se aprende a dejar muchas «vacías».</p><p>Detectar no es segmentar. El capítulo <a href="07-segmentacion.html">7</a> dio una máscara por objeto, píxel por píxel; aquí solo se da una caja. A cambio de ser menos precisa, una caja es mucho más barata de calcular y de anotar, y alcanza para contar, para seguir un objeto de un cuadro al siguiente (capítulo <a href="10-seguimiento.html">10</a>) y para decirle a una persona qué hay en una escena. Para casi todas las aplicaciones de la vida real, una caja alcanza.</p></div></section>
+<section><h2>Antes de las redes: ventanas deslizantes, Viola-Jones (2001) y HOG</h2><div class="analogia"><b>Imagínalo así</b><p>Buscar una palabra en una página con una lupa. La pasas por todos los renglones, de izquierda a derecha y de arriba abajo, y en cada lugar te preguntas si lo que ves ahí es la palabra. Si la palabra puede tener letras grandes o chicas, repites con una lupa más grande y otra más chica.</p></div><div class="prose"><p>La primera solución a la detección es exactamente esa. Una <b>ventana deslizante</b> (<i>sliding window</i>) es una caja de tamaño fijo que se recorre por toda la imagen, de a unos pocos píxeles. En cada posición, se recorta lo que cae adentro y un <b>clasificador</b> responde si es un objeto o no. Como el objeto puede tener cualquier tamaño, se repite con ventanas de varios tamaños (o, equivalentemente, con la imagen a varias escalas). En la mesa del curso, con 14 tamaños de ventana y un paso de 2 px, son unas 190.000 posiciones por imagen: por eso el clasificador de cada ventana tiene que ser muy barato.</p><p>La idea que lo hizo posible en tiempo real fue de <b>Viola y Jones</b> (2001), pensada para detectar caras. Combinaron tres cosas:</p><ul><li>Una <b>imagen integral</b> (<i>integral image</i>): una tabla en la que cada casilla guarda la suma de todos los píxeles que quedan arriba y a la izquierda. Con ella, la suma de los píxeles de <i>cualquier</i> rectángulo se calcula con cuatro lecturas, sin importar su tamaño (figura abajo).</li><li><b>Rasgos de Haar</b> (<i>Haar-like features</i>): diferencias entre la suma de un rectángulo claro y otro oscuro, como «los ojos son más oscuros que las mejillas». Con la imagen integral, cada rasgo cuesta unas pocas lecturas.</li><li>Una <b>cascada</b> (<i>cascade</i>) de clasificadores, cada vez más exigentes, que descarta rápido las ventanas obviamente vacías (casi todas) y gasta tiempo solo en las pocas que se parecen a una cara. La selección de los rasgos útiles entre decenas de miles la hizo <b>AdaBoost</b> (<i>adaptive boosting</i>), un método que combina muchos clasificadores débiles, cada uno apenas mejor que el azar, y le da más peso en cada ronda a los ejemplos que los anteriores fallaron.</li></ul></div><figure class="fig fig-esquema" id="08-diagrama-2"><div class="lienzo"><svg viewBox="0 0 900 420" style="min-width:860px" role="img" aria-label="Ventanas deslizantes e imagen integral. A la izquierda, una ventana de tres tamaños recorre la imagen paso a paso, y en cada posición una medida le da un puntaje. A la derecha, la imagen integral: cada casilla guarda la suma de todos los píxeles arriba y a la izquierda, de modo que la suma de cualquier rectángulo se calcula con cuatro lecturas, D menos B menos C más A, sin importar su tamaño. Ejemplo con una imagen de cuatro por cuatro: el rectángulo central de dos por dos suma seis." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="a08d2-fl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">VENTANAS DESLIZANTES: MUCHAS POSICIONES, MUCHOS TAMAÑOS, UNA SUMA RÁPIDA</text>
+<rect x="20" y="44" width="288" height="216" class="d-inet" style="stroke-width:1.2"/>
+<circle cx="74" cy="93.5" r="11.7" class="c-tra" style="stroke-width:1.4"/>
+<circle cx="120.8" cy="87.2" r="10.8" class="c-tra" style="stroke-width:1.4"/>
+<circle cx="90.2" cy="144.8" r="11.7" class="c-tra" style="stroke-width:1.4"/>
+<circle cx="155" cy="204.2" r="10.8" class="c-tra" style="stroke-width:1.4"/>
+<circle cx="175.7" cy="207.8" r="11.7" class="c-tra" style="stroke-width:1.4"/>
+<circle cx="255.8" cy="224" r="10.8" class="c-tra" style="stroke-width:1.4"/>
+<circle cx="240.5" cy="81.8" r="9" class="c-fis" style="stroke-width:1.4"/>
+<circle cx="281" cy="150.2" r="9" class="c-fis" style="stroke-width:1.4"/>
+<circle cx="52.4" cy="220.4" r="9" class="c-fis" style="stroke-width:1.4"/>
+<circle cx="196.4" cy="126.8" r="32.4" class="c-enl" style="stroke-width:1.4"/>
+<circle cx="196.4" cy="126.8" r="24.3" class="caja" style="stroke-width:1;opacity:.85"/>
+<rect x="128" y="134" width="27" height="27" class="caja" style="fill:none;stroke:var(--accent);stroke-width:2;stroke-dasharray:6 4"/>
+<rect x="146" y="125" width="50.4" height="50.4" class="caja" style="fill:none;stroke:var(--warm);stroke-width:2;stroke-dasharray:6 4"/>
+<rect x="110" y="98" width="72" height="72" class="caja" style="fill:none;stroke:var(--ink);stroke-width:2;stroke-dasharray:6 4"/>
+<path d="M164 144.8L191 144.8" class="ln" style="stroke:var(--accent)" marker-end="url(#a08d2-fl)"/>
+<text x="20" y="280" class="t t-s t-m" text-anchor="start">Tres tamaños de ventana, cada uno</text>
+<text x="20" y="297" class="t t-s t-m" text-anchor="start">recorre la imagen de a 2 px. Con 14</text>
+<text x="20" y="314" class="t t-s t-m" text-anchor="start">tamaños son unas 190.000 posiciones.</text>
+<text x="360" y="58" class="t t-b t-s" text-anchor="start">Imagen (4 × 4)</text>
+<text x="620" y="58" class="t t-b t-s" text-anchor="start">Imagen integral (5 × 5)</text>
+<rect x="360" y="74" width="42" height="42" class="caja" style="stroke-width:1"/>
+<text x="381" y="100" class="t t-b" text-anchor="middle">1</text>
+<rect x="402" y="74" width="42" height="42" class="caja" style="stroke-width:1"/>
+<text x="423" y="100" class="t t-b" text-anchor="middle">2</text>
+<rect x="444" y="74" width="42" height="42" class="caja" style="stroke-width:1"/>
+<text x="465" y="100" class="t t-b" text-anchor="middle">0</text>
+<rect x="486" y="74" width="42" height="42" class="caja" style="stroke-width:1"/>
+<text x="507" y="100" class="t t-b" text-anchor="middle">1</text>
+<rect x="360" y="116" width="42" height="42" class="caja" style="stroke-width:1"/>
+<text x="381" y="142" class="t t-b" text-anchor="middle">3</text>
+<rect x="402" y="116" width="42" height="42" class="caja" style="fill:var(--accent);fill-opacity:.25;stroke-width:1"/>
+<text x="423" y="142" class="t t-b" text-anchor="middle">1</text>
+<rect x="444" y="116" width="42" height="42" class="caja" style="fill:var(--accent);fill-opacity:.25;stroke-width:1"/>
+<text x="465" y="142" class="t t-b" text-anchor="middle">2</text>
+<rect x="486" y="116" width="42" height="42" class="caja" style="stroke-width:1"/>
+<text x="507" y="142" class="t t-b" text-anchor="middle">0</text>
+<rect x="360" y="158" width="42" height="42" class="caja" style="stroke-width:1"/>
+<text x="381" y="184" class="t t-b" text-anchor="middle">0</text>
+<rect x="402" y="158" width="42" height="42" class="caja" style="fill:var(--accent);fill-opacity:.25;stroke-width:1"/>
+<text x="423" y="184" class="t t-b" text-anchor="middle">2</text>
+<rect x="444" y="158" width="42" height="42" class="caja" style="fill:var(--accent);fill-opacity:.25;stroke-width:1"/>
+<text x="465" y="184" class="t t-b" text-anchor="middle">1</text>
+<rect x="486" y="158" width="42" height="42" class="caja" style="stroke-width:1"/>
+<text x="507" y="184" class="t t-b" text-anchor="middle">3</text>
+<rect x="360" y="200" width="42" height="42" class="caja" style="stroke-width:1"/>
+<text x="381" y="226" class="t t-b" text-anchor="middle">1</text>
+<rect x="402" y="200" width="42" height="42" class="caja" style="stroke-width:1"/>
+<text x="423" y="226" class="t t-b" text-anchor="middle">0</text>
+<rect x="444" y="200" width="42" height="42" class="caja" style="stroke-width:1"/>
+<text x="465" y="226" class="t t-b" text-anchor="middle">2</text>
+<rect x="486" y="200" width="42" height="42" class="caja" style="stroke-width:1"/>
+<text x="507" y="226" class="t t-b" text-anchor="middle">1</text>
+<rect x="620" y="74" width="36" height="36" class="caja" style="stroke-width:1"/>
+<text x="638" y="97" class="t t-m" text-anchor="middle">0</text>
+<rect x="656" y="74" width="36" height="36" class="caja" style="stroke-width:1"/>
+<text x="674" y="97" class="t t-m" text-anchor="middle">0</text>
+<rect x="692" y="74" width="36" height="36" class="caja" style="stroke-width:1"/>
+<text x="710" y="97" class="t t-m" text-anchor="middle">0</text>
+<rect x="728" y="74" width="36" height="36" class="caja" style="stroke-width:1"/>
+<text x="746" y="97" class="t t-m" text-anchor="middle">0</text>
+<rect x="764" y="74" width="36" height="36" class="caja" style="stroke-width:1"/>
+<text x="782" y="97" class="t t-m" text-anchor="middle">0</text>
+<rect x="620" y="110" width="36" height="36" class="caja" style="stroke-width:1"/>
+<text x="638" y="133" class="t t-m" text-anchor="middle">0</text>
+<rect x="656" y="110" width="36" height="36" class="caja" style="fill:var(--warm);fill-opacity:.28;stroke-width:1"/>
+<text x="674" y="133" class="t t-b" text-anchor="middle">1</text>
+<text x="686" y="121" class="t t-xs t-b" text-anchor="middle">A</text>
+<rect x="692" y="110" width="36" height="36" class="caja" style="stroke-width:1"/>
+<text x="710" y="133" class="t t-m" text-anchor="middle">3</text>
+<rect x="728" y="110" width="36" height="36" class="caja" style="fill:var(--warm);fill-opacity:.28;stroke-width:1"/>
+<text x="746" y="133" class="t t-b" text-anchor="middle">3</text>
+<text x="758" y="121" class="t t-xs t-b" text-anchor="middle">B</text>
+<rect x="764" y="110" width="36" height="36" class="caja" style="stroke-width:1"/>
+<text x="782" y="133" class="t t-m" text-anchor="middle">4</text>
+<rect x="620" y="146" width="36" height="36" class="caja" style="stroke-width:1"/>
+<text x="638" y="169" class="t t-m" text-anchor="middle">0</text>
+<rect x="656" y="146" width="36" height="36" class="caja" style="stroke-width:1"/>
+<text x="674" y="169" class="t t-m" text-anchor="middle">4</text>
+<rect x="692" y="146" width="36" height="36" class="caja" style="stroke-width:1"/>
+<text x="710" y="169" class="t t-m" text-anchor="middle">7</text>
+<rect x="728" y="146" width="36" height="36" class="caja" style="stroke-width:1"/>
+<text x="746" y="169" class="t t-m" text-anchor="middle">9</text>
+<rect x="764" y="146" width="36" height="36" class="caja" style="stroke-width:1"/>
+<text x="782" y="169" class="t t-m" text-anchor="middle">10</text>
+<rect x="620" y="182" width="36" height="36" class="caja" style="stroke-width:1"/>
+<text x="638" y="205" class="t t-m" text-anchor="middle">0</text>
+<rect x="656" y="182" width="36" height="36" class="caja" style="fill:var(--warm);fill-opacity:.28;stroke-width:1"/>
+<text x="674" y="205" class="t t-b" text-anchor="middle">4</text>
+<text x="686" y="193" class="t t-xs t-b" text-anchor="middle">C</text>
+<rect x="692" y="182" width="36" height="36" class="caja" style="stroke-width:1"/>
+<text x="710" y="205" class="t t-m" text-anchor="middle">9</text>
+<rect x="728" y="182" width="36" height="36" class="caja" style="fill:var(--warm);fill-opacity:.28;stroke-width:1"/>
+<text x="746" y="205" class="t t-b" text-anchor="middle">12</text>
+<text x="758" y="193" class="t t-xs t-b" text-anchor="middle">D</text>
+<rect x="764" y="182" width="36" height="36" class="caja" style="stroke-width:1"/>
+<text x="782" y="205" class="t t-m" text-anchor="middle">16</text>
+<rect x="620" y="218" width="36" height="36" class="caja" style="stroke-width:1"/>
+<text x="638" y="241" class="t t-m" text-anchor="middle">0</text>
+<rect x="656" y="218" width="36" height="36" class="caja" style="stroke-width:1"/>
+<text x="674" y="241" class="t t-m" text-anchor="middle">5</text>
+<rect x="692" y="218" width="36" height="36" class="caja" style="stroke-width:1"/>
+<text x="710" y="241" class="t t-m" text-anchor="middle">10</text>
+<rect x="728" y="218" width="36" height="36" class="caja" style="stroke-width:1"/>
+<text x="746" y="241" class="t t-m" text-anchor="middle">15</text>
+<rect x="764" y="218" width="36" height="36" class="caja" style="stroke-width:1"/>
+<text x="782" y="241" class="t t-m" text-anchor="middle">20</text>
+<text x="360" y="282" class="t t-s t-b" text-anchor="start">Suma del cuadro sombreado, 2 × 2 en el centro:</text>
+<text x="360" y="302" class="t t-mono" text-anchor="start">suma = D − B − C + A</text>
+<text x="360" y="324" class="t t-mono" text-anchor="start">      = 12 − 3 − 4 + 1 = 6</text>
+<text x="360" y="354" class="t t-s t-m" text-anchor="start">Comprobación: 1 + 2 + 2 + 1 = 6. Son 4 lecturas sin importar el tamaño.</text>
+<text x="360" y="376" class="t t-s t-m" text-anchor="start">Viola-Jones usó esto en 2001 para evaluar miles de rasgos por ventana en tiempo real.</text>
+</svg></div><figcaption><b>Ventanas deslizantes y la imagen integral.</b> A la izquierda, tres tamaños de ventana recorren la mesa. A la derecha, una imagen de 4 × 4 y su imagen integral de 5 × 5: la suma del cuadro central de 2 × 2 sale de cuatro casillas, D − B − C + A = 12 − 3 − 4 + 1 = 6, y esas cuatro lecturas cuestan lo mismo para un rectángulo chico que para uno de la imagen entera.</figcaption></figure><div class="prose"><p>El detector de caras de Viola y Jones corría a unos 15 cuadros por segundo con el equipo de 2001, y fue de los primeros en llegar a las cámaras compactas. Otra receta clásica es <b>HOG</b> (<i>histograms of oriented gradients</i>, Dalal y Triggs, 2005), pensada para personas a pie: la ventana de 64 × 128 px se divide en celdas de 8 × 8 px, en cada una se cuenta cuántos bordes apuntan en cada una de 9 direcciones (los gradientes del capítulo <a href="02-filtros-bordes-y-regiones.html">2</a>), y los 3.780 números resultantes van a un clasificador lineal, una <b>máquina de vectores de soporte</b> (<i>support vector machine</i>, SVM), que traza la frontera más ancha posible entre las dos clases. Los dos son detectores de <b>rasgos diseñados a mano</b>: alguien decidió qué medir. Las redes cambiaron eso.</p><p>El laboratorio de este capítulo usa la misma estructura, con una medida mucho más sencilla, para que todo quede a la vista en el navegador. Una ventana puntúa más alto cuando está llena de «algo distinto del fondo» y rodeada de fondo; la clase sale del color medio de lo que contiene; todo se mide con una imagen integral. Para ver lo que sucede después de puntuar, que es lo difícil de verdad, es suficiente.</p></div><div class="lab" id="08-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Un detector sobre la mesa: mueve el umbral de confianza y el de la supresión de no máximos y mira las cajas</h3></div><p class="hint">Este detector no es una red neuronal: puntúa unas 190.000 ventanas de la mesa y te deja decidir cuáles conservar. Empieza con la mesa fija y los valores iniciales: 10 cajas verdes (aciertos), ninguna naranja (falsa). Baja la confianza a 0,3: aparecen 20 cajas falsas, sombras y mitades de monedas. Sube el IoU de la supresión a 0,7 y luego a 0,9: cada objeto se cubre de cajas casi iguales, las ventanas vecinas. Desactiva la supresión y quedan unas 1.150 cajas. Sube la confianza a 0,75: se pierden M4 y M5 (las cajas punteadas), que se tocan. Mira el histograma: las cajas buenas puntúan alto, pero hay una cola larga de puntajes medios, y el umbral que elijas decide cuántas pasan. Después pasa al video y a tu cámara.</p><style>
+[id="08-lab-1"] .v81-par{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:12px;align-items:start}
+[id="08-lab-1"] .v81-par figure{margin:0;display:grid;gap:4px}
+[id="08-lab-1"] .v81-par figcaption{font:600 .78rem var(--f-display);color:var(--muted)}
+[id="08-lab-1"] .v81-par canvas{width:100%;max-width:640px;height:auto;display:block;border-radius:8px;border:1px solid var(--line);background:var(--paper)}
+[id="08-lab-1"] #v81-img{image-rendering:pixelated}
+[id="08-lab-1"] .v81-chk{display:flex;align-items:center;gap:6px;font:500 .84rem var(--f-display);color:var(--muted)}
+@media (max-width:700px){[id="08-lab-1"] .v81-par{grid-template-columns:minmax(0,1fr)}}
+</style>
+<div class="opciones">
+  <label>Fuente de cuadros
+    <select id="v81-modo"><option value="mesa" selected>La mesa fija (la de mesa.py)</option><option value="video">Video de muestra (las fichas se mueven)</option></select>
+  </label>
+</div>
+<div class="ctls">
+  <label class="ctl">Umbral de confianza <output id="v81-c-o">0,50</output><input id="v81-c" type="range" min="0" max="1" step="0.01" value="0.5"></label>
+  <label class="ctl">Umbral de IoU de la supresión de no máximos <output id="v81-n-o">0,40</output><input id="v81-n" type="range" min="0.05" max="0.95" step="0.05" value="0.4"></label>
+  <label class="ctl">Distancia de color al fondo, para decir «aquí hay algo» <output id="v81-d-o">40</output><input id="v81-d" type="range" min="15" max="100" step="5" value="40"></label>
+</div>
+<div class="btns">
+  <label class="v81-chk"><input type="checkbox" id="v81-nms" checked> Aplicar la supresión de no máximos</label>
+  <label class="v81-chk"><input type="checkbox" id="v81-antes"> Mostrar las cajas que pasan la confianza antes de suprimir</label>
+  <button type="button" id="v81-cam">Usar mi cámara</button>
+  <button type="button" id="v81-pausa" aria-pressed="false">Pausa</button>
+</div>
+<div class="v81-par">
+  <figure><canvas id="v81-img" width="320" height="240" role="img" aria-label="La mesa con las cajas que devuelve el detector, cada una con su clase y su confianza"></canvas><figcaption>Cajas del detector: verde si aciertan, naranja si son falsas, punteadas las que faltan; en azul si no hay verdad conocida (cámara).</figcaption></figure>
+  <figure><canvas id="v81-hist" width="320" height="240" role="img" aria-label="Histograma de los puntajes de todas las cajas candidatas, con una línea vertical en el umbral de confianza"></canvas><figcaption>Cuántas cajas candidatas hay por cada puntaje (escala logarítmica) y tu umbral.</figcaption></figure>
+</div>
+<div class="readout" id="v81-out" aria-live="polite"></div>
+<p class="hint">Este detector no es una red neuronal: es el equivalente clásico del curso (ventanas deslizantes medidas con una imagen integral, la estructura de Viola-Jones) y no aprende nada; el detector preentrenado real va en la práctica de este capítulo. Con los valores iniciales, la mesa fija da 10 aciertos y ninguna caja falsa. Baja la confianza a 0,3: aparecen 20 falsas, sombras y mitades de monedas. Sube la supresión a 0,7: cada objeto recibe una pila de cajas casi iguales (83 falsas); a 0,9, 815. Desactiva la supresión y quedan unas 1.150. Súbele la confianza a 0,75: M4 y M5, que se tocan y puntúan menos, se pierden. Pasa al video para ver el detector con las fichas en movimiento.</p></div></section>
+<section><h2>Detectores de dos etapas: la familia R-CNN</h2><div class="analogia"><b>Imagínalo así</b><p>Un revisor de fotos en una agencia. Primero, un asistente rápido marca en la foto unos dos mil recuadros donde «podría haber algo». Después, un especialista examina cada recuadro y dice qué es. Dos etapas: proponer y clasificar. El especialista es muy bueno pero lento, y si hay que mirar dos mil recuadros por foto, la cola no se acaba.</p></div><div class="prose"><p>Cuando las redes convolucionales empezaron a ganar los concursos de clasificación (2012), la pregunta fue cómo usarlas para detectar. <b>R-CNN</b> (<i>regions with CNN features</i>, Girshick y otros, 2014) fue la primera respuesta de éxito: un algoritmo clásico, la <b>búsqueda selectiva</b> (<i>selective search</i>), propone unas 2.000 regiones que <i>podrían</i> contener algo; cada región se recorta, se deforma a un tamaño fijo y se pasa por una red convolucional; un clasificador dice qué es y una regresión corrige la caja. Mejoró en más de 30 % relativo el mejor resultado de entonces en PASCAL VOC (53,3 % de mAP). El precio era la velocidad: 2.000 pasadas completas de la red por imagen, unos 47 segundos con VGG16 (una red convolucional de 16 capas) en una GPU (la tarjeta gráfica).</p><p><b>Fast R-CNN</b> (2015) tuvo la idea obvia: pasar la imagen <i>entera</i> por la red una sola vez y recortar las regiones sobre los rasgos que la red ya calculó, con una operación llamada <b>RoI pooling</b> (<i>region of interest pooling</i>). Entrenó 9 veces más rápido y probó 213 veces más rápido, con más precisión. Pero seguía pidiendo las propuestas de un algoritmo externo, que pasó a ser el cuello de botella. <b>Faster R-CNN</b> (2015) lo reemplazó por una <b>red de propuestas de regiones</b> (<i>region proposal network</i>, RPN) que comparte los rasgos con el detector y aprende dónde mirar: unas 5 imágenes por segundo en una GPU, con todos los pasos incluidos.</p></div><figure class="fig fig-flujo" id="08-diagrama-3"><div class="lienzo"><svg viewBox="0 0 920 400" style="min-width:880px" role="img" aria-label="La familia R-CNN. R-CNN propone unas dos mil regiones con selective search y pasa cada una por la red convolucional por separado: unos 47 segundos por imagen. Fast R-CNN pasa la imagen una sola vez por la red y recorta los rasgos de cada región con RoI pooling: 213 veces más rápido al probar. Faster R-CNN reemplaza el selective search por una red de propuestas que comparte los rasgos: unas 5 imágenes por segundo en una GPU." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="a08d3-fl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">DE R-CNN A FASTER R-CNN: PASAR LA RED UNA SOLA VEZ Y APRENDER LAS PROPUESTAS</text>
+<text x="20" y="52" class="t t-b" text-anchor="start">R-CNN (2014): una red por cada región</text>
+<rect x="20" y="60" width="150" height="70" rx="6" class="c-tra"/>
+<text x="95" y="82" class="t t-b t-s" text-anchor="middle">Propuestas</text>
+<text x="95" y="100" class="t t-xs t-m" text-anchor="middle">selective search,</text>
+<text x="95" y="114" class="t t-xs t-m" text-anchor="middle">unas 2.000</text>
+<path d="M171 95L187 95" class="ln" marker-end="url(#a08d3-fl)"/>
+<rect x="188" y="60" width="150" height="70" rx="6" class="c-tra"/>
+<text x="263" y="82" class="t t-b t-s" text-anchor="middle">Red por región</text>
+<text x="263" y="100" class="t t-xs t-m" text-anchor="middle">2.000 pasadas</text>
+<text x="263" y="114" class="t t-xs t-m" text-anchor="middle">completas</text>
+<path d="M339 95L355 95" class="ln" marker-end="url(#a08d3-fl)"/>
+<rect x="356" y="60" width="150" height="70" rx="6" class="c-tra"/>
+<text x="431" y="82" class="t t-b t-s" text-anchor="middle">Clase + caja</text>
+<text x="431" y="100" class="t t-xs t-m" text-anchor="middle">SVM y regresión</text>
+<text x="431" y="114" class="t t-xs t-m" text-anchor="middle">de la caja</text>
+<text x="530" y="90" class="t t-s t-b" text-anchor="start">unos 47 s por imagen</text>
+<text x="530" y="108" class="t t-s t-m" text-anchor="start">(VGG16, medido en el artículo de Fast R-CNN)</text>
+<text x="20" y="152" class="t t-b" text-anchor="start">Fast R-CNN (2015): la red, una sola vez</text>
+<rect x="20" y="160" width="150" height="70" rx="6" class="c-red"/>
+<text x="95" y="182" class="t t-b t-s" text-anchor="middle">Una pasada</text>
+<text x="95" y="200" class="t t-xs t-m" text-anchor="middle">la imagen entera</text>
+<text x="95" y="214" class="t t-xs t-m" text-anchor="middle">a la red</text>
+<path d="M171 195L187 195" class="ln" marker-end="url(#a08d3-fl)"/>
+<rect x="188" y="160" width="150" height="70" rx="6" class="c-red"/>
+<text x="263" y="182" class="t t-b t-s" text-anchor="middle">RoI pooling</text>
+<text x="263" y="200" class="t t-xs t-m" text-anchor="middle">recorta los rasgos</text>
+<text x="263" y="214" class="t t-xs t-m" text-anchor="middle">de cada región</text>
+<path d="M339 195L355 195" class="ln" marker-end="url(#a08d3-fl)"/>
+<rect x="356" y="160" width="150" height="70" rx="6" class="c-red"/>
+<text x="431" y="182" class="t t-b t-s" text-anchor="middle">Clase + caja</text>
+<text x="431" y="200" class="t t-xs t-m" text-anchor="middle">en la misma red</text>
+<text x="431" y="214" class="t t-xs t-m" text-anchor="middle">(se entrena junta)</text>
+<text x="530" y="190" class="t t-s t-b" text-anchor="start">213 veces más rápido al probar</text>
+<text x="530" y="208" class="t t-s t-m" text-anchor="start">(todavía pide propuestas externas)</text>
+<text x="20" y="252" class="t t-b" text-anchor="start">Faster R-CNN (2015): también aprende a proponer</text>
+<rect x="20" y="260" width="150" height="70" rx="6" class="c-apl"/>
+<text x="95" y="282" class="t t-b t-s" text-anchor="middle">Una pasada</text>
+<text x="95" y="300" class="t t-xs t-m" text-anchor="middle">la imagen entera</text>
+<text x="95" y="314" class="t t-xs t-m" text-anchor="middle">a la red</text>
+<path d="M171 295L187 295" class="ln" marker-end="url(#a08d3-fl)"/>
+<rect x="188" y="260" width="150" height="70" rx="6" class="c-apl"/>
+<text x="263" y="282" class="t t-b t-s" text-anchor="middle">Red de propuestas</text>
+<text x="263" y="300" class="t t-xs t-m" text-anchor="middle">RPN: dice dónde</text>
+<text x="263" y="314" class="t t-xs t-m" text-anchor="middle">puede haber algo</text>
+<path d="M339 295L355 295" class="ln" marker-end="url(#a08d3-fl)"/>
+<rect x="356" y="260" width="150" height="70" rx="6" class="c-apl"/>
+<text x="431" y="282" class="t t-b t-s" text-anchor="middle">Clase + caja</text>
+<text x="431" y="300" class="t t-xs t-m" text-anchor="middle">sobre cada</text>
+<text x="431" y="314" class="t t-xs t-m" text-anchor="middle">propuesta</text>
+<text x="530" y="290" class="t t-s t-b" text-anchor="start">unas 5 imágenes por segundo</text>
+<text x="530" y="308" class="t t-s t-m" text-anchor="start">(en una GPU, todo incluido)</text>
+<text x="20" y="372" class="t t-s t-m" text-anchor="start">Los tres son de dos etapas: primero proponen regiones, después las clasifican y afinan sus cajas.</text>
+</svg></div><figcaption><b>De R-CNN a Faster R-CNN.</b> R-CNN pasa cada una de unas 2.000 regiones por una red completa. Fast R-CNN pasa la imagen una sola vez y recorta los rasgos de cada región con RoI pooling. Faster R-CNN aprende también las propuestas con una red que comparte los rasgos. Los tres proponen primero y clasifican después.</figcaption></figure><div class="prose"><p>Hoy la familia sigue viva, sobre todo porque es la base de la segmentación por instancias: Mask R-CNN, del capítulo <a href="07-segmentacion.html">7</a>, es un Faster R-CNN con una rama más. Su fuerte es la precisión; su límite, la velocidad.</p></div></section>
+<section><h2>Detectores de una etapa: YOLO y las cajas ancla</h2><div class="analogia"><b>Imagínalo así</b><p>Un cartero que ve la calle una sola vez desde el camión y, en cada casa, anota si hay alguien en la puerta, dónde se para y qué lleva. No hay una primera pasada para «buscar candidatos» y una segunda para mirarlos: todo sale de una sola mirada, y por eso es rápido.</p></div><div class="prose"><p><b>YOLO</b> (<i>you only look once</i>, Redmon y otros, 2016) planteó la detección como un problema de regresión directa. La imagen se divide en una <b>cuadrícula</b> de S × S celdas; la celda en la que cae el centro de un objeto es la responsable de detectarlo. Cada celda predice, en una sola pasada de la red, varias cajas con una confianza cada una y las probabilidades de cada clase. La primera versión corría a 45 imágenes por segundo, y su variante pequeña a 155. <b>SSD</b> (<i>single shot multibox detector</i>, Liu y otros, 2016) siguió la idea con cajas en varias escalas de la red, para que las capas finas se ocupen de los objetos chicos y las gruesas de los grandes.</p><p>Una dificultad es que los objetos tienen formas muy distintas: una persona de pie es alta y angosta; un auto, bajo y ancho. Muchos detectores de una etapa resuelven esto con <b>cajas ancla</b> (<i>anchor boxes</i>): formas de referencia (por ejemplo, un cuadrado, un rectángulo ancho y uno alto) y la red solo predice cuánto hay que estirar y mover cada ancla para que encaje con el objeto. Es más fácil corregir una forma casi correcta que inventar una desde cero. Las versiones recientes, como YOLO11 (la versión de 2024 de Ultralytics), ya no usan anclas: predicen directamente la distancia del centro de la celda a cada lado de la caja.</p></div><figure class="fig fig-esquema" id="08-diagrama-4"><div class="lienzo"><svg viewBox="0 0 900 470" style="min-width:860px" role="img" aria-label="YOLO y DETR. A la izquierda, YOLO divide la imagen en una cuadrícula; la celda que contiene el centro de un objeto predice sus cajas, medidas respecto de unas formas de referencia llamadas cajas ancla, con un puntaje de confianza y las probabilidades de clase, todo en una sola pasada; después se aplica la supresión de no máximos. A la derecha, DETR le da a un Transformer un conjunto fijo de cien consultas de objetos; cada consulta predice una caja y una clase, o nada, y el entrenamiento las empareja con los objetos reales de manera única, por eso no necesita supresión de no máximos." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="a08d4-fl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">UNA SOLA PASADA: CUADRÍCULA CON CAJAS ANCLA (YOLO) O CONSULTAS CON ATENCIÓN (DETR)</text>
+<rect x="20" y="44" width="288" height="216" class="d-inet" style="stroke-width:1.2"/>
+<circle cx="74" cy="93.5" r="11.7" class="c-tra" style="stroke-width:1.4"/>
+<circle cx="120.8" cy="87.2" r="10.8" class="c-tra" style="stroke-width:1.4"/>
+<circle cx="90.2" cy="144.8" r="11.7" class="c-tra" style="stroke-width:1.4"/>
+<circle cx="155" cy="204.2" r="10.8" class="c-tra" style="stroke-width:1.4"/>
+<circle cx="175.7" cy="207.8" r="11.7" class="c-tra" style="stroke-width:1.4"/>
+<circle cx="255.8" cy="224" r="10.8" class="c-tra" style="stroke-width:1.4"/>
+<circle cx="240.5" cy="81.8" r="9" class="c-fis" style="stroke-width:1.4"/>
+<circle cx="281" cy="150.2" r="9" class="c-fis" style="stroke-width:1.4"/>
+<circle cx="52.4" cy="220.4" r="9" class="c-fis" style="stroke-width:1.4"/>
+<circle cx="196.4" cy="126.8" r="32.4" class="c-enl" style="stroke-width:1.4"/>
+<circle cx="196.4" cy="126.8" r="24.3" class="caja" style="stroke-width:1;opacity:.85"/>
+<path d="M56 44L56 260" class="ln ln-d" style="opacity:.55"/>
+<path d="M92 44L92 260" class="ln ln-d" style="opacity:.55"/>
+<path d="M128 44L128 260" class="ln ln-d" style="opacity:.55"/>
+<path d="M164 44L164 260" class="ln ln-d" style="opacity:.55"/>
+<path d="M200 44L200 260" class="ln ln-d" style="opacity:.55"/>
+<path d="M236 44L236 260" class="ln ln-d" style="opacity:.55"/>
+<path d="M272 44L272 260" class="ln ln-d" style="opacity:.55"/>
+<path d="M20 80L308 80" class="ln ln-d" style="opacity:.55"/>
+<path d="M20 116L308 116" class="ln ln-d" style="opacity:.55"/>
+<path d="M20 152L308 152" class="ln ln-d" style="opacity:.55"/>
+<path d="M20 188L308 188" class="ln ln-d" style="opacity:.55"/>
+<path d="M20 224L308 224" class="ln ln-d" style="opacity:.55"/>
+<rect x="272" y="116" width="36" height="36" class="caja" style="fill:var(--accent);fill-opacity:.25;stroke:var(--accent);stroke-width:2"/>
+<rect x="268" y="137.2" width="26" height="26" class="caja" style="fill:none;stroke:var(--warm);stroke-width:1.8;stroke-dasharray:4 3"/>
+<rect x="259" y="139.2" width="44" height="22" class="caja" style="fill:none;stroke:var(--muted);stroke-width:1.8;stroke-dasharray:4 3"/>
+<rect x="270" y="128.2" width="22" height="44" class="caja" style="fill:none;stroke:var(--muted);stroke-width:1.8;stroke-dasharray:4 3"/>
+<text x="20" y="280" class="t t-s t-m" text-anchor="start">Cuadrícula de 8 × 6 celdas (YOLO11 usa tres</text>
+<text x="20" y="296" class="t t-s t-m" text-anchor="start">mallas, de 80 × 80 a 20 × 20 con 640 px).</text>
+<text x="20" y="312" class="t t-s t-m" text-anchor="start">La celda de la ficha azul predice sus cajas;</text>
+<text x="20" y="328" class="t t-s t-m" text-anchor="start">las punteadas son tres cajas ancla: formas</text>
+<text x="20" y="344" class="t t-s t-m" text-anchor="start">de referencia que se ajustan (YOLO11 ya no</text>
+<text x="20" y="360" class="t t-s t-m" text-anchor="start">las usa).</text>
+<text x="20" y="388" class="t t-s t-b" text-anchor="start">YOLO (2016): 45 imágenes/s en su primera versión.</text>
+<text x="440" y="58" class="t t-b" text-anchor="start">DETR (2020)</text>
+<rect x="440" y="70" width="120" height="56" rx="6" class="c-tra"/>
+<text x="500" y="94" class="t t-b t-s" text-anchor="middle">Imagen</text>
+<text x="500" y="112" class="t t-xs t-m" text-anchor="middle">→ rasgos (CNN)</text>
+<path d="M561 98L590 98" class="ln" marker-end="url(#a08d4-fl)"/>
+<rect x="592" y="70" width="130" height="56" rx="6" class="c-red"/>
+<text x="657" y="94" class="t t-b t-s" text-anchor="middle">Transformer</text>
+<text x="657" y="112" class="t t-xs t-m" text-anchor="middle">atención</text>
+<path d="M723 98L752 98" class="ln" marker-end="url(#a08d4-fl)"/>
+<text x="758" y="94" class="t t-b t-s" text-anchor="start">100 consultas</text>
+<text x="758" y="112" class="t t-xs t-m" text-anchor="start">de objeto</text>
+<rect x="758" y="124" width="11" height="11" class="c-apl" style="stroke-width:1"/>
+<rect x="772" y="124" width="11" height="11" class="c-apl" style="stroke-width:1"/>
+<rect x="786" y="124" width="11" height="11" class="c-apl" style="stroke-width:1"/>
+<rect x="800" y="124" width="11" height="11" class="c-apl" style="stroke-width:1"/>
+<rect x="814" y="124" width="11" height="11" class="c-apl" style="stroke-width:1"/>
+<rect x="828" y="124" width="11" height="11" class="c-apl" style="stroke-width:1"/>
+<rect x="842" y="124" width="11" height="11" class="c-apl" style="stroke-width:1"/>
+<rect x="856" y="124" width="11" height="11" class="c-apl" style="stroke-width:1"/>
+<rect x="870" y="124" width="11" height="11" class="c-apl" style="stroke-width:1"/>
+<rect x="884" y="124" width="11" height="11" class="c-apl" style="stroke-width:1"/>
+<path d="M820 136L820 168" class="ln" marker-end="url(#a08d4-fl)"/>
+<rect x="440" y="172" width="78" height="30" rx="6" class="c-tra"/>
+<text x="479" y="192" class="t t-xs t-b" text-anchor="middle">moneda 0,98</text>
+<rect x="524" y="172" width="78" height="30" rx="6" class="c-fis"/>
+<text x="563" y="192" class="t t-xs t-b" text-anchor="middle">ficha 0,95</text>
+<rect x="608" y="172" width="78" height="30" rx="6" class="c-enl"/>
+<text x="647" y="192" class="t t-xs t-b" text-anchor="middle">taza 0,97</text>
+<rect x="692" y="172" width="78" height="30" rx="6" class="d-inet"/>
+<text x="731" y="192" class="t t-xs t-b" text-anchor="middle">«nada»</text>
+<rect x="776" y="172" width="78" height="30" rx="6" class="d-inet"/>
+<text x="815" y="192" class="t t-xs t-b" text-anchor="middle">«nada»</text>
+<text x="440" y="224" class="t t-s t-m" text-anchor="start">Cada consulta da una caja y una clase, o «nada». El entrenamiento</text>
+<text x="440" y="240" class="t t-s t-m" text-anchor="start">empareja cada objeto real con una sola consulta (emparejamiento</text>
+<text x="440" y="256" class="t t-s t-m" text-anchor="start">húngaro): no se predice dos veces el mismo objeto, así que</text>
+<text x="440" y="272" class="t t-s t-m" text-anchor="start">no hace falta la supresión de no máximos.</text>
+<rect x="440" y="300" width="420" height="92" rx="6" class="caja"/>
+<text x="452" y="322" class="t t-b t-s" text-anchor="start">Cuándo conviene cada uno</text>
+<text x="452" y="342" class="t t-s" text-anchor="start">YOLO y sus parientes: rápidos, corren en un celular o en el borde.</text>
+<text x="452" y="360" class="t t-s" text-anchor="start">DETR: diseño más simple, sin NMS ni anclas; pide más datos</text>
+<text x="452" y="376" class="t t-s" text-anchor="start">y más tiempo de entrenamiento (sus variantes lo reducen).</text>
+<text x="20" y="452" class="t t-s t-m" text-anchor="start">El Transformer se explica en el curso Modelos de IA; aquí basta saber que reparte la atención entre todas las partes de la imagen.</text>
+</svg></div><figcaption><b>Una sola pasada: YOLO y DETR.</b> A la izquierda, YOLO: una cuadrícula en la que la celda que contiene el centro de la ficha azul predice sus cajas, medidas respecto de tres cajas ancla. A la derecha, DETR (<i>detection transformer</i>): un Transformer recibe 100 consultas de objeto y cada una devuelve una caja y una clase, o «nada». Los dos son de una etapa; DETR, además, no necesita supresión de no máximos.</figcaption></figure><div class="prose"><p>Hoy un detector de una etapa se consigue ya entrenado, en tamaños que van de «corre en un celular» a «necesita una GPU». El más pequeño de la familia YOLO11, <code>yolo11n</code>, tiene 2,6 millones de parámetros y un peso de 5,4 MB, y alcanza 39,5 de mAP en COCO (la métrica de la última sección de este capítulo), según sus autores. Está entrenado con las 80 clases de COCO, entre ellas persona, auto, taza o pelota: las clases que el detector «conoce» son las de su entrenamiento, y no otras. En la práctica de más abajo lo vas a ver con la mesa del curso.</p></div></section>
+<section><h2>Detectores con atención: DETR</h2><div class="prose"><p>Una de las partes menos elegantes de los detectores anteriores es que producen <i>muchas</i> cajas por objeto y hay que podarlas después. <b>DETR</b> (<i>detection transformer</i>, Carion y otros, 2020) lo evita planteando la detección como la predicción de un <b>conjunto</b>: un Transformer recibe una cantidad fija de <b>consultas de objeto</b> (<i>object queries</i>, 100 en el artículo) y cada una devuelve una caja con su clase, o una clase especial «nada». Durante el entrenamiento, un <b>emparejamiento húngaro</b> (<i>Hungarian matching</i>) asigna cada objeto real a <i>una sola</i> consulta, y las demás se entrenan para decir «nada». Como el entrenamiento ya impide predecir dos veces el mismo objeto, no hace falta la supresión de no máximos ni las anclas. En COCO, DETR igualó a un Faster R-CNN del mismo tamaño (42 de AP, la medida de acierto que se define en la próxima sección), con un diseño más simple y a cambio de entrenar mucho más tiempo. Qué es un Transformer y cómo funciona la atención se explica en el curso de Modelos de IA (inteligencia artificial); para este capítulo basta con saber que «atención» significa que cada parte de la imagen puede consultar a todas las demás.</p></div></section>
+<section><h2>Supresión de no máximos, IoU y mAP</h2><div class="prose"><p>Todos los detectores terminan con el mismo problema: varias cajas casi iguales sobre el mismo objeto. La solución es la <b>supresión de no máximos</b> (<i>non-maximum suppression</i>, NMS), y depende de medir cuánto se solapan dos cajas. Esa medida es el <b>IoU</b> (<i>intersection over union</i>, el mismo del capítulo <a href="07-segmentacion.html">7</a>, pero ahora entre cajas): el área de la intersección dividida por el área de la unión. Vale 1 si las cajas son idénticas y 0 si no se tocan.</p><p>La NMS es un algoritmo voraz. Ordena las cajas de una clase por confianza, toma la mejor y la conserva, descarta todas las que la solapan por encima de un <b>umbral de IoU</b>, y repite con la mejor de las que quedan. El umbral es una decisión con dos riesgos. Si es muy bajo, dos objetos <i>distintos</i> que se tocan, como M4 y M5 en la mesa, pueden ser tomados por duplicados y se pierde uno. Si es muy alto, sobreviven cajas repetidas sobre el mismo objeto.</p></div><figure class="fig fig-esquema" id="08-diagrama-5"><div class="lienzo"><svg viewBox="0 0 920 430" style="min-width:880px" role="img" aria-label="IoU y supresión de no máximos. A la izquierda, dos cajas sobre una moneda: la de verdad y la propuesta; el IoU es el área de la intersección dividida por el área de la unión, aquí 0,36. A la derecha, el algoritmo voraz: se ordenan las cajas por puntaje, se conserva la mejor, se descartan las que la solapan más que un umbral, y se repite con la mejor de las que quedan. De cuatro cajas sobre dos monedas quedan dos." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="a08d5-fl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">IoU: CUÁNTO SE SOLAPAN DOS CAJAS; NMS: QUEDARSE CON LA MEJOR DE CADA GRUPO</text>
+<circle cx="105" cy="135" r="60" class="c-tra" style="stroke-width:1.5;fill-opacity:.5"/>
+<rect x="80" y="100" width="130" height="130" class="caja" style="fill:var(--warm);fill-opacity:.2;stroke:var(--warm);stroke-width:2"/>
+<rect x="40" y="70" width="130" height="130" class="caja" style="fill:var(--accent);fill-opacity:.2;stroke:var(--accent);stroke-width:2"/>
+<rect x="80" y="100" width="90" height="100" class="caja" style="fill:var(--ink);fill-opacity:.25;stroke:var(--ink);stroke-width:1.2"/>
+<text x="40" y="62" class="t t-s t-b" text-anchor="start">verdad (azul)</text>
+<text x="210" y="246" class="t t-s t-b" text-anchor="end">propuesta (naranja)</text>
+<text x="40" y="262" class="t t-s" text-anchor="start">intersección (gris) = 90 × 100 = 9.000</text>
+<text x="40" y="280" class="t t-s" text-anchor="start">unión = 16.900 + 16.900 − 9.000 = 24.800</text>
+<text x="40" y="304" class="t t-b" text-anchor="start">IoU = 9.000 / 24.800 = 0,36</text>
+<text x="40" y="324" class="t t-s t-m" text-anchor="start">(1,0 = idénticas; 0 = no se tocan)</text>
+<text x="430" y="58" class="t t-b" text-anchor="start">Supresión de no máximos, con umbral 0,5</text>
+<text x="440" y="82" class="t t-s t-m" text-anchor="start">puntaje</text>
+<text x="486" y="82" class="t t-s t-m" text-anchor="start">caja</text>
+<text x="730" y="82" class="t t-s t-m" text-anchor="start">decisión</text>
+<rect x="430" y="94" width="440" height="32" rx="6" class="c-fis"/>
+<text x="440" y="115" class="t t-b" text-anchor="start">0,92</text>
+<text x="486" y="115" class="t t-s" text-anchor="start">moneda A</text>
+<text x="730" y="115" class="t t-s t-b" text-anchor="start">se conserva</text>
+<rect x="430" y="134" width="440" height="32" rx="6" class="c-fis"/>
+<text x="440" y="155" class="t t-b" text-anchor="start">0,88</text>
+<text x="486" y="155" class="t t-s" text-anchor="start">moneda B, más a la derecha</text>
+<text x="730" y="155" class="t t-s t-b" text-anchor="start">se conserva</text>
+<rect x="430" y="174" width="440" height="32" rx="6" class="d-inet"/>
+<text x="440" y="195" class="t t-b" text-anchor="start">0,85</text>
+<text x="486" y="195" class="t t-s" text-anchor="start">moneda A, casi igual (IoU 0,8)</text>
+<text x="730" y="195" class="t t-s t-b" text-anchor="start">se descarta</text>
+<rect x="430" y="214" width="440" height="32" rx="6" class="d-inet"/>
+<text x="440" y="235" class="t t-b" text-anchor="start">0,60</text>
+<text x="486" y="235" class="t t-s" text-anchor="start">moneda B, desplazada (IoU 0,6)</text>
+<text x="730" y="235" class="t t-s t-b" text-anchor="start">se descarta</text>
+<text x="430" y="272" class="t t-s" text-anchor="start">1. Ordena las cajas por puntaje, de mayor a menor.</text>
+<text x="430" y="290" class="t t-s" text-anchor="start">2. Toma la primera: se conserva.</text>
+<text x="430" y="308" class="t t-s" text-anchor="start">3. Descarta las de la misma clase que la solapan por encima del umbral.</text>
+<text x="430" y="326" class="t t-s" text-anchor="start">4. Repite con la mejor de las que quedan.</text>
+<text x="430" y="366" class="t t-s t-m" text-anchor="start">Umbral bajo: borra incluso objetos distintos que se tocan (M4 y M5).</text>
+<text x="430" y="384" class="t t-s t-m" text-anchor="start">Umbral alto: deja varias cajas sobre el mismo objeto.</text>
+</svg></div><figcaption><b>IoU y supresión de no máximos.</b> A la izquierda, dos cajas sobre una moneda: la intersección es 9.000 y la unión 24.800, así que el IoU es 0,36. A la derecha, la supresión de no máximos con umbral 0,5 sobre cuatro cajas: se conserva la mejor de cada moneda y se descartan sus casi duplicados.</figcaption></figure><div class="prose"><p>Hay un segundo umbral, que no es de la NMS: el de <b>confianza</b>. Las cajas por debajo se descartan antes. Subirlo da menos falsas y más objetos perdidos; bajarlo, lo contrario. Para contar ese compromiso hay dos números:</p><ul><li>La <b>precisión</b> (<i>precision</i>): de las cajas que el detector entregó, qué fracción acertó.</li><li>La <b>exhaustividad</b> (<i>recall</i>): de los objetos que de verdad había, qué fracción encontró.</li></ul><p>Una caja cuenta como <b>acierto</b> (<i>true positive</i>) si tiene la clase correcta y su IoU con una caja de verdad supera un umbral, por convención 0,5, y cada objeto de verdad se puede emparejar con una sola caja. Las demás cajas son <b>falsas</b> (<i>false positives</i>), y los objetos que nadie encontró son <b>perdidos</b> (<i>false negatives</i>). Al bajar el umbral de confianza, la exhaustividad sube y la precisión tiende a bajar. Si se ordenan todas las detecciones por confianza y se calcula la precisión y la exhaustividad acumuladas después de cada una, sale una curva: la <b>curva de precisión contra exhaustividad</b> (<i>precision-recall curve</i>). Un detector bueno mantiene la precisión alta hasta que la exhaustividad es alta. El <b>AP</b> (<i>average precision</i>) es el área bajo esa curva, tras reemplazar la precisión de cada punto por el máximo de los que están a su derecha; se calcula por clase. El <b>mAP</b> (<i>mean average precision</i>) es el promedio del AP de las clases. El concurso PASCAL VOC usaba un IoU de 0,5; <b>COCO</b> (un conjunto con 80 clases y más de 200.000 imágenes anotadas) promedia además sobre diez umbrales de IoU, de 0,5 a 0,95, lo que castiga las cajas que no ajustan bien.</p></div><figure class="fig fig-esquema" id="08-diagrama-6"><div class="lienzo"><svg viewBox="0 0 920 470" style="min-width:880px" role="img" aria-label="De la lista de detecciones a la curva de precisión contra exhaustividad y el AP. Las detecciones se ordenan por puntaje; cada una es un acierto o una falsa. Al bajar por la lista la exhaustividad sube y la precisión tiende a bajar. Con ocho objetos de verdad y diez detecciones se dibuja la curva, se la reemplaza por su envolvente decreciente y el área bajo la envolvente es el AP, aquí 0,76. El mAP es el promedio del AP de todas las clases." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="a08d6-fl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">DE UNA LISTA ORDENADA A LA CURVA PRECISIÓN-EXHAUSTIVIDAD Y AL AP</text>
+<text x="30" y="58" class="t t-s t-m" text-anchor="start">puntaje</text>
+<text x="92" y="58" class="t t-s t-m" text-anchor="start">resultado</text>
+<text x="196" y="58" class="t t-s t-m" text-anchor="middle">prec.</text>
+<text x="262" y="58" class="t t-s t-m" text-anchor="middle">exh.</text>
+<rect x="20" y="68" width="310" height="26" rx="6" class="c-fis"/>
+<text x="30" y="86" class="t t-s t-b" text-anchor="start">0,97</text>
+<text x="92" y="86" class="t t-s" text-anchor="start">acierto</text>
+<text x="196" y="86" class="t t-s" text-anchor="middle">1,00</text>
+<text x="262" y="86" class="t t-s" text-anchor="middle">0,12</text>
+<rect x="20" y="98" width="310" height="26" rx="6" class="c-fis"/>
+<text x="30" y="116" class="t t-s t-b" text-anchor="start">0,95</text>
+<text x="92" y="116" class="t t-s" text-anchor="start">acierto</text>
+<text x="196" y="116" class="t t-s" text-anchor="middle">1,00</text>
+<text x="262" y="116" class="t t-s" text-anchor="middle">0,25</text>
+<rect x="20" y="128" width="310" height="26" rx="6" class="c-fis"/>
+<text x="30" y="146" class="t t-s t-b" text-anchor="start">0,93</text>
+<text x="92" y="146" class="t t-s" text-anchor="start">acierto</text>
+<text x="196" y="146" class="t t-s" text-anchor="middle">1,00</text>
+<text x="262" y="146" class="t t-s" text-anchor="middle">0,38</text>
+<rect x="20" y="158" width="310" height="26" rx="6" class="c-red"/>
+<text x="30" y="176" class="t t-s t-b" text-anchor="start">0,90</text>
+<text x="92" y="176" class="t t-s" text-anchor="start">falsa</text>
+<text x="196" y="176" class="t t-s" text-anchor="middle">0,75</text>
+<text x="262" y="176" class="t t-s" text-anchor="middle">0,38</text>
+<rect x="20" y="188" width="310" height="26" rx="6" class="c-fis"/>
+<text x="30" y="206" class="t t-s t-b" text-anchor="start">0,86</text>
+<text x="92" y="206" class="t t-s" text-anchor="start">acierto</text>
+<text x="196" y="206" class="t t-s" text-anchor="middle">0,80</text>
+<text x="262" y="206" class="t t-s" text-anchor="middle">0,50</text>
+<rect x="20" y="218" width="310" height="26" rx="6" class="c-fis"/>
+<text x="30" y="236" class="t t-s t-b" text-anchor="start">0,81</text>
+<text x="92" y="236" class="t t-s" text-anchor="start">acierto</text>
+<text x="196" y="236" class="t t-s" text-anchor="middle">0,83</text>
+<text x="262" y="236" class="t t-s" text-anchor="middle">0,62</text>
+<rect x="20" y="248" width="310" height="26" rx="6" class="c-red"/>
+<text x="30" y="266" class="t t-s t-b" text-anchor="start">0,74</text>
+<text x="92" y="266" class="t t-s" text-anchor="start">falsa</text>
+<text x="196" y="266" class="t t-s" text-anchor="middle">0,71</text>
+<text x="262" y="266" class="t t-s" text-anchor="middle">0,62</text>
+<rect x="20" y="278" width="310" height="26" rx="6" class="c-fis"/>
+<text x="30" y="296" class="t t-s t-b" text-anchor="start">0,66</text>
+<text x="92" y="296" class="t t-s" text-anchor="start">acierto</text>
+<text x="196" y="296" class="t t-s" text-anchor="middle">0,75</text>
+<text x="262" y="296" class="t t-s" text-anchor="middle">0,75</text>
+<rect x="20" y="308" width="310" height="26" rx="6" class="c-red"/>
+<text x="30" y="326" class="t t-s t-b" text-anchor="start">0,52</text>
+<text x="92" y="326" class="t t-s" text-anchor="start">falsa</text>
+<text x="196" y="326" class="t t-s" text-anchor="middle">0,67</text>
+<text x="262" y="326" class="t t-s" text-anchor="middle">0,75</text>
+<rect x="20" y="338" width="310" height="26" rx="6" class="c-fis"/>
+<text x="30" y="356" class="t t-s t-b" text-anchor="start">0,41</text>
+<text x="92" y="356" class="t t-s" text-anchor="start">acierto</text>
+<text x="196" y="356" class="t t-s" text-anchor="middle">0,70</text>
+<text x="262" y="356" class="t t-s" text-anchor="middle">0,88</text>
+<path d="M400 360L400 60" class="ln ln-d" style="opacity:.4"/>
+<path d="M400 360L880 360" class="ln ln-d" style="opacity:.4"/>
+<text x="400" y="376" class="t t-xs t-m" text-anchor="middle">0,00</text>
+<text x="394" y="364" class="t t-xs t-m" text-anchor="end">0,00</text>
+<path d="M520 360L520 60" class="ln ln-d" style="opacity:.4"/>
+<path d="M400 285L880 285" class="ln ln-d" style="opacity:.4"/>
+<text x="520" y="376" class="t t-xs t-m" text-anchor="middle">0,25</text>
+<text x="394" y="289" class="t t-xs t-m" text-anchor="end">0,25</text>
+<path d="M640 360L640 60" class="ln ln-d" style="opacity:.4"/>
+<path d="M400 210L880 210" class="ln ln-d" style="opacity:.4"/>
+<text x="640" y="376" class="t t-xs t-m" text-anchor="middle">0,50</text>
+<text x="394" y="214" class="t t-xs t-m" text-anchor="end">0,50</text>
+<path d="M760 360L760 60" class="ln ln-d" style="opacity:.4"/>
+<path d="M400 135L880 135" class="ln ln-d" style="opacity:.4"/>
+<text x="760" y="376" class="t t-xs t-m" text-anchor="middle">0,75</text>
+<text x="394" y="139" class="t t-xs t-m" text-anchor="end">0,75</text>
+<path d="M880 360L880 60" class="ln ln-d" style="opacity:.4"/>
+<path d="M400 60L880 60" class="ln ln-d" style="opacity:.4"/>
+<text x="880" y="376" class="t t-xs t-m" text-anchor="middle">1,00</text>
+<text x="394" y="64" class="t t-xs t-m" text-anchor="end">1,00</text>
+<text x="640" y="396" class="t t-s t-m" text-anchor="middle">exhaustividad (recall)</text>
+<text x="400" y="50" class="t t-s t-m" text-anchor="start">precisión</text>
+<path d="M400 360L400 60L460 60L460 60L520 60L520 60L580 60L580 110L580 110L580 110L640 110L640 110L700 110L700 135L700 135L700 135L760 135L760 150L760 150L760 150L820 150L820 360L880 360L880 360Z" class="c-apl" style="fill-opacity:.25;stroke:none"/>
+<path d="M460 60L520 60L580 60L580 135L640 120L700 110L700 145.714L760 135L760 160L820 150" class="ln" style="stroke:var(--accent);stroke-width:2.4"/>
+<circle cx="460" cy="60" r="4" class="c-apl" style="stroke-width:1.2"/>
+<circle cx="520" cy="60" r="4" class="c-apl" style="stroke-width:1.2"/>
+<circle cx="580" cy="60" r="4" class="c-apl" style="stroke-width:1.2"/>
+<circle cx="580" cy="135" r="4" class="c-apl" style="stroke-width:1.2"/>
+<circle cx="640" cy="120" r="4" class="c-apl" style="stroke-width:1.2"/>
+<circle cx="700" cy="110" r="4" class="c-apl" style="stroke-width:1.2"/>
+<circle cx="700" cy="145.714" r="4" class="c-apl" style="stroke-width:1.2"/>
+<circle cx="760" cy="135" r="4" class="c-apl" style="stroke-width:1.2"/>
+<circle cx="760" cy="160" r="4" class="c-apl" style="stroke-width:1.2"/>
+<circle cx="820" cy="150" r="4" class="c-apl" style="stroke-width:1.2"/>
+<text x="544" y="270" class="t t-b" text-anchor="start">AP = área sombreada = 0,76</text>
+<text x="544" y="288" class="t t-s t-m" text-anchor="start">(la precisión se «rellena» hacia la izquierda</text>
+<text x="544" y="304" class="t t-s t-m" text-anchor="start">con el máximo de la derecha: la envolvente)</text>
+<text x="20" y="440" class="t t-s t-m" text-anchor="start">8 objetos de verdad y 10 detecciones: 7 aciertos y 3 falsas. mAP = promedio del AP de cada clase; COCO además promedia sobre IoU de 0,5 a 0,95.</text>
+<text x="20" y="458" class="t t-s t-m" text-anchor="start">Cada fila de la tabla es un punto de la curva: se baja el umbral de confianza una detección a la vez.</text>
+</svg></div><figcaption><b>De la lista ordenada a la curva y al AP.</b> A la izquierda, diez detecciones ordenadas por puntaje con su resultado y la precisión y exhaustividad acumuladas; hay 8 objetos de verdad, así que quedó uno perdido. A la derecha, la curva con esos diez puntos y el área sombreada, el AP, que aquí vale 0,76.</figcaption></figure><div class="lab" id="08-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Precisión, exhaustividad y la curva que da el AP</h3></div><p class="hint">El mismo detector del laboratorio anterior, ahora medido de verdad sobre la mesa y sobre 15 cuadros del video (134 objetos). A la izquierda, la curva; a la derecha, las detecciones ordenadas por puntaje, con acierto o falsa. Con los valores iniciales, el AP es 0,985 y el promedio sobre IoU de 0,5 a 0,95, el mAP de COCO, 0,849. Sube el IoU mínimo a 0,9: el AP cae a 0,625, porque las cajas del detector son un poco más grandes o chicas que los objetos. Sube la supresión a 0,8: aparecen duplicados con puntaje alto, que son los que más lastiman la precisión, y el AP baja a 0,80. Mueve el umbral de confianza y mira el punto de operación, la fila resaltada de la tabla, recorrer la curva. Elige solo las fichas o solo la taza: el AP de cada clase es distinto, y el mAP es el promedio.</p><style>
+[id="08-lab-2"] .v82-par{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
+[id="08-lab-2"] .v82-par figure{margin:0;display:grid;gap:4px}
+[id="08-lab-2"] .v82-par figcaption{font:600 .78rem var(--f-display);color:var(--muted)}
+[id="08-lab-2"] #v82-curva{width:100%;max-width:520px;height:auto;display:block;border-radius:8px;border:1px solid var(--line);background:var(--paper)}
+[id="08-lab-2"] .v82-tab{max-height:300px;overflow:auto;border:1px solid var(--line);border-radius:8px;background:var(--paper)}
+[id="08-lab-2"] .v82-tab table{border-collapse:collapse;width:100%;font:500 .76rem var(--f-mono)}
+[id="08-lab-2"] .v82-tab th,[id="08-lab-2"] .v82-tab td{padding:3px 6px;text-align:right;border-bottom:1px solid var(--line)}
+[id="08-lab-2"] .v82-tab th{position:sticky;top:0;background:var(--paper);font-family:var(--f-display);color:var(--muted)}
+[id="08-lab-2"] .v82-tab td:nth-child(2),[id="08-lab-2"] .v82-tab th:nth-child(2){text-align:left}
+[id="08-lab-2"] .v82-tp{color:var(--good);font-weight:700}
+[id="08-lab-2"] .v82-fp{color:var(--warm);font-weight:700}
+[id="08-lab-2"] .v82-sel{background:var(--accent-soft, rgba(60,90,220,.12))}
+@media (max-width:700px){[id="08-lab-2"] .v82-par{grid-template-columns:minmax(0,1fr)}}
+</style>
+<div class="opciones">
+  <label>Datos
+    <select id="v82-modo"><option value="mesa">La mesa fija (1 imagen, 10 objetos)</option><option value="video" selected>El video de muestra (15 cuadros, 134 objetos)</option></select>
+  </label>
+  <label>Clase
+    <select id="v82-clase"><option value="todas" selected>Todas juntas</option><option value="moneda">Solo monedas</option><option value="ficha">Solo fichas</option><option value="taza">Solo la taza</option></select>
+  </label>
+</div>
+<div class="ctls">
+  <label class="ctl">IoU mínimo para contar un acierto <output id="v82-i-o">0,50</output><input id="v82-i" type="range" min="0.3" max="0.95" step="0.05" value="0.5"></label>
+  <label class="ctl">Umbral de IoU de la supresión de no máximos <output id="v82-n-o">0,40</output><input id="v82-n" type="range" min="0.1" max="0.8" step="0.05" value="0.4"></label>
+  <label class="ctl">Umbral de confianza (el punto de operación) <output id="v82-c-o">0,50</output><input id="v82-c" type="range" min="0.1" max="1" step="0.01" value="0.5"></label>
+</div>
+<div class="v82-par">
+  <figure><canvas id="v82-curva" width="520" height="380" role="img" aria-label="Curva de precisión contra exhaustividad del detector, con el área bajo la curva y el punto de operación que marca el umbral de confianza"></canvas><figcaption>Curva de precisión contra exhaustividad. El área sombreada es el AP; el punto es tu umbral de confianza.</figcaption></figure>
+  <figure><div class="v82-tab" id="v82-tabla" tabindex="0" aria-label="Detecciones ordenadas por puntaje, con acierto o falsa, y la precisión y la exhaustividad acumuladas"></div><figcaption>Las detecciones de mayor a menor puntaje. La fila resaltada es donde cae tu umbral.</figcaption></figure>
+</div>
+<div class="readout" id="v82-out" aria-live="polite"></div>
+<p class="hint">Es el mismo detector clásico del laboratorio anterior, medido de verdad. En el video, con IoU 0,5 y supresión de 0,40, el AP es 0,985: la mesa es fácil. Sube el IoU mínimo a 0,9 y baja a 0,625: las cajas son un poco más grandes o más chicas que los objetos, y a 0,9 casi la mitad no encaja. Sube la supresión a 0,8 y el AP baja a 0,80: quedan duplicados con puntaje alto, que son los que más dañan la curva. Bájala a 0,1 y baja a 0,97: se pierden algunas monedas que se tocan, como M4 y M5, y las fichas que se cruzan. El mAP de COCO promedia el AP sobre IoU de 0,5 a 0,95 y por eso castiga la precisión de la caja: aquí 0,849 en el video.</p></div><div class="prose"><p>Un detector real se evalúa exactamente así, solo que con miles de imágenes y decenas de clases. Los números de un artículo (el mAP de COCO) y los de un laboratorio no son comparables entre sí: dependen de los datos y de la métrica. Lo que sí se puede comparar es el mismo detector con dos umbrales, o dos detectores con los mismos datos.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Un detector real, YOLO11 nano, sobre la mesa del curso</h3></div><p>Usas el entorno de la carpeta <code>vision</code> del capítulo 1 y el <code>mesa.py</code> que ya tienes. Instalas <code>ultralytics</code>, la biblioteca que trae el detector. Aviso honesto: arrastra PyTorch, y el entorno pasa a ocupar más de 1 GB en disco (con la versión para CPU, <i>central processing unit</i>, el procesador del equipo; en Linux, si no tienes una GPU de NVIDIA, instala antes la versión para CPU con la primera línea de abajo). Ultralytics se distribuye con la licencia AGPL-3.0 (<i>Affero General Public License</i>), que es de código abierto pero exige publicar el código de cualquier servicio que la use; para una práctica personal no hay problema, para un producto hay que leer la licencia. El modelo <code>yolo11n.pt</code> (5,4 MB) se descarga la primera vez que lo pides. Nada de tu imagen sale de tu equipo.</p><ol class="steps"><li><span>En la carpeta <code>vision</code>, con el entorno activado, instala el paquete y genera la mesa:</span></li></ol><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac">macOS</button><button type="button" role="tab" data-so="linux">Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>cd $HOME\vision</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>.venv\Scripts\Activate.ps1</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>pip install ultralytics</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python mesa.py</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac"><div class="cmd-l"><code>cd ~/vision</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>source .venv/bin/activate</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>pip install ultralytics</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python mesa.py</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="linux"><p class="cmd-nota">Linux (sin GPU de NVIDIA: primero torch para CPU)</p><div class="cmd-l"><code>cd ~/vision</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>source .venv/bin/activate</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>pip install ultralytics</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python mesa.py</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps" start="2" style="counter-reset:st 1"><li><span>Guarda esto como <code>detectar.py</code>:</span></li></ol><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">"""detectar.py: un detector preentrenado (YOLO11 nano, de Ultralytics) sobre una imagen (capítulo 8).</span>
+<span class="ln"></span>
+<span class="ln">Uso:  python detectar.py [imagen] [confianza] [iou_nms]</span>
+<span class="ln">"""</span>
+<span class="ln">import sys</span>
+<span class="ln"></span>
+<span class="ln">import cv2</span>
+<span class="ln">from ultralytics import YOLO</span>
+<span class="ln"></span>
+<span class="ln">imagen = sys.argv[1] if len(sys.argv) &gt; 1 else "mesa.png"</span>
+<span class="ln">conf = float(sys.argv[2]) if len(sys.argv) &gt; 2 else 0.25</span>
+<span class="ln">iou_nms = float(sys.argv[3]) if len(sys.argv) &gt; 3 else 0.7</span>
+<span class="ln"></span>
+<span class="ln">modelo = YOLO("yolo11n.pt")          # la primera vez descarga el modelo (unos 5 MB)</span>
+<span class="ln">resultado = modelo(imagen, conf=conf, iou=iou_nms, verbose=False)[0]</span>
+<span class="ln"></span>
+<span class="ln">print(f"{imagen}: {len(resultado.boxes)} cajas con confianza &gt;= {conf} y NMS con IoU {iou_nms}")</span>
+<span class="ln">for caja in resultado.boxes:</span>
+<span class="ln">    x1, y1, x2, y2 = caja.xyxy[0].tolist()</span>
+<span class="ln">    print(f"  {modelo.names[int(caja.cls)]:12s} {float(caja.conf):.2f}  ({x1:.0f}, {y1:.0f}) - ({x2:.0f}, {y2:.0f})")</span>
+<span class="ln"></span>
+<span class="ln">cv2.imwrite("detectado.png", resultado.plot())   # la imagen con las cajas dibujadas</span>
+<span class="ln">print("Guardado detectado.png")</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 23 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><ol class="steps" start="3" style="counter-reset:st 2"><li><span>Ejecútalo con los valores iniciales y luego bajando la confianza. Abre <code>detectado.png</code> cada vez:</span></li></ol><div class="cmds"><div class="cmd-panel" data-so="win mac linux"><p class="cmd-nota">Windows, macOS y Linux</p><div class="cmd-l"><code>python detectar.py mesa.png 0.25</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python detectar.py mesa.png 0.5</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python detectar.py mesa.png 0.01</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python detectar.py mesa.png 0.25 0.3</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps" start="4" style="counter-reset:st 3"><li><span>Repite con una foto tuya, sin personas, de objetos de tu casa. Cambia el nombre del archivo y mira qué clases nombra el modelo.</span></li></ol><p><b>Qué observar:</b> con ultralytics 8.4.233, <code>yolo11n.pt</code> y una confianza de 0,25 salen 9 cajas, todas de la clase <code>sports ball</code> (pelota), con puntajes de 0,79 a 0,31: el modelo toma las monedas y las fichas por pelotas, porque <i>no tiene una clase «moneda» ni «ficha»</i>: solo conoce las 80 de COCO. Encontró nueve de los diez objetos; falta la taza. Con 0,5 quedan 6 cajas (se pierden las que puntúan 0,39, 0,38 y 0,31) y con 0,01 aparece una décima caja sobre la taza, que el modelo llama <code>stop sign</code> (señal de alto) con 0,02: la taza vista desde arriba no se parece a una taza de COCO. Cambiar el IoU de la supresión de 0,7 a 0,3, o a 0,95, no cambia nada aquí, porque ningún par de cajas se solapa lo suficiente: ni siquiera las de M4 y M5, que se tocan. Moraleja: un detector sabe lo que vio en el entrenamiento, y para que reconozca monedas hay que entrenarlo con monedas.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Tu cámara (o el video de la mesa) con el detector en vivo</h3></div><p>Sigues en la carpeta <code>vision</code>, con <code>ultralytics</code> instalado. Este script lee tu cámara, un archivo de video o la carpeta de cuadros que genera <code>mesa.py --video</code>, y muestra el detector cuadro a cuadro con el número de cajas y el tiempo por cuadro. La cámara solo se abre cuando ejecutas el script, y ningún cuadro sale de tu equipo.</p><ol class="steps"><li><span>Genera los cuadros del video de la mesa (una carpeta <code>video</code> con 150 imágenes):</span></li></ol><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>cd $HOME\vision</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>.venv\Scripts\Activate.ps1</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python mesa.py --video</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>cd ~/vision</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>source .venv/bin/activate</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python mesa.py --video</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps" start="2" style="counter-reset:st 1"><li><span>Guarda este script como <code>detectar_video.py</code>:</span></li></ol><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">"""detectar_video.py: YOLO11 nano sobre la cámara, un video o la carpeta de cuadros de mesa.py (capítulo 8).</span>
+<span class="ln"></span>
+<span class="ln">Uso:  python detectar_video.py [fuente] [confianza]</span>
+<span class="ln">      fuente: 0 (la cámara), un archivo de video o una carpeta de imágenes (por ejemplo video, de mesa.py --video).</span>
+<span class="ln">Se cierra con la tecla q. Ningún cuadro sale de tu equipo.</span>
+<span class="ln">"""</span>
+<span class="ln">import sys</span>
+<span class="ln">import time</span>
+<span class="ln">from pathlib import Path</span>
+<span class="ln"></span>
+<span class="ln">import cv2</span>
+<span class="ln">from ultralytics import YOLO</span>
+<span class="ln"></span>
+<span class="ln">fuente = sys.argv[1] if len(sys.argv) &gt; 1 else "0"</span>
+<span class="ln">conf = float(sys.argv[2]) if len(sys.argv) &gt; 2 else 0.25</span>
+<span class="ln">modelo = YOLO("yolo11n.pt")</span>
+<span class="ln"></span>
+<span class="ln"></span>
+<span class="ln">def cuadros(fuente):</span>
+<span class="ln">    if Path(fuente).is_dir():                     # carpeta de imágenes, en orden</span>
+<span class="ln">        for ruta in sorted(Path(fuente).glob("*.png")):</span>
+<span class="ln">            yield cv2.imread(str(ruta))</span>
+<span class="ln">        return</span>
+<span class="ln">    cap = cv2.VideoCapture(int(fuente) if fuente.isdigit() else fuente)</span>
+<span class="ln">    while True:</span>
+<span class="ln">        ok, cuadro = cap.read()</span>
+<span class="ln">        if not ok:</span>
+<span class="ln">            break</span>
+<span class="ln">        yield cuadro</span>
+<span class="ln">    cap.release()</span>
+<span class="ln"></span>
+<span class="ln"></span>
+<span class="ln">n, t0 = 0, time.time()</span>
+<span class="ln">for cuadro in cuadros(fuente):</span>
+<span class="ln">    t1 = time.time()</span>
+<span class="ln">    r = modelo(cuadro, conf=conf, verbose=False)[0]</span>
+<span class="ln">    salida = r.plot()</span>
+<span class="ln">    ms = (time.time() - t1) * 1000</span>
+<span class="ln">    cv2.putText(salida, f"{len(r.boxes)} cajas, {ms:.0f} ms", (8, 20), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 255), 2)</span>
+<span class="ln">    cv2.imshow("detectar_video (q para salir)", salida)</span>
+<span class="ln">    n += 1</span>
+<span class="ln">    if cv2.waitKey(1) &amp; 0xFF == ord("q"):</span>
+<span class="ln">        break</span>
+<span class="ln">cv2.destroyAllWindows()</span>
+<span class="ln">print(f"{n} cuadros en {time.time() - t0:.1f} s: {n / max(time.time() - t0, 1e-9):.1f} cuadros por segundo")</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 45 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><ol class="steps" start="3" style="counter-reset:st 2"><li><span>Ejecútalo primero sobre el video de la mesa y después sobre tu cámara (se cierra con la tecla <code>q</code>):</span></li></ol><div class="cmds"><div class="cmd-panel" data-so="win mac linux"><p class="cmd-nota">Windows, macOS y Linux</p><div class="cmd-l"><code>python detectar_video.py video 0.25</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python detectar_video.py 0 0.4</code><button type="button" class="copiar">Copiar</button></div></div></div><p><b>Qué observar:</b> sobre los 150 cuadros del video de la mesa, en una CPU de escritorio el script procesó unos 9 cuadros por segundo, cerca de 110 ms por cuadro con el dibujo incluido. En tu equipo el número será otro, pero el orden de magnitud (decenas de milisegundos) es el de un detector pequeño sin GPU. Con la cámara, mira qué objetos de tu escritorio reconoce bien (una taza, un teléfono, una persona) y cuáles confunde, y si la confianza cae cuando cambias la luz o lo giras. Si la cámara no abre, revisa que otra aplicación no la esté usando y los permisos del sistema para tu terminal.</p></div><div class="ml"><b>En la práctica</b><p><b>Dónde vive esto hoy.</b> Los detectores de una etapa corren en los celulares, en las cámaras de seguridad con procesamiento en el equipo y en los autos, para contar personas, leer patentes, revisar productos en una línea de producción o avisar de un obstáculo. Los de dos etapas se usan cuando la precisión importa más que la velocidad, y como base de la segmentación. En todos los casos, el detector es solo una pieza: antes hay una cámara y un preproceso, y después hay un seguimiento y una regla de negocio (capítulos <a href="10-seguimiento.html">10</a> y <a href="11-la-app-completa.html">11</a>).</p></div></section>
+<section><h2>Ajustar un detector a objetos propios</h2><div class="prose"><p>Un detector preentrenado conoce las clases de su entrenamiento. Para que reconozca tus objetos (un tipo de pieza, un producto, una herramienta) hay que <b>ajustarlo</b> (<i>fine-tuning</i>): partir de los pesos preentrenados, que ya saben ver bordes, texturas y formas, y seguir entrenando con tus propias imágenes. Esto se llama <b>transferencia de aprendizaje</b> (<i>transfer learning</i>) y se explica a fondo en el curso de Aprendizaje profundo. El flujo es siempre el mismo, y lo que cambia es el tamaño del trabajo:</p><ol class="steps"><li><span><b>Juntar imágenes</b> del lugar donde va a funcionar: con la luz, el ángulo y los fondos reales. Unas pocas decenas de imágenes por clase bastan para una primera prueba; unos cientos para algo útil.</span></li><li><span><b>Anotarlas</b>: dibujar una caja y una clase por objeto, con una herramienta de anotación. Es la parte más lenta, y la calidad de las cajas fija el techo del resultado.</span></li><li><span><b>Separar</b> una parte de las imágenes (por ejemplo, el 20 %) que el modelo no verá al entrenar, para medir el AP con datos nuevos.</span></li><li><span><b>Entrenar</b> unos minutos u horas, según el tamaño del modelo y del equipo, y <b>medir</b> con la curva de este capítulo.</span></li><li><span><b>Mirar los errores</b> y volver al paso 1 con imágenes de los casos en que falla.</span></li></ol><p>Casi siempre el cuello de botella no es el modelo sino los datos: un detector entrenado con imágenes de un solo fondo falla con otro. Ese punto vuelve en el capítulo <a href="11-la-app-completa.html">11</a>.</p></div></section>
+<section><h2>La idea clave</h2><div class="prose"><p><b>Detectar es proponer muchas cajas, puntuarlas y quedarse con las mejores sin repetir objetos.</b> Las ventanas deslizantes lo hacen por fuerza bruta, con la imagen integral para que sea barato; la familia R-CNN propone regiones y las clasifica; YOLO y SSD predicen todo en una sola pasada; DETR predice un conjunto fijo de objetos y evita la supresión. En todos los casos quedan dos umbrales que el usuario mueve: la <b>confianza</b> (qué tan seguro) y el <b>IoU de la supresión de no máximos</b> (cuánto solape es «el mismo objeto»), y se evalúa con la curva de precisión contra exhaustividad, cuya área es el AP.</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>¿Por qué hace falta la supresión de no máximos si el detector ya puntúa cada caja?</summary><p>Porque muchas ventanas o celdas vecinas ven el mismo objeto y todas lo puntúan alto: salen varias cajas casi iguales sobre una moneda. La supresión conserva la de mayor puntaje y descarta las que la solapan demasiado.</p></details><details><summary>Dos cajas de 100 × 100 px se solapan en un cuadrado de 50 × 50. ¿Cuánto vale el IoU?</summary><p>La intersección es 2.500; la unión es 10.000 + 10.000 − 2.500 = 17.500. El IoU es 2.500 / 17.500 = 0,14.</p></details><details><summary>Subes el umbral de confianza de 0,5 a 0,9. ¿Qué pasa con la precisión y con la exhaustividad?</summary><p>La precisión suele subir (quedan solo las cajas más seguras, con menos falsas) y la exhaustividad baja (se pierden los objetos que el detector puntuaba más bajo).</p></details><details><summary>¿Por qué la imagen integral hace posible probar miles de ventanas?</summary><p>Porque la suma de los píxeles de cualquier rectángulo se calcula con cuatro lecturas de la tabla, sin importar el tamaño: el costo por ventana es constante.</p></details><details><summary>¿En qué se diferencia R-CNN de Fast R-CNN?</summary><p>R-CNN pasa cada región propuesta por la red completa (unas 2.000 pasadas por imagen); Fast R-CNN pasa la imagen una sola vez y recorta los rasgos de cada región con RoI pooling, y por eso es unas 200 veces más rápido al probar.</p></details><details><summary>El detector YOLO11 llamó <code>sports ball</code> a las monedas de la mesa. ¿Por qué?</summary><p>Porque se entrenó con las 80 clases de COCO y ninguna es «moneda»: el modelo nombra lo más parecido que conoce. Para reconocer monedas hay que ajustarlo con imágenes de monedas.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿Qué problemas traían las anclas (formas y tamaños que hay que ajustar a mano para cada conjunto de datos) y cómo decide un detector sin anclas qué celdas deben predecir cada objeto?<small>Pista: busca «FCOS anchor-free» y «label assignment object detection».</small></li><li>¿Qué es la <b>pérdida focal</b> (<i>focal loss</i>) de RetinaNet y qué problema de los detectores de una etapa resuelve?<small>Pista: busca «focal loss dense object detection RetinaNet».</small></li><li>¿Cómo detectan objetos pequeños los detectores modernos, y qué es una <b>pirámide de rasgos</b> (FPN)?<small>Pista: busca «feature pyramid network small objects».</small></li><li>¿Qué es <b>Soft-NMS</b> y qué problema de la supresión de no máximos resuelve cuando dos objetos se tocan, como M4 y M5?<small>Pista: busca «Soft-NMS improving object detection».</small></li><li>¿Qué miden el AP de objetos pequeños, medianos y grandes que reporta COCO, y por qué un detector con buen mAP puede fallar con los pequeños?<small>Pista: busca «COCO AP small medium large».</small></li><li>¿Qué es la <b>detección de vocabulario abierto</b> (por ejemplo, con un modelo que recibe texto) y cómo evita tener que reentrenar para cada clase nueva?<small>Pista: busca «open-vocabulary object detection OWL-ViT».</small></li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://arxiv.org/abs/1311.2524" target="_blank" rel="noopener">Rich feature hierarchies for accurate object detection and semantic segmentation <small>el artículo de R-CNN, de Girshick y otros (2014; en arXiv desde 2013), en inglés, y [Fast R-CNN](https://arxiv.org/abs/1504.08083) y [Faster R-CNN](https://arxiv.org/abs/1506.01497), sus continuaciones (2015)</small></a><a class="vid" href="https://arxiv.org/abs/1506.02640" target="_blank" rel="noopener">You Only Look Once: Unified, Real-Time Object Detection <small>el artículo de YOLO, de Redmon y otros (2016; en arXiv desde 2015), en inglés, y [SSD: Single Shot MultiBox Detector](https://arxiv.org/abs/1512.02325), de Liu y otros (2016)</small></a><a class="vid" href="https://arxiv.org/abs/2005.12872" target="_blank" rel="noopener">End-to-End Object Detection with Transformers <small>el artículo de DETR, de Carion y otros (2020), en inglés</small></a><a class="vid" href="https://docs.ultralytics.com/models/yolo11/" target="_blank" rel="noopener">YOLO11, en la documentación de Ultralytics <small>los tamaños de modelo, sus cifras de COCO y cómo usarlos, en inglés</small></a><a class="vid" href="https://cocodataset.org/" target="_blank" rel="noopener">COCO: Common Objects in Context <small>el conjunto de datos y las métricas con que se mide casi todo detector, en inglés</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function () {
+  const raiz = document.querySelector('[id="08-lab-1"]');
+  const $ = id => raiz.querySelector("#v81-" + id);
+  const ANCHO = 320, ALTO = 240;
+  // ---------- Azar con semilla (mulberry32, el mismo de los demás cursos) ----------
+  function azar(semilla) {
+    let a = semilla >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function normal(rnd) { // Box-Muller
+    const u = Math.max(rnd(), 1e-12), v = rnd();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+  }
+  // ---------- La mesa del curso ----------
+  const COLOR = {
+    plateada: [196, 198, 204], dorada: [212, 172, 82],
+    roja: [196, 48, 52], azul: [44, 88, 196], verde: [40, 140, 70],
+    taza: [232, 232, 226], cafe: [78, 50, 34],
+  };
+  // Escena fija (caps. 1, 2, 7 y 8). r en px (= mm). M4 y M5 se tocan: el umbral las une en una sola mancha.
+  const ESCENA = [
+    { id: "M1", tipo: "moneda", color: "plateada", x: 60, y: 55, r: 13 },
+    { id: "M2", tipo: "moneda", color: "dorada", x: 112, y: 48, r: 12 },
+    { id: "M3", tipo: "moneda", color: "plateada", x: 78, y: 112, r: 13 },
+    { id: "M4", tipo: "moneda", color: "plateada", x: 150, y: 178, r: 12 },
+    { id: "M5", tipo: "moneda", color: "dorada", x: 173, y: 182, r: 13 },
+    { id: "M6", tipo: "moneda", color: "plateada", x: 262, y: 200, r: 12 },
+    { id: "roja", tipo: "ficha", color: "roja", x: 245, y: 42, r: 10 },
+    { id: "azul", tipo: "ficha", color: "azul", x: 290, y: 118, r: 10 },
+    { id: "verde", tipo: "ficha", color: "verde", x: 36, y: 196, r: 10 },
+    { id: "taza", tipo: "taza", color: "taza", x: 196, y: 92, r: 36, rIn: 27 },
+  ];
+  // Video de muestra (caps. 9 a 11): 10 s a 15 cuadros/s = 150 cuadros; las monedas y la taza quedan quietas,
+  // las tres fichas se deslizan en línea recta. Línea de conteo vertical en x = 160.
+  const FPS = 15, CUADROS = 150, LINEA_X = 160;
+  const TRAYECTOS = {
+    roja: { x0: -15, y0: 140, x1: 335, y1: 140, t0: 1.0, t1: 8.0 },   // izquierda -> derecha
+    azul: { x0: 335, y0: 152, x1: -15, y1: 152, t0: 1.5, t1: 8.5 },   // derecha -> izquierda
+    verde: { x0: -15, y0: 228, x1: 335, y1: 228, t0: 0.5, t1: 7.0 },  // izquierda -> derecha
+  };
+  function objetosEn(t) { // t en segundos; t = null da la escena fija
+    if (t == null) return ESCENA.map(o => Object.assign({}, o));
+    const out = [];
+    for (const o of ESCENA) {
+      const tr = TRAYECTOS[o.id];
+      if (!tr) { out.push(Object.assign({}, o)); continue; }
+      const u = Math.min(1, Math.max(0, (t - tr.t0) / (tr.t1 - tr.t0)));
+      out.push(Object.assign({}, o, { x: tr.x0 + (tr.x1 - tr.x0) * u, y: tr.y0 + (tr.y1 - tr.y0) * u }));
+    }
+    return out;
+  }
+  // mesa({t, cuadro, luz, fondo, ruido, semilla}) -> {ancho, alto, datos (RGBA), objetos}
+  // fondo: "pano" (paño oscuro, por omisión) o "madera" (clara, con vetas). luz multiplica todo (1 = normal).
+  function mesa(op) {
+    op = op || {};
+    const cuadro = op.cuadro != null ? op.cuadro : null;
+    const t = cuadro != null ? cuadro / FPS : (op.t != null ? op.t : null);
+    const luz = op.luz != null ? op.luz : 1, fondo = op.fondo || "pano";
+    const sigma = op.ruido != null ? op.ruido : 4;
+    const rnd = azar(op.semilla != null ? op.semilla : (cuadro != null ? 1000 + cuadro : 42));
+    const objs = objetosEn(t);
+    const datos = new Uint8ClampedArray(ANCHO * ALTO * 4);
+    for (let y = 0; y < ALTO; y++) for (let x = 0; x < ANCHO; x++) {
+      const px = x + 0.5, py = y + 0.5;
+      const dc = Math.hypot(px - 160, py - 120) / 200;
+      let c;
+      if (fondo === "madera") {
+        const veta = 10 * Math.sin(py * 0.23 + 3 * Math.sin(px * 0.021)) + 6 * Math.sin(py * 0.071);
+        const k = 1 - 0.18 * dc * dc;
+        c = [(186 + veta) * k, (146 + veta * 0.8) * k, (102 + veta * 0.5) * k];
+      } else {
+        const k = 1 + 0.25 * (1 - dc * dc);
+        c = [38 * k, 46 * k, 58 * k];
+      }
+      for (const o of objs) {
+        const d = Math.hypot(px - o.x, py - o.y);
+        const cob = Math.min(1, Math.max(0, o.r - d + 0.5));
+        if (cob <= 0) continue;
+        let col = COLOR[o.color];
+        if (o.tipo === "taza") {
+          const cin = Math.min(1, Math.max(0, o.rIn - d + 0.5));
+          col = col.map((v, i) => v * (1 - cin) + COLOR.cafe[i] * cin);
+        }
+        const sh = 1 - 0.15 * (d / o.r) * (d / o.r);
+        for (let i = 0; i < 3; i++) c[i] = c[i] * (1 - cob) + col[i] * sh * cob;
+      }
+      const j = 4 * (y * ANCHO + x);
+      for (let i = 0; i < 3; i++) datos[j + i] = Math.round(c[i] * luz + sigma * normal(rnd));
+      datos[j + 3] = 255;
+    }
+    return { ancho: ANCHO, alto: ALTO, datos, objetos: objs };
+  }
+  // ---------- Color e histogramas ----------
+  function gris(img) {
+    const n = img.ancho * img.alto, g = new Float32Array(n), d = img.datos;
+    for (let i = 0; i < n; i++) g[i] = 0.299 * d[4 * i] + 0.587 * d[4 * i + 1] + 0.114 * d[4 * i + 2];
+    return g;
+  }
+  function rgbAHsv(r, g, b) { // H en grados 0..360, S y V en 0..1 (como el modelo, no la escala 0..179 de OpenCV)
+    r /= 255; g /= 255; b /= 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+    let h = 0;
+    if (d > 0) h = mx === r ? 60 * (((g - b) / d) % 6) : mx === g ? 60 * ((b - r) / d + 2) : 60 * ((r - g) / d + 4);
+    if (h < 0) h += 360;
+    return [h, mx === 0 ? 0 : d / mx, mx];
+  }
+  // ---------- Morfología (elemento cuadrado de lado 2r+1) y componentes conexas ----------
+  function erosion(b, w, h, r) {
+    const out = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let v = 1;
+      for (let j = -r; j <= r && v; j++) for (let i = -r; i <= r; i++) {
+        const xx = x + i, yy = y + j;
+        if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue; // fuera de la imagen no cuenta
+        if (!b[yy * w + xx]) { v = 0; break; }
+      }
+      out[y * w + x] = v;
+    }
+    return out;
+  }
+  function dilatacion(b, w, h, r) {
+    const out = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let v = 0;
+      for (let j = -r; j <= r && !v; j++) for (let i = -r; i <= r; i++) {
+        const xx = x + i, yy = y + j;
+        if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+        if (b[yy * w + xx]) { v = 1; break; }
+      }
+      out[y * w + x] = v;
+    }
+    return out;
+  }
+  const apertura = (b, w, h, r) => dilatacion(erosion(b, w, h, r), w, h, r);
+  // ---------- Cajas: IoU y supresión de no máximos ----------
+  // Caja: {x, y, w, h, s (puntaje), clase}
+  function iou(a, b) {
+    const ix = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x));
+    const iy = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+    const inter = ix * iy, uni = a.w * a.h + b.w * b.h - inter;
+    return uni > 0 ? inter / uni : 0;
+  }
+  function nms(cajas, umbralIoU) { // voraz, por puntaje descendente
+    const orden = cajas.slice().sort((a, b) => b.s - a.s), quedan = [];
+    for (const c of orden) if (quedan.every(q => iou(q, c) <= umbralIoU)) quedan.push(c);
+    return quedan;
+  }
+  // ---------- Fuente de cuadros: la cámara del lector o el video de muestra ----------
+  // En el navegador: const f = fuente(lienzoOculto320x240); f.usarCamara().catch(() => aviso); f.cuadro() -> ImageData-like
+  // La cámara se pide SOLO al pulsar un botón; si falla o el lector no quiere, sigue el video de muestra.
+  // Ninguna imagen sale del equipo: no hay fetch ni envío; el stream se detiene con f.detener().
+  function fuente(lienzo) {
+    let video = null, flujo = null, k = 0;
+    const ctx = lienzo.getContext("2d", { willReadFrequently: true });
+    return {
+      get enVivo() { return !!flujo; },
+      async usarCamara() {
+        flujo = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 }, audio: false });
+        video = document.createElement("video"); video.muted = true; video.playsInline = true;
+        video.srcObject = flujo; await video.play();
+      },
+      detener() { if (flujo) flujo.getTracks().forEach(t => t.stop()); flujo = null; video = null; },
+      cuadro() { // devuelve {ancho, alto, datos}
+        if (flujo && video && video.videoWidth) {
+          const vw = video.videoWidth, vh = video.videoHeight, esc = Math.max(ANCHO / vw, ALTO / vh);
+          const sw = ANCHO / esc, sh = ALTO / esc;
+          ctx.drawImage(video, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, ANCHO, ALTO);
+          const id = ctx.getImageData(0, 0, ANCHO, ALTO);
+          return { ancho: ANCHO, alto: ALTO, datos: id.data };
+        }
+        const img = mesa({ cuadro: k }); k = (k + 1) % CUADROS; return img;
+      },
+      irA(c) { k = ((c % CUADROS) + CUADROS) % CUADROS; },
+    };
+  }
+// Piezas de segmentación del cap. 7 (se copian dentro de la IIFE de cada laboratorio).
+// Convenciones del núcleo: gris Float32Array, binarias Uint8Array 0/1, imagen {ancho, alto, datos RGBA}.
+
+// ---------- Transformada de distancia euclídea exacta (Felzenszwalb y Huttenlocher) ----------
+// b: binaria (1 = primer plano). Devuelve la distancia de cada píxel de primer plano al píxel de fondo más cercano.
+function distancia(b, w, h) {
+  const INF = 1e12, f = new Float64Array(Math.max(w, h)), d = new Float64Array(Math.max(w, h));
+  const v = new Int32Array(Math.max(w, h)), z = new Float64Array(Math.max(w, h) + 1);
+  const g = new Float64Array(w * h);
+  for (let i = 0; i < w * h; i++) g[i] = b[i] ? INF : 0;
+  function parabolas(n) {
+    let k = 0; v[0] = 0; z[0] = -INF; z[1] = INF;
+    for (let q = 1; q < n; q++) {
+      let s;
+      while (true) {
+        const p = v[k];
+        s = ((f[q] + q * q) - (f[p] + p * p)) / (2 * q - 2 * p);
+        if (s <= z[k] && k > 0) k--; else break;
+      }
+      if (s <= z[k]) { v[k] = q; continue; }
+      k++; v[k] = q; z[k] = s; z[k + 1] = INF;
+    }
+    k = 0;
+    for (let q = 0; q < n; q++) {
+      while (z[k + 1] < q) k++;
+      d[q] = (q - v[k]) * (q - v[k]) + f[v[k]];
+    }
+  }
+  for (let x = 0; x < w; x++) { for (let y = 0; y < h; y++) f[y] = g[y * w + x]; parabolas(h); for (let y = 0; y < h; y++) g[y * w + x] = d[y]; }
+  for (let y = 0; y < h; y++) { for (let x = 0; x < w; x++) f[x] = g[y * w + x]; parabolas(w); for (let x = 0; x < w; x++) g[y * w + x] = d[x]; }
+  const out = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) out[i] = b[i] ? Math.sqrt(g[i]) : 0;
+  return out;
+}
+
+// Rellena los agujeros de una binaria (lo que no se alcanza desde el borde por el fondo).
+function rellenar(b, w, h) {
+  const fuera = new Uint8Array(w * h), pila = [];
+  const poner = (x, y) => { const i = y * w + x; if (!b[i] && !fuera[i]) { fuera[i] = 1; pila.push(i); } };
+  for (let x = 0; x < w; x++) { poner(x, 0); poner(x, h - 1); }
+  for (let y = 0; y < h; y++) { poner(0, y); poner(w - 1, y); }
+  while (pila.length) {
+    const i = pila.pop(), x = i % w, y = (i - x) / w;
+    if (x > 0) poner(x - 1, y); if (x < w - 1) poner(x + 1, y); if (y > 0) poner(x, y - 1); if (y < h - 1) poner(x, y + 1);
+  }
+  const out = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) out[i] = fuera[i] ? 0 : 1;
+  return out;
+}
+// ---------- El detector clásico del curso: ventanas deslizantes con imagen integral ----------
+// Misma estructura que Viola-Jones (ventanas en varias escalas, medidas con una imagen integral) y de HOG
+// (un puntaje por ventana), pero con una medida de forma muy simple: la ventana debe estar llena de «algo distinto
+// del fondo» y rodeada de fondo. La clase sale del color medio de lo que hay dentro. No aprende nada.
+const TAM_OBJ = [18, 20, 22, 24, 26, 28, 30], TAM_TAZA = [60, 64, 68, 72, 76, 80, 84], PASO = 2, MARGEN = 5;
+function medianaCanal(d, n, c) {
+  const h = new Uint32Array(256); for (let i = 0; i < n; i++) h[d[4 * i + c]]++;
+  let a = 0; for (let v = 0; v < 256; v++) { a += h[v]; if (a >= n / 2) return v; }
+  return 0;
+}
+function integral(a, w, h) { // a: arreglo w*h; devuelve (w+1)*(h+1)
+  const I = new Float64Array((w + 1) * (h + 1));
+  for (let y = 0; y < h; y++) { let fila = 0; for (let x = 0; x < w; x++) { fila += a[y * w + x]; I[(y + 1) * (w + 1) + x + 1] = I[y * (w + 1) + x + 1] + fila; } }
+  return I;
+}
+const suma = (I, w, x0, y0, x1, y1) => I[y1 * (w + 1) + x1] - I[y0 * (w + 1) + x1] - I[y1 * (w + 1) + x0] + I[y0 * (w + 1) + x0];
+// primerPlano: píxeles cuyo color se aleja del color medio del fondo (la mediana de cada canal) más de dMin; luego se
+// quita el ruido con una apertura y se rellenan los agujeros (el café de la taza).
+function primerPlano(img, dMin) {
+  const w = img.ancho, h = img.alto, n = w * h, d = img.datos;
+  const br = medianaCanal(d, n, 0), bg = medianaCanal(d, n, 1), bb = medianaCanal(d, n, 2), b = new Uint8Array(n);
+  for (let i = 0; i < n; i++) b[i] = Math.hypot(d[4 * i] - br, d[4 * i + 1] - bg, d[4 * i + 2] - bb) > dMin ? 1 : 0;
+  return { fg: rellenar(apertura(b, w, h, 1), w, h), fondo: [br, bg, bb] };
+}
+function nombreTono(h) { return h < 20 || h >= 340 ? "roja" : h < 70 ? "dorada" : h < 170 ? "verde" : h < 260 ? "azul" : "violeta"; }
+// detectarVentanas: devuelve TODAS las cajas con puntaje >= minimo (antes de la supresión de no máximos).
+function detectarVentanas(img, dMin, minimo, esc) { // esc = 2 si la imagen viene a la mitad de tamaño
+  esc = esc || 1;
+  const paso = Math.max(1, Math.round(PASO / esc)), margen = Math.max(2, Math.round(MARGEN / esc));
+  const w = img.ancho, h = img.alto, n = w * h, d = img.datos, { fg, fondo } = primerPlano(img, dMin);
+  const R = new Float32Array(n), G = new Float32Array(n), B = new Float32Array(n);
+  for (let i = 0; i < n; i++) if (fg[i]) { R[i] = d[4 * i]; G[i] = d[4 * i + 1]; B[i] = d[4 * i + 2]; }
+  const IF = integral(fg, w, h), IR = integral(R, w, h), IG = integral(G, w, h), IB = integral(B, w, h);
+  const cajas = [];
+  for (const familia of [TAM_OBJ, TAM_TAZA]) for (const s0 of familia) {
+    const s = Math.round(s0 / esc);
+    for (let y = 0; y + s <= h; y += paso) for (let x = 0; x + s <= w; x += paso) {
+      const dentro = suma(IF, w, x, y, x + s, y + s);
+      if (dentro < 0.3 * s * s) continue;
+      const ex0 = Math.max(0, x - margen), ey0 = Math.max(0, y - margen), ex1 = Math.min(w, x + s + margen), ey1 = Math.min(h, y + s + margen);
+      const areaAnillo = (ex1 - ex0) * (ey1 - ey0) - s * s;
+      const anillo = areaAnillo > 0 ? (suma(IF, w, ex0, ey0, ex1, ey1) - dentro) / areaAnillo : 0;
+      const cobertura = Math.min(1, dentro / (s * s) / 0.785);
+      const puntaje = Math.pow(cobertura * (1 - anillo), 2);
+      if (puntaje < minimo) continue;
+      const r = suma(IR, w, x, y, x + s, y + s) / dentro, g = suma(IG, w, x, y, x + s, y + s) / dentro, b = suma(IB, w, x, y, x + s, y + s) / dentro;
+      const [tono, sat, val] = rgbAHsv(r, g, b);
+      let clase = null, color = "";
+      if (s0 >= 60) clase = "taza";
+      else if (sat < 0.25) { clase = "moneda"; color = "plateada"; }
+      else if (tono >= 25 && tono < 60 && sat < 0.75) { clase = "moneda"; color = "dorada"; }
+      else { clase = "ficha"; color = nombreTono(tono); }
+      if (!clase) continue;
+      cajas.push({ x, y, w: s, h: s, s: puntaje, clase, color });
+    }
+  }
+  return cajas;
+}
+// supresión de no máximos por clase
+function nmsPorClase(cajas, umbral) {
+  const out = [], clases = {};
+  for (const c of cajas) (clases[c.clase] = clases[c.clase] || []).push(c);
+  for (const k in clases) for (const c of nms(clases[k], umbral)) out.push(c);
+  return out;
+}
+  const cssVar = n => getComputedStyle(raiz).getPropertyValue(n).trim() || "#888";
+  function f(x, d) { // coma decimal, punto de miles, signo menos tipográfico
+    if (d === undefined) d = 2;
+    const s = Math.abs(x).toFixed(d).split(".");
+    s[0] = s[0].replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+    return (x < 0 && Number(Math.abs(x).toFixed(d)) !== 0 ? "−" : "") + s.join(",");
+  }
+  function pintar(canvas, datos, w, h) { canvas.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(datos), w, h), 0, 0); }
+  function aviso(t) { $("out").innerHTML = "<span>" + t + "</span>"; }
+  // Mapa de grises (0..255 o binaria 0/1) a RGBA con un color opcional para los 1 de una máscara.
+  function mascaraRGBA(b, w, h, color) {
+    const o = new Uint8ClampedArray(w * h * 4), c = color || [255, 255, 255];
+    for (let i = 0; i < w * h; i++) { const v = b[i] ? 1 : 0; o[4 * i] = v * c[0]; o[4 * i + 1] = v * c[1]; o[4 * i + 2] = v * c[2]; o[4 * i + 3] = 255; }
+    return o;
+  }
+  function colorRGB(css) { // "#rrggbb" o "rgb(r, g, b)" -> [r, g, b]
+    let m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(css);
+    if (m) return [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)];
+    m = /(\d+)[ ,]+(\d+)[ ,]+(\d+)/.exec(css);
+    return m ? [+m[1], +m[2], +m[3]] : [128, 128, 128];
+  }
+  // La fuente de cuadros del curso: la mesa fija, el video de muestra o la cámara del lector (solo al pulsar el botón).
+  // Ninguna imagen sale del equipo: no hay fetch ni envíos. Devuelve {cambioImagen, repintar, estado}.
+  function crearFuente(o) {
+    const pref = o.pref, sel = $(pref + "modo"), bCam = $(pref + "cam"), bPausa = $(pref + "pausa");
+    const oculto = document.createElement("canvas"); oculto.width = ANCHO; oculto.height = ALTO;
+    const fte = fuente(oculto);
+    let enCamara = false, pausa = false, kv = 0, ultimo = null, sucio = true, tUlt = 0, visible = true, nota = "";
+    if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) pausa = true;
+    function etPausa() { bPausa.textContent = pausa ? "Reanudar" : "Pausa"; bPausa.setAttribute("aria-pressed", pausa ? "true" : "false"); }
+    function obtener() {
+      if (enCamara) return { img: fte.cuadro(), camara: true, cuadro: null };
+      if (o.extra && o.extra[sel.value]) return { img: o.extra[sel.value](), camara: false, cuadro: null };
+      if (sel.value === "video") return { img: mesa(Object.assign({}, o.mesaOp(), { cuadro: kv })), camara: false, cuadro: kv };
+      return { img: mesa(o.mesaOp()), camara: false, cuadro: null };
+    }
+    const estado = () => ({ camara: enCamara, modo: enCamara ? "camara" : sel.value, cuadro: ultimo ? ultimo.cuadro : null, nota });
+    function animada() { return enCamara || sel.value === "video"; }
+    function bucle(t) {
+      requestAnimationFrame(bucle);
+      if (document.hidden || !visible) return;
+      if (t - tUlt < 1000 / (o.fps || 15)) return;
+      if (animada() && !pausa) { if (!enCamara && ultimo) kv = (kv + 1) % CUADROS; ultimo = null; sucio = true; }
+      if (sucio) { if (!ultimo) ultimo = obtener(); sucio = false; tUlt = t; o.procesar(ultimo, estado()); }
+    }
+    if (window.IntersectionObserver) new IntersectionObserver(es => { visible = es[0].isIntersecting; }).observe(raiz);
+    sel.addEventListener("change", () => { nota = ""; ultimo = null; sucio = true; bPausa.disabled = !animada(); });
+    bPausa.addEventListener("click", () => { pausa = !pausa; etPausa(); });
+    bCam.addEventListener("click", () => {
+      if (enCamara) { fte.detener(); enCamara = false; bCam.textContent = "Usar mi cámara"; nota = "Cámara detenida: vuelve la fuente de muestra."; ultimo = null; sucio = true; bPausa.disabled = !animada(); return; }
+      if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) { nota = "Este lector no ofrece cámara al navegador: sigue la fuente de muestra."; ultimo = null; sucio = true; return; }
+      bCam.disabled = true;
+      fte.usarCamara().then(() => { enCamara = true; bCam.textContent = "Detener la cámara"; nota = "Cámara en vivo: ningún cuadro sale de tu equipo."; bPausa.disabled = false; })
+        .catch(e => { nota = "No se pudo abrir la cámara (" + ((e && e.name) || "error") + "): sigue la fuente de muestra."; })
+        .then(() => { bCam.disabled = false; ultimo = null; sucio = true; });
+    });
+    window.addEventListener("pagehide", () => fte.detener());
+    etPausa(); bPausa.disabled = !animada();
+    setTimeout(() => requestAnimationFrame(bucle), 0);
+    return { cambioImagen() { ultimo = null; sucio = true; }, repintar() { sucio = true; }, estado,
+      pausar() { if (!pausa) { pausa = true; etPausa(); } }, actual() { return ultimo; }, enPausa() { return pausa; } };
+  }
+
+  const W = ANCHO, H = ALTO, N = W * H;
+  const MINIMO = 0.1;
+  let cache = { fr: null, d: -1, todas: [], ms: 0 };
+
+  function verdadDe(objs) { // cajas verdaderas; se descartan los objetos con menos de la mitad dentro de la imagen
+    const out = [];
+    for (const o of objs) {
+      const x0 = o.x - o.r, y0 = o.y - o.r, x1 = o.x + o.r, y1 = o.y + o.r;
+      const cx0 = Math.max(0, x0), cy0 = Math.max(0, y0), cx1 = Math.min(W, x1), cy1 = Math.min(H, y1);
+      if ((cx1 - cx0) * (cy1 - cy0) < 0.5 * (x1 - x0) * (y1 - y0)) continue;
+      out.push({ id: o.id, x: x0, y: y0, w: 2 * o.r, h: 2 * o.r, clase: o.tipo });
+    }
+    return out;
+  }
+  function emparejar(dets, gts, umbral) { // voraz por puntaje; devuelve {tp: Set de índices de dets, usados: Set de índices de gts}
+    const orden = dets.map((d, i) => i).sort((a, b) => dets[b].s - dets[a].s), tp = new Set(), usados = new Set();
+    for (const i of orden) {
+      let mj = -1, mi = umbral;
+      gts.forEach((g, k) => { if (usados.has(k) || g.clase !== dets[i].clase) return; const u = iou(dets[i], g); if (u >= mi) { mi = u; mj = k; } });
+      if (mj >= 0) { usados.add(mj); tp.add(i); }
+    }
+    return { tp, usados };
+  }
+  function rotulo(c) { return c.clase; }
+
+  function procesar(fr, est) {
+    const conf = +$("c").value, umb = +$("n").value, dMin = +$("d").value;
+    $("c-o").textContent = f(conf, 2); $("n-o").textContent = f(umb, 2); $("d-o").textContent = String(dMin);
+    const img = fr.img, d = img.datos;
+    if (cache.fr !== fr || cache.d !== dMin) { const t0 = performance.now(); cache = { fr, d: dMin, todas: detectarVentanas(img, dMin, MINIMO, 1), ms: performance.now() - t0 }; }
+    const todas = cache.todas, pasan = todas.filter(c => c.s >= conf);
+    const dets = $("nms").checked ? nmsPorClase(pasan, umb).sort((a, b) => b.s - a.s) : pasan.slice().sort((a, b) => b.s - a.s);
+    // verdad (solo con la mesa o el video)
+    const gts = (!fr.camara && img.objetos) ? verdadDe(img.objetos) : null;
+    const emp = gts ? emparejar(dets, gts, 0.5) : null;
+    // dibujo
+    const a = new Uint8ClampedArray(N * 4); for (let i = 0; i < N * 4; i++) a[i] = d[i]; for (let i = 3; i < N * 4; i += 4) a[i] = 255;
+    pintar($("img"), a, W, H);
+    const c = $("img").getContext("2d"), acc = cssVar("--accent"), bueno = cssVar("--good"), malo = cssVar("--warm"), mut = cssVar("--muted");
+    if ($("antes").checked && $("nms").checked) { c.strokeStyle = mut; c.lineWidth = 1; c.globalAlpha = 0.5; for (const b of pasan.slice(0, 1500)) c.strokeRect(b.x + 0.5, b.y + 0.5, b.w, b.h); c.globalAlpha = 1; }
+    if (gts) { c.setLineDash([3, 3]); c.strokeStyle = malo; c.lineWidth = 1.5; gts.forEach((g, k) => { if (!emp.usados.has(k)) c.strokeRect(g.x + 0.5, g.y + 0.5, g.w, g.h); }); c.setLineDash([]); }
+    c.font = "700 7px sans-serif"; c.textBaseline = "top";
+    dets.slice(0, 400).forEach((b, i) => {
+      const col = !gts ? acc : emp.tp.has(i) ? bueno : malo;
+      c.strokeStyle = col; c.lineWidth = 1.6; c.strokeRect(b.x + 0.5, b.y + 0.5, b.w, b.h);
+      if (dets.length <= 40) { const t = rotulo(b) + " " + f(b.s, 2), w = c.measureText(t).width + 4, ty = b.y - 9 >= 0 ? b.y - 9 : b.y + b.h + 1; c.fillStyle = col; c.fillRect(b.x, ty, w, 8); c.fillStyle = "#000"; c.fillText(t, b.x + 2, ty + 1); }
+    });
+    // histograma de puntajes (log del conteo)
+    const hc = $("hist").getContext("2d"), hw = 320, hh = 240, nb = 18, cnt = new Array(nb).fill(0);
+    for (const b of todas) cnt[Math.min(nb - 1, Math.floor((b.s - MINIMO) / (1 - MINIMO) * nb))]++;
+    hc.clearRect(0, 0, hw, hh); hc.fillStyle = cssVar("--paper"); hc.fillRect(0, 0, hw, hh);
+    const mx = Math.log10(1 + Math.max(...cnt, 10)), bw = (hw - 44) / nb;
+    hc.strokeStyle = cssVar("--line"); hc.lineWidth = 1; hc.beginPath(); hc.moveTo(30, 10); hc.lineTo(30, hh - 30); hc.lineTo(hw - 8, hh - 30); hc.stroke();
+    cnt.forEach((v, i) => { const x = 32 + i * bw, h = (hh - 44) * Math.log10(1 + v) / mx, lo = MINIMO + i * (1 - MINIMO) / nb; hc.fillStyle = lo + (1 - MINIMO) / nb > conf ? acc : mut; hc.globalAlpha = lo + (1 - MINIMO) / nb > conf ? 1 : 0.45; hc.fillRect(x, hh - 30 - h, bw - 2, h); });
+    hc.globalAlpha = 1;
+    const xc = 32 + (conf - MINIMO) / (1 - MINIMO) * nb * bw; hc.strokeStyle = malo; hc.lineWidth = 2; hc.beginPath(); hc.moveTo(xc, 8); hc.lineTo(xc, hh - 30); hc.stroke();
+    hc.fillStyle = cssVar("--muted"); hc.font = "11px sans-serif"; hc.textAlign = "center";
+    for (const v of [0.1, 0.5, 1]) hc.fillText(f(v, 1), 32 + (v - MINIMO) / (1 - MINIMO) * nb * bw, hh - 14);
+    hc.fillText("puntaje de la caja", hw / 2 + 10, hh - 2);
+    hc.save(); hc.translate(10, hh / 2 - 10); hc.rotate(-Math.PI / 2); hc.fillText("cajas (log)", 0, 0); hc.restore();
+    // lectura
+    const origen = est.camara ? "cámara en vivo" : est.modo === "video" ? "cuadro " + est.cuadro + " del video" : "la mesa fija";
+    let t = "Fuente: " + origen + (est.nota ? ". " + est.nota : "") + "<br>Ventanas con puntaje ≥ 0,1: " + f(todas.length, 0) + " (" + f(cache.ms, 0) + " ms) · con confianza ≥ " + f(conf, 2) + ": <b>" + f(pasan.length, 0) + "</b> · " + ($("nms").checked ? "tras la supresión de no máximos (IoU " + f(umb, 2) + "): <b>" + f(dets.length, 0) + "</b>" : "sin supresión de no máximos");
+    if (gts) {
+      const tp = emp.tp.size, fp = dets.length - tp, fn = gts.length - tp;
+      t += "<br>Objetos visibles: " + gts.length + " · aciertos (IoU ≥ 0,5 y misma clase): <b>" + tp + "</b> · falsas: " + fp + " · perdidos: " + fn + (fn ? " (" + gts.filter((g, k) => !emp.usados.has(k)).map(g => g.id).join(", ") + ")" : "") + " · precisión " + (dets.length ? f(tp / dets.length, 2) : "—") + " · exhaustividad " + f(tp / gts.length, 2);
+    } else t += "<br>Con la cámara no hay verdad conocida: todas las cajas van en azul.";
+    aviso(t);
+  }
+  const fte = crearFuente({ pref: "", mesaOp: () => ({}), procesar });
+  ["c", "n", "d"].forEach(k => $(k).addEventListener("input", () => fte.repintar()));
+  ["nms", "antes"].forEach(k => $(k).addEventListener("change", () => fte.repintar()));
+})();
+</script>
+<script>
+(function () {
+  const raiz = document.querySelector('[id="08-lab-2"]');
+  const $ = id => raiz.querySelector("#v82-" + id);
+  const ANCHO = 320, ALTO = 240;
+  // ---------- Azar con semilla (mulberry32, el mismo de los demás cursos) ----------
+  function azar(semilla) {
+    let a = semilla >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function normal(rnd) { // Box-Muller
+    const u = Math.max(rnd(), 1e-12), v = rnd();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+  }
+  // ---------- La mesa del curso ----------
+  const COLOR = {
+    plateada: [196, 198, 204], dorada: [212, 172, 82],
+    roja: [196, 48, 52], azul: [44, 88, 196], verde: [40, 140, 70],
+    taza: [232, 232, 226], cafe: [78, 50, 34],
+  };
+  // Escena fija (caps. 1, 2, 7 y 8). r en px (= mm). M4 y M5 se tocan: el umbral las une en una sola mancha.
+  const ESCENA = [
+    { id: "M1", tipo: "moneda", color: "plateada", x: 60, y: 55, r: 13 },
+    { id: "M2", tipo: "moneda", color: "dorada", x: 112, y: 48, r: 12 },
+    { id: "M3", tipo: "moneda", color: "plateada", x: 78, y: 112, r: 13 },
+    { id: "M4", tipo: "moneda", color: "plateada", x: 150, y: 178, r: 12 },
+    { id: "M5", tipo: "moneda", color: "dorada", x: 173, y: 182, r: 13 },
+    { id: "M6", tipo: "moneda", color: "plateada", x: 262, y: 200, r: 12 },
+    { id: "roja", tipo: "ficha", color: "roja", x: 245, y: 42, r: 10 },
+    { id: "azul", tipo: "ficha", color: "azul", x: 290, y: 118, r: 10 },
+    { id: "verde", tipo: "ficha", color: "verde", x: 36, y: 196, r: 10 },
+    { id: "taza", tipo: "taza", color: "taza", x: 196, y: 92, r: 36, rIn: 27 },
+  ];
+  // Video de muestra (caps. 9 a 11): 10 s a 15 cuadros/s = 150 cuadros; las monedas y la taza quedan quietas,
+  // las tres fichas se deslizan en línea recta. Línea de conteo vertical en x = 160.
+  const FPS = 15, CUADROS = 150, LINEA_X = 160;
+  const TRAYECTOS = {
+    roja: { x0: -15, y0: 140, x1: 335, y1: 140, t0: 1.0, t1: 8.0 },   // izquierda -> derecha
+    azul: { x0: 335, y0: 152, x1: -15, y1: 152, t0: 1.5, t1: 8.5 },   // derecha -> izquierda
+    verde: { x0: -15, y0: 228, x1: 335, y1: 228, t0: 0.5, t1: 7.0 },  // izquierda -> derecha
+  };
+  function objetosEn(t) { // t en segundos; t = null da la escena fija
+    if (t == null) return ESCENA.map(o => Object.assign({}, o));
+    const out = [];
+    for (const o of ESCENA) {
+      const tr = TRAYECTOS[o.id];
+      if (!tr) { out.push(Object.assign({}, o)); continue; }
+      const u = Math.min(1, Math.max(0, (t - tr.t0) / (tr.t1 - tr.t0)));
+      out.push(Object.assign({}, o, { x: tr.x0 + (tr.x1 - tr.x0) * u, y: tr.y0 + (tr.y1 - tr.y0) * u }));
+    }
+    return out;
+  }
+  // mesa({t, cuadro, luz, fondo, ruido, semilla}) -> {ancho, alto, datos (RGBA), objetos}
+  // fondo: "pano" (paño oscuro, por omisión) o "madera" (clara, con vetas). luz multiplica todo (1 = normal).
+  function mesa(op) {
+    op = op || {};
+    const cuadro = op.cuadro != null ? op.cuadro : null;
+    const t = cuadro != null ? cuadro / FPS : (op.t != null ? op.t : null);
+    const luz = op.luz != null ? op.luz : 1, fondo = op.fondo || "pano";
+    const sigma = op.ruido != null ? op.ruido : 4;
+    const rnd = azar(op.semilla != null ? op.semilla : (cuadro != null ? 1000 + cuadro : 42));
+    const objs = objetosEn(t);
+    const datos = new Uint8ClampedArray(ANCHO * ALTO * 4);
+    for (let y = 0; y < ALTO; y++) for (let x = 0; x < ANCHO; x++) {
+      const px = x + 0.5, py = y + 0.5;
+      const dc = Math.hypot(px - 160, py - 120) / 200;
+      let c;
+      if (fondo === "madera") {
+        const veta = 10 * Math.sin(py * 0.23 + 3 * Math.sin(px * 0.021)) + 6 * Math.sin(py * 0.071);
+        const k = 1 - 0.18 * dc * dc;
+        c = [(186 + veta) * k, (146 + veta * 0.8) * k, (102 + veta * 0.5) * k];
+      } else {
+        const k = 1 + 0.25 * (1 - dc * dc);
+        c = [38 * k, 46 * k, 58 * k];
+      }
+      for (const o of objs) {
+        const d = Math.hypot(px - o.x, py - o.y);
+        const cob = Math.min(1, Math.max(0, o.r - d + 0.5));
+        if (cob <= 0) continue;
+        let col = COLOR[o.color];
+        if (o.tipo === "taza") {
+          const cin = Math.min(1, Math.max(0, o.rIn - d + 0.5));
+          col = col.map((v, i) => v * (1 - cin) + COLOR.cafe[i] * cin);
+        }
+        const sh = 1 - 0.15 * (d / o.r) * (d / o.r);
+        for (let i = 0; i < 3; i++) c[i] = c[i] * (1 - cob) + col[i] * sh * cob;
+      }
+      const j = 4 * (y * ANCHO + x);
+      for (let i = 0; i < 3; i++) datos[j + i] = Math.round(c[i] * luz + sigma * normal(rnd));
+      datos[j + 3] = 255;
+    }
+    return { ancho: ANCHO, alto: ALTO, datos, objetos: objs };
+  }
+  // ---------- Color e histogramas ----------
+  function gris(img) {
+    const n = img.ancho * img.alto, g = new Float32Array(n), d = img.datos;
+    for (let i = 0; i < n; i++) g[i] = 0.299 * d[4 * i] + 0.587 * d[4 * i + 1] + 0.114 * d[4 * i + 2];
+    return g;
+  }
+  function rgbAHsv(r, g, b) { // H en grados 0..360, S y V en 0..1 (como el modelo, no la escala 0..179 de OpenCV)
+    r /= 255; g /= 255; b /= 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+    let h = 0;
+    if (d > 0) h = mx === r ? 60 * (((g - b) / d) % 6) : mx === g ? 60 * ((b - r) / d + 2) : 60 * ((r - g) / d + 4);
+    if (h < 0) h += 360;
+    return [h, mx === 0 ? 0 : d / mx, mx];
+  }
+  // ---------- Morfología (elemento cuadrado de lado 2r+1) y componentes conexas ----------
+  function erosion(b, w, h, r) {
+    const out = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let v = 1;
+      for (let j = -r; j <= r && v; j++) for (let i = -r; i <= r; i++) {
+        const xx = x + i, yy = y + j;
+        if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue; // fuera de la imagen no cuenta
+        if (!b[yy * w + xx]) { v = 0; break; }
+      }
+      out[y * w + x] = v;
+    }
+    return out;
+  }
+  function dilatacion(b, w, h, r) {
+    const out = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let v = 0;
+      for (let j = -r; j <= r && !v; j++) for (let i = -r; i <= r; i++) {
+        const xx = x + i, yy = y + j;
+        if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+        if (b[yy * w + xx]) { v = 1; break; }
+      }
+      out[y * w + x] = v;
+    }
+    return out;
+  }
+  const apertura = (b, w, h, r) => dilatacion(erosion(b, w, h, r), w, h, r);
+  // ---------- Cajas: IoU y supresión de no máximos ----------
+  // Caja: {x, y, w, h, s (puntaje), clase}
+  function iou(a, b) {
+    const ix = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x));
+    const iy = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+    const inter = ix * iy, uni = a.w * a.h + b.w * b.h - inter;
+    return uni > 0 ? inter / uni : 0;
+  }
+  function nms(cajas, umbralIoU) { // voraz, por puntaje descendente
+    const orden = cajas.slice().sort((a, b) => b.s - a.s), quedan = [];
+    for (const c of orden) if (quedan.every(q => iou(q, c) <= umbralIoU)) quedan.push(c);
+    return quedan;
+  }
+  // ---------- Fuente de cuadros: la cámara del lector o el video de muestra ----------
+  // En el navegador: const f = fuente(lienzoOculto320x240); f.usarCamara().catch(() => aviso); f.cuadro() -> ImageData-like
+  // La cámara se pide SOLO al pulsar un botón; si falla o el lector no quiere, sigue el video de muestra.
+  // Ninguna imagen sale del equipo: no hay fetch ni envío; el stream se detiene con f.detener().
+  function fuente(lienzo) {
+    let video = null, flujo = null, k = 0;
+    const ctx = lienzo.getContext("2d", { willReadFrequently: true });
+    return {
+      get enVivo() { return !!flujo; },
+      async usarCamara() {
+        flujo = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 }, audio: false });
+        video = document.createElement("video"); video.muted = true; video.playsInline = true;
+        video.srcObject = flujo; await video.play();
+      },
+      detener() { if (flujo) flujo.getTracks().forEach(t => t.stop()); flujo = null; video = null; },
+      cuadro() { // devuelve {ancho, alto, datos}
+        if (flujo && video && video.videoWidth) {
+          const vw = video.videoWidth, vh = video.videoHeight, esc = Math.max(ANCHO / vw, ALTO / vh);
+          const sw = ANCHO / esc, sh = ALTO / esc;
+          ctx.drawImage(video, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, ANCHO, ALTO);
+          const id = ctx.getImageData(0, 0, ANCHO, ALTO);
+          return { ancho: ANCHO, alto: ALTO, datos: id.data };
+        }
+        const img = mesa({ cuadro: k }); k = (k + 1) % CUADROS; return img;
+      },
+      irA(c) { k = ((c % CUADROS) + CUADROS) % CUADROS; },
+    };
+  }
+// Piezas de segmentación del cap. 7 (se copian dentro de la IIFE de cada laboratorio).
+// Convenciones del núcleo: gris Float32Array, binarias Uint8Array 0/1, imagen {ancho, alto, datos RGBA}.
+
+// ---------- Transformada de distancia euclídea exacta (Felzenszwalb y Huttenlocher) ----------
+// b: binaria (1 = primer plano). Devuelve la distancia de cada píxel de primer plano al píxel de fondo más cercano.
+function distancia(b, w, h) {
+  const INF = 1e12, f = new Float64Array(Math.max(w, h)), d = new Float64Array(Math.max(w, h));
+  const v = new Int32Array(Math.max(w, h)), z = new Float64Array(Math.max(w, h) + 1);
+  const g = new Float64Array(w * h);
+  for (let i = 0; i < w * h; i++) g[i] = b[i] ? INF : 0;
+  function parabolas(n) {
+    let k = 0; v[0] = 0; z[0] = -INF; z[1] = INF;
+    for (let q = 1; q < n; q++) {
+      let s;
+      while (true) {
+        const p = v[k];
+        s = ((f[q] + q * q) - (f[p] + p * p)) / (2 * q - 2 * p);
+        if (s <= z[k] && k > 0) k--; else break;
+      }
+      if (s <= z[k]) { v[k] = q; continue; }
+      k++; v[k] = q; z[k] = s; z[k + 1] = INF;
+    }
+    k = 0;
+    for (let q = 0; q < n; q++) {
+      while (z[k + 1] < q) k++;
+      d[q] = (q - v[k]) * (q - v[k]) + f[v[k]];
+    }
+  }
+  for (let x = 0; x < w; x++) { for (let y = 0; y < h; y++) f[y] = g[y * w + x]; parabolas(h); for (let y = 0; y < h; y++) g[y * w + x] = d[y]; }
+  for (let y = 0; y < h; y++) { for (let x = 0; x < w; x++) f[x] = g[y * w + x]; parabolas(w); for (let x = 0; x < w; x++) g[y * w + x] = d[x]; }
+  const out = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) out[i] = b[i] ? Math.sqrt(g[i]) : 0;
+  return out;
+}
+
+// Rellena los agujeros de una binaria (lo que no se alcanza desde el borde por el fondo).
+function rellenar(b, w, h) {
+  const fuera = new Uint8Array(w * h), pila = [];
+  const poner = (x, y) => { const i = y * w + x; if (!b[i] && !fuera[i]) { fuera[i] = 1; pila.push(i); } };
+  for (let x = 0; x < w; x++) { poner(x, 0); poner(x, h - 1); }
+  for (let y = 0; y < h; y++) { poner(0, y); poner(w - 1, y); }
+  while (pila.length) {
+    const i = pila.pop(), x = i % w, y = (i - x) / w;
+    if (x > 0) poner(x - 1, y); if (x < w - 1) poner(x + 1, y); if (y > 0) poner(x, y - 1); if (y < h - 1) poner(x, y + 1);
+  }
+  const out = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) out[i] = fuera[i] ? 0 : 1;
+  return out;
+}
+// ---------- El detector clásico del curso: ventanas deslizantes con imagen integral ----------
+// Misma estructura que Viola-Jones (ventanas en varias escalas, medidas con una imagen integral) y de HOG
+// (un puntaje por ventana), pero con una medida de forma muy simple: la ventana debe estar llena de «algo distinto
+// del fondo» y rodeada de fondo. La clase sale del color medio de lo que hay dentro. No aprende nada.
+const TAM_OBJ = [18, 20, 22, 24, 26, 28, 30], TAM_TAZA = [60, 64, 68, 72, 76, 80, 84], PASO = 2, MARGEN = 5;
+function medianaCanal(d, n, c) {
+  const h = new Uint32Array(256); for (let i = 0; i < n; i++) h[d[4 * i + c]]++;
+  let a = 0; for (let v = 0; v < 256; v++) { a += h[v]; if (a >= n / 2) return v; }
+  return 0;
+}
+function integral(a, w, h) { // a: arreglo w*h; devuelve (w+1)*(h+1)
+  const I = new Float64Array((w + 1) * (h + 1));
+  for (let y = 0; y < h; y++) { let fila = 0; for (let x = 0; x < w; x++) { fila += a[y * w + x]; I[(y + 1) * (w + 1) + x + 1] = I[y * (w + 1) + x + 1] + fila; } }
+  return I;
+}
+const suma = (I, w, x0, y0, x1, y1) => I[y1 * (w + 1) + x1] - I[y0 * (w + 1) + x1] - I[y1 * (w + 1) + x0] + I[y0 * (w + 1) + x0];
+// primerPlano: píxeles cuyo color se aleja del color medio del fondo (la mediana de cada canal) más de dMin; luego se
+// quita el ruido con una apertura y se rellenan los agujeros (el café de la taza).
+function primerPlano(img, dMin) {
+  const w = img.ancho, h = img.alto, n = w * h, d = img.datos;
+  const br = medianaCanal(d, n, 0), bg = medianaCanal(d, n, 1), bb = medianaCanal(d, n, 2), b = new Uint8Array(n);
+  for (let i = 0; i < n; i++) b[i] = Math.hypot(d[4 * i] - br, d[4 * i + 1] - bg, d[4 * i + 2] - bb) > dMin ? 1 : 0;
+  return { fg: rellenar(apertura(b, w, h, 1), w, h), fondo: [br, bg, bb] };
+}
+function nombreTono(h) { return h < 20 || h >= 340 ? "roja" : h < 70 ? "dorada" : h < 170 ? "verde" : h < 260 ? "azul" : "violeta"; }
+// detectarVentanas: devuelve TODAS las cajas con puntaje >= minimo (antes de la supresión de no máximos).
+function detectarVentanas(img, dMin, minimo, esc) { // esc = 2 si la imagen viene a la mitad de tamaño
+  esc = esc || 1;
+  const paso = Math.max(1, Math.round(PASO / esc)), margen = Math.max(2, Math.round(MARGEN / esc));
+  const w = img.ancho, h = img.alto, n = w * h, d = img.datos, { fg, fondo } = primerPlano(img, dMin);
+  const R = new Float32Array(n), G = new Float32Array(n), B = new Float32Array(n);
+  for (let i = 0; i < n; i++) if (fg[i]) { R[i] = d[4 * i]; G[i] = d[4 * i + 1]; B[i] = d[4 * i + 2]; }
+  const IF = integral(fg, w, h), IR = integral(R, w, h), IG = integral(G, w, h), IB = integral(B, w, h);
+  const cajas = [];
+  for (const familia of [TAM_OBJ, TAM_TAZA]) for (const s0 of familia) {
+    const s = Math.round(s0 / esc);
+    for (let y = 0; y + s <= h; y += paso) for (let x = 0; x + s <= w; x += paso) {
+      const dentro = suma(IF, w, x, y, x + s, y + s);
+      if (dentro < 0.3 * s * s) continue;
+      const ex0 = Math.max(0, x - margen), ey0 = Math.max(0, y - margen), ex1 = Math.min(w, x + s + margen), ey1 = Math.min(h, y + s + margen);
+      const areaAnillo = (ex1 - ex0) * (ey1 - ey0) - s * s;
+      const anillo = areaAnillo > 0 ? (suma(IF, w, ex0, ey0, ex1, ey1) - dentro) / areaAnillo : 0;
+      const cobertura = Math.min(1, dentro / (s * s) / 0.785);
+      const puntaje = Math.pow(cobertura * (1 - anillo), 2);
+      if (puntaje < minimo) continue;
+      const r = suma(IR, w, x, y, x + s, y + s) / dentro, g = suma(IG, w, x, y, x + s, y + s) / dentro, b = suma(IB, w, x, y, x + s, y + s) / dentro;
+      const [tono, sat, val] = rgbAHsv(r, g, b);
+      let clase = null, color = "";
+      if (s0 >= 60) clase = "taza";
+      else if (sat < 0.25) { clase = "moneda"; color = "plateada"; }
+      else if (tono >= 25 && tono < 60 && sat < 0.75) { clase = "moneda"; color = "dorada"; }
+      else { clase = "ficha"; color = nombreTono(tono); }
+      if (!clase) continue;
+      cajas.push({ x, y, w: s, h: s, s: puntaje, clase, color });
+    }
+  }
+  return cajas;
+}
+// supresión de no máximos por clase
+function nmsPorClase(cajas, umbral) {
+  const out = [], clases = {};
+  for (const c of cajas) (clases[c.clase] = clases[c.clase] || []).push(c);
+  for (const k in clases) for (const c of nms(clases[k], umbral)) out.push(c);
+  return out;
+}
+  const cssVar = n => getComputedStyle(raiz).getPropertyValue(n).trim() || "#888";
+  function f(x, d) { // coma decimal, punto de miles, signo menos tipográfico
+    if (d === undefined) d = 2;
+    const s = Math.abs(x).toFixed(d).split(".");
+    s[0] = s[0].replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+    return (x < 0 && Number(Math.abs(x).toFixed(d)) !== 0 ? "−" : "") + s.join(",");
+  }
+  function pintar(canvas, datos, w, h) { canvas.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(datos), w, h), 0, 0); }
+  function aviso(t) { $("out").innerHTML = "<span>" + t + "</span>"; }
+  // Mapa de grises (0..255 o binaria 0/1) a RGBA con un color opcional para los 1 de una máscara.
+  function mascaraRGBA(b, w, h, color) {
+    const o = new Uint8ClampedArray(w * h * 4), c = color || [255, 255, 255];
+    for (let i = 0; i < w * h; i++) { const v = b[i] ? 1 : 0; o[4 * i] = v * c[0]; o[4 * i + 1] = v * c[1]; o[4 * i + 2] = v * c[2]; o[4 * i + 3] = 255; }
+    return o;
+  }
+  function colorRGB(css) { // "#rrggbb" o "rgb(r, g, b)" -> [r, g, b]
+    let m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(css);
+    if (m) return [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)];
+    m = /(\d+)[ ,]+(\d+)[ ,]+(\d+)/.exec(css);
+    return m ? [+m[1], +m[2], +m[3]] : [128, 128, 128];
+  }
+  // La fuente de cuadros del curso: la mesa fija, el video de muestra o la cámara del lector (solo al pulsar el botón).
+  // Ninguna imagen sale del equipo: no hay fetch ni envíos. Devuelve {cambioImagen, repintar, estado}.
+  function crearFuente(o) {
+    const pref = o.pref, sel = $(pref + "modo"), bCam = $(pref + "cam"), bPausa = $(pref + "pausa");
+    const oculto = document.createElement("canvas"); oculto.width = ANCHO; oculto.height = ALTO;
+    const fte = fuente(oculto);
+    let enCamara = false, pausa = false, kv = 0, ultimo = null, sucio = true, tUlt = 0, visible = true, nota = "";
+    if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) pausa = true;
+    function etPausa() { bPausa.textContent = pausa ? "Reanudar" : "Pausa"; bPausa.setAttribute("aria-pressed", pausa ? "true" : "false"); }
+    function obtener() {
+      if (enCamara) return { img: fte.cuadro(), camara: true, cuadro: null };
+      if (o.extra && o.extra[sel.value]) return { img: o.extra[sel.value](), camara: false, cuadro: null };
+      if (sel.value === "video") return { img: mesa(Object.assign({}, o.mesaOp(), { cuadro: kv })), camara: false, cuadro: kv };
+      return { img: mesa(o.mesaOp()), camara: false, cuadro: null };
+    }
+    const estado = () => ({ camara: enCamara, modo: enCamara ? "camara" : sel.value, cuadro: ultimo ? ultimo.cuadro : null, nota });
+    function animada() { return enCamara || sel.value === "video"; }
+    function bucle(t) {
+      requestAnimationFrame(bucle);
+      if (document.hidden || !visible) return;
+      if (t - tUlt < 1000 / (o.fps || 15)) return;
+      if (animada() && !pausa) { if (!enCamara && ultimo) kv = (kv + 1) % CUADROS; ultimo = null; sucio = true; }
+      if (sucio) { if (!ultimo) ultimo = obtener(); sucio = false; tUlt = t; o.procesar(ultimo, estado()); }
+    }
+    if (window.IntersectionObserver) new IntersectionObserver(es => { visible = es[0].isIntersecting; }).observe(raiz);
+    sel.addEventListener("change", () => { nota = ""; ultimo = null; sucio = true; bPausa.disabled = !animada(); });
+    bPausa.addEventListener("click", () => { pausa = !pausa; etPausa(); });
+    bCam.addEventListener("click", () => {
+      if (enCamara) { fte.detener(); enCamara = false; bCam.textContent = "Usar mi cámara"; nota = "Cámara detenida: vuelve la fuente de muestra."; ultimo = null; sucio = true; bPausa.disabled = !animada(); return; }
+      if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) { nota = "Este lector no ofrece cámara al navegador: sigue la fuente de muestra."; ultimo = null; sucio = true; return; }
+      bCam.disabled = true;
+      fte.usarCamara().then(() => { enCamara = true; bCam.textContent = "Detener la cámara"; nota = "Cámara en vivo: ningún cuadro sale de tu equipo."; bPausa.disabled = false; })
+        .catch(e => { nota = "No se pudo abrir la cámara (" + ((e && e.name) || "error") + "): sigue la fuente de muestra."; })
+        .then(() => { bCam.disabled = false; ultimo = null; sucio = true; });
+    });
+    window.addEventListener("pagehide", () => fte.detener());
+    etPausa(); bPausa.disabled = !animada();
+    setTimeout(() => requestAnimationFrame(bucle), 0);
+    return { cambioImagen() { ultimo = null; sucio = true; }, repintar() { sucio = true; }, estado,
+      pausar() { if (!pausa) { pausa = true; etPausa(); } }, actual() { return ultimo; }, enPausa() { return pausa; } };
+  }
+
+  const W = ANCHO, H = ALTO, MINIMO = 0.1, CUADROS_V = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140];
+  const datos = { mesa: null, video: null }; // por escena: lista de {gts, cajas (antes de la supresión)}
+  function verdadDe(objs) {
+    const out = [];
+    for (const o of objs) {
+      const x0 = o.x - o.r, y0 = o.y - o.r, x1 = o.x + o.r, y1 = o.y + o.r;
+      const cx0 = Math.max(0, x0), cy0 = Math.max(0, y0), cx1 = Math.min(W, x1), cy1 = Math.min(H, y1);
+      if ((cx1 - cx0) * (cy1 - cy0) < 0.5 * (x1 - x0) * (y1 - y0)) continue;
+      out.push({ x: x0, y: y0, w: 2 * o.r, h: 2 * o.r, clase: o.tipo });
+    }
+    return out;
+  }
+  function cargar(modo) {
+    if (datos[modo]) return datos[modo];
+    const cuadros = modo === "mesa" ? [null] : CUADROS_V;
+    return (datos[modo] = cuadros.map(k => {
+      const img = k === null ? mesa({}) : mesa({ cuadro: k });
+      return { gts: verdadDe(img.objetos), cajas: detectarVentanas(img, 40, MINIMO, 1) };
+    }));
+  }
+  // Empareja en cada imagen (voraz por puntaje, como en VOC/COCO) y junta todas las detecciones en una lista ordenada.
+  const cacheNms = {};
+  function trasNms(escena, modo, umbNms) { // la supresión es lo más caro: se guarda por escena y por umbral
+    const k = modo + "|" + umbNms;
+    return cacheNms[k] || (cacheNms[k] = escena.map(e => nmsPorClase(e.cajas, umbNms)));
+  }
+  function evaluar(escena, clase, iouMin, umbNms, modo) {
+    const lista = []; let total = 0, ie = 0;
+    const previas = trasNms(escena, modo, umbNms);
+    for (const e of escena) {
+      const dets = previas[ie++].filter(c => clase === "todas" || c.clase === clase).sort((a, b) => b.s - a.s);
+      const gts = e.gts.filter(g => clase === "todas" || g.clase === clase); total += gts.length;
+      const usado = new Set();
+      for (const d of dets) {
+        let mj = -1, mi = iouMin;
+        gts.forEach((g, k) => { if (usado.has(k) || g.clase !== d.clase) return; const u = iou(d, g); if (u >= mi) { mi = u; mj = k; } });
+        if (mj >= 0) usado.add(mj);
+        lista.push({ s: d.s, clase: d.clase, color: d.color, tp: mj >= 0 });
+      }
+    }
+    lista.sort((a, b) => b.s - a.s);
+    let tp = 0, fp = 0; const pr = [];
+    lista.forEach((d, i) => { if (d.tp) tp++; else fp++; d.p = tp / (tp + fp); d.r = total ? tp / total : 0; pr.push(d); });
+    return { lista, total, tp, fp };
+  }
+  function ap(r) { // área bajo la curva con la precisión interpolada (el envolvente decreciente), como en VOC 2010 y COCO
+    const rec = [0].concat(r.lista.map(d => d.r), [1]), pre = [0].concat(r.lista.map(d => d.p), [0]);
+    for (let i = pre.length - 2; i >= 0; i--) pre[i] = Math.max(pre[i], pre[i + 1]);
+    let a = 0; for (let i = 1; i < rec.length; i++) if (rec[i] > rec[i - 1]) a += (rec[i] - rec[i - 1]) * pre[i];
+    return { a, rec, pre };
+  }
+  function dibujar() {
+    const modo = $("modo").value, clase = $("clase").value, iouMin = +$("i").value, umb = +$("n").value, conf = +$("c").value;
+    $("i-o").textContent = f(iouMin, 2); $("n-o").textContent = f(umb, 2); $("c-o").textContent = f(conf, 2);
+    const esc = cargar(modo), r = evaluar(esc, clase, iouMin, umb, modo), A = ap(r);
+    // mAP al estilo COCO: promedio del AP en IoU de 0,5 a 0,95 de a 0,05
+    let m = 0, k = 0; for (let u = 0.5; u < 0.951; u += 0.05) { m += ap(evaluar(esc, clase, u, umb, modo)).a; k++; }
+    m /= k;
+    const c = $("curva").getContext("2d"), cw = 520, ch = 380, x0 = 50, y0 = 16, x1 = cw - 16, y1 = ch - 44;
+    c.clearRect(0, 0, cw, ch); c.fillStyle = cssVar("--paper"); c.fillRect(0, 0, cw, ch);
+    const X = v => x0 + v * (x1 - x0), Y = v => y1 - v * (y1 - y0);
+    c.strokeStyle = cssVar("--line"); c.lineWidth = 1; c.fillStyle = cssVar("--muted"); c.font = "11px sans-serif"; c.textAlign = "center";
+    for (let v = 0; v <= 1.001; v += 0.25) { c.beginPath(); c.moveTo(X(v), y1); c.lineTo(X(v), y0); c.stroke(); c.fillText(f(v, 2), X(v), y1 + 14); c.textAlign = "right"; c.fillText(f(v, 2), x0 - 5, Y(v) + 4); c.textAlign = "center"; c.beginPath(); c.moveTo(x0, Y(v)); c.lineTo(x1, Y(v)); c.stroke(); }
+    c.fillText("exhaustividad (recall)", (x0 + x1) / 2, ch - 6);
+    c.save(); c.translate(12, (y0 + y1) / 2); c.rotate(-Math.PI / 2); c.fillText("precisión", 0, 0); c.restore();
+    // área del AP (envolvente)
+    const acc = cssVar("--accent"), malo = cssVar("--warm");
+    c.beginPath(); c.moveTo(X(0), Y(0));
+    for (let i = 1; i < A.rec.length; i++) { c.lineTo(X(A.rec[i - 1]), Y(A.pre[i])); c.lineTo(X(A.rec[i]), Y(A.pre[i])); }
+    c.lineTo(X(1), Y(0)); c.closePath(); c.globalAlpha = 0.18; c.fillStyle = acc; c.fill(); c.globalAlpha = 1;
+    // curva bruta
+    c.beginPath(); c.strokeStyle = acc; c.lineWidth = 2;
+    r.lista.forEach((d, i) => { if (i === 0) c.moveTo(X(d.r), Y(d.p)); else c.lineTo(X(d.r), Y(d.p)); }); c.stroke();
+    // punto de operación
+    let idx = -1; r.lista.forEach((d, i) => { if (d.s >= conf) idx = i; });
+    if (idx >= 0) { const d = r.lista[idx]; c.beginPath(); c.arc(X(d.r), Y(d.p), 6, 0, 7); c.fillStyle = malo; c.fill(); c.strokeStyle = "#fff"; c.lineWidth = 1.5; c.stroke(); }
+    // tabla
+    let h = "<table><thead><tr><th>#</th><th>clase</th><th>puntaje</th><th>¿?</th><th>prec.</th><th>exh.</th></tr></thead><tbody>";
+    r.lista.slice(0, 40).forEach((d, i) => { h += "<tr" + (i === idx ? ' class="v82-sel"' : "") + "><td>" + (i + 1) + "</td><td>" + d.clase + (d.color ? " " + d.color : "") + "</td><td>" + f(d.s, 2) + '</td><td class="' + (d.tp ? "v82-tp" : "v82-fp") + '">' + (d.tp ? "acierto" : "falsa") + "</td><td>" + f(d.p, 2) + "</td><td>" + f(d.r, 2) + "</td></tr>"; });
+    if (r.lista.length > 40) h += '<tr><td colspan="6">… y ' + f(r.lista.length - 40, 0) + " detecciones más con puntaje menor</td></tr>";
+    $("tabla").innerHTML = h + "</tbody></table>";
+    const sel = idx >= 0 ? r.lista[idx] : null, tpS = r.lista.filter((d, i) => i <= idx && d.tp).length, fpS = idx + 1 - tpS;
+    aviso("Objetos de verdad: <b>" + r.total + "</b> · detecciones (puntaje ≥ 0,1, tras la supresión): <b>" + r.lista.length + "</b> (" + r.tp + " aciertos y " + r.fp + " falsas)<br>" +
+      "AP (IoU ≥ " + f(iouMin, 2) + "): <b>" + f(A.a, 3) + "</b> · promedio sobre IoU de 0,50 a 0,95 (el mAP de COCO): <b>" + f(m, 3) + "</b><br>" +
+      (sel ? "Con confianza ≥ " + f(conf, 2) + ": " + (idx + 1) + " detecciones, " + tpS + " aciertos y " + fpS + " falsas · precisión " + f(sel.p, 2) + " · exhaustividad " + f(sel.r, 2) : "Con confianza ≥ " + f(conf, 2) + " no queda ninguna detección."));
+  }
+  let pendiente = false;
+  function pedir() { if (pendiente) return; pendiente = true; setTimeout(() => { pendiente = false; dibujar(); }, 30); }
+  ["modo", "clase", "i", "n", "c"].forEach(k => $(k).addEventListener(k === "modo" || k === "clase" ? "change" : "input", pedir));
+  aviso("Calculando las detecciones…");
+  setTimeout(dibujar, 50);
+})();
+</script>
+</body>
+</html>

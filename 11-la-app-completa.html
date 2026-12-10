@@ -1,0 +1,1605 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>La app completa · Visión por computador · Visión por computador</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Cómo una computadora interpreta imágenes: filtros y bordes, características y correspondencias, geometría de cámaras y calibración, estéreo y reconstrucción 3D, flujo óptico, seguimiento, segmentación y detección de objetos, con una app que usa la cámara del lector.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="la-app-completa">
+<header class="topbar"><a class="brand" href="index.html">Visión por <b>computador</b></a><span class="eyebrow">Curso visual e interactivo · Computación</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 11 DE 11</span><h1>La app completa: rendimiento, evaluación y uso responsable</h1><p class="lede">Diez capítulos después, la app del curso tiene todas sus piezas: lee un cuadro, lo prepara, encuentra los objetos, les da una identidad y cuenta cuántos cruzan una línea. Este capítulo la cierra y le hace las preguntas que separan una demostración de un sistema que se puede usar: cuánto tarda cada etapa y qué se hace cuando tarda demasiado, qué pasa cuando la luz, el fondo o la cámara cambian, de qué maneras falla y cómo se la puede engañar, y, sobre todo, cuándo no se debe instalar. Las dos primeras mitades son técnicas y se miden en los laboratorios; la última no se contesta con código, y por eso es la más importante.</p></header>
+<p class="aviso-curado" role="note">El material de Computación está en proceso de curado: puede tener errores.</p>
+<section><h2>La tubería completa: captura, preproceso, detección, seguimiento y conteo</h2><div class="analogia"><b>Imagínalo así</b><p>Una línea de montaje con cinco puestos. El primero recibe la pieza (el cuadro de la cámara), el segundo la limpia y la acomoda, el tercero la reconoce, el cuarto le pone un número de serie y el quinto la anota en el registro. Si un puesto se atrasa, se atrasa toda la línea; si un puesto se equivoca, el siguiente trabaja con el error.</p></div><div class="prose"><p>Una <b>tubería</b> (<i>pipeline</i>) es una cadena de etapas en la que la salida de cada una es la entrada de la siguiente. La app del curso tiene cinco, y cada una es un capítulo:</p><ol class="steps"><li><span><b>Captura</b>: se lee un cuadro de la cámara o del video (capítulos <a href="01-imagenes-como-datos.html">1</a> y <a href="04-geometria-de-camaras.html">4</a>).</span></li><li><span><b>Preproceso</b>: se suaviza el ruido o se reduce el tamaño (capítulo <a href="02-filtros-bordes-y-regiones.html">2</a>).</span></li><li><span><b>Detección</b>: se encuentran los objetos y se entrega una lista de cajas con su clase y su confianza (capítulos <a href="07-segmentacion.html">7</a> y <a href="08-deteccion-de-objetos.html">8</a>).</span></li><li><span><b>Seguimiento</b>: se le da una identidad a cada caja y se la mantiene de un cuadro al siguiente, con un filtro de Kalman y la asociación húngara (capítulo <a href="10-seguimiento.html">10</a>).</span></li><li><span><b>Conteo</b>: se cuentan las identidades que cruzan una línea en cada sentido (capítulos <a href="09-flujo-optico.html">9</a> y <a href="10-seguimiento.html">10</a>).</span></li></ol></div><figure class="fig fig-flujo" id="11-diagrama-1"><div class="lienzo"><svg viewBox="0 0 940 440" style="min-width:900px" role="img" aria-label="La tubería completa de la app. Cinco etapas en fila: captura de un cuadro de la cámara o del video; preproceso, que suaviza o reduce la imagen; detección, que entrega cajas con clase y confianza; seguimiento, que le da una identidad a cada caja con un filtro de Kalman y la asociación húngara; y conteo, que cuenta las pistas que cruzan la línea x igual a 160. Debajo de cada etapa, lo que entrega y el capítulo donde se explicó. En el laboratorio, cada cuadro tarda unos 17 milisegundos y casi todo es la detección. La luz, el fondo y el ruido afectan a las primeras etapas y el error se arrastra a las siguientes." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="a11d1-fl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">LA APP DEL CURSO: CINCO ETAPAS, CADA UNA ENTREGA SU RESULTADO A LA SIGUIENTE</text>
+<rect x="20" y="50" width="160" height="128" rx="6" class="c-tra"/>
+<text x="100" y="76" class="t t-b" text-anchor="middle">1  Captura</text>
+<text x="100" y="100" class="t t-s" text-anchor="middle">cámara o video</text>
+<text x="100" y="124" class="t t-xs t-m" text-anchor="middle">entrega:</text>
+<text x="100" y="140" class="t t-s t-b" text-anchor="middle">una imagen</text>
+<text x="100" y="166" class="t t-xs t-m" text-anchor="middle">caps. 1 y 4</text>
+<text x="100" y="196" class="t t-xs t-m" text-anchor="middle">tiempo por cuadro:</text>
+<text x="100" y="214" class="t t-s t-b" text-anchor="middle">15 cuadros/s</text>
+<path d="M181 114L196 114" class="ln" marker-end="url(#a11d1-fl)"/>
+<rect x="197" y="50" width="160" height="128" rx="6" class="c-fis"/>
+<text x="277" y="76" class="t t-b" text-anchor="middle">2  Preproceso</text>
+<text x="277" y="100" class="t t-s" text-anchor="middle">suavizar, reducir</text>
+<text x="277" y="124" class="t t-xs t-m" text-anchor="middle">entrega:</text>
+<text x="277" y="140" class="t t-s t-b" text-anchor="middle">una imagen</text>
+<text x="277" y="166" class="t t-xs t-m" text-anchor="middle">cap. 2</text>
+<text x="277" y="196" class="t t-xs t-m" text-anchor="middle">tiempo por cuadro:</text>
+<text x="277" y="214" class="t t-s t-b" text-anchor="middle">0 a 5 ms</text>
+<path d="M358 114L373 114" class="ln" marker-end="url(#a11d1-fl)"/>
+<rect x="374" y="50" width="160" height="128" rx="6" class="c-red"/>
+<text x="454" y="76" class="t t-b" text-anchor="middle">3  Detección</text>
+<text x="454" y="100" class="t t-s" text-anchor="middle">cajas + clase</text>
+<text x="454" y="124" class="t t-xs t-m" text-anchor="middle">entrega:</text>
+<text x="454" y="140" class="t t-s t-b" text-anchor="middle">lista de cajas</text>
+<text x="454" y="166" class="t t-xs t-m" text-anchor="middle">caps. 7 y 8</text>
+<text x="454" y="196" class="t t-xs t-m" text-anchor="middle">tiempo por cuadro:</text>
+<text x="454" y="214" class="t t-s t-b" text-anchor="middle">17 ms (el 99 %)</text>
+<path d="M535 114L550 114" class="ln" marker-end="url(#a11d1-fl)"/>
+<rect x="551" y="50" width="160" height="128" rx="6" class="c-enl"/>
+<text x="631" y="76" class="t t-b" text-anchor="middle">4  Seguimiento</text>
+<text x="631" y="100" class="t t-s" text-anchor="middle">Kalman + húngaro</text>
+<text x="631" y="124" class="t t-xs t-m" text-anchor="middle">entrega:</text>
+<text x="631" y="140" class="t t-s t-b" text-anchor="middle">pistas con número</text>
+<text x="631" y="166" class="t t-xs t-m" text-anchor="middle">cap. 10</text>
+<text x="631" y="196" class="t t-xs t-m" text-anchor="middle">tiempo por cuadro:</text>
+<text x="631" y="214" class="t t-s t-b" text-anchor="middle">0,1 ms</text>
+<path d="M712 114L727 114" class="ln" marker-end="url(#a11d1-fl)"/>
+<rect x="728" y="50" width="160" height="128" rx="6" class="c-apl"/>
+<text x="808" y="76" class="t t-b" text-anchor="middle">5  Conteo</text>
+<text x="808" y="100" class="t t-s" text-anchor="middle">línea x = 160</text>
+<text x="808" y="124" class="t t-xs t-m" text-anchor="middle">entrega:</text>
+<text x="808" y="140" class="t t-s t-b" text-anchor="middle">2 → y 1 ←</text>
+<text x="808" y="166" class="t t-xs t-m" text-anchor="middle">caps. 9 y 10</text>
+<text x="808" y="196" class="t t-xs t-m" text-anchor="middle">tiempo por cuadro:</text>
+<text x="808" y="214" class="t t-s t-b" text-anchor="middle">0,0 ms</text>
+<rect x="20" y="250" width="900" height="76" rx="6" class="caja"/>
+<text x="36" y="274" class="t t-b t-s" text-anchor="start">Presupuesto: a 15 cuadros por segundo cada cuadro dispone de 67 ms.</text>
+<text x="36" y="294" class="t t-s" text-anchor="start">Si la suma de las etapas lo supera, la app se atrasa o salta cuadros. La detección es casi todo el costo,</text>
+<text x="36" y="312" class="t t-s" text-anchor="start">y por eso casi todas las mejoras de velocidad se aplican ahí (figura siguiente).</text>
+<rect x="20" y="342" width="900" height="76" rx="6" class="d-inet"/>
+<text x="36" y="366" class="t t-b t-s" text-anchor="start">Lo que cambia con el lugar: la luz, el fondo, el ángulo y el ruido de la cámara.</text>
+<text x="36" y="386" class="t t-s" text-anchor="start">Entran por la captura y se amplifican en la detección: una caja perdida es un objeto sin identidad y un cruce sin contar.</text>
+<text x="36" y="404" class="t t-s" text-anchor="start">Por eso se evalúa con imágenes del lugar donde va a funcionar, no solo con las del laboratorio.</text>
+</svg></div><figcaption><b>La tubería de la app.</b> Cinco etapas, cada una con lo que entrega y el capítulo donde se explicó: captura, preproceso, detección, seguimiento y conteo. En el laboratorio, un cuadro tarda unos 17 ms, casi todo en la detección, frente a un presupuesto de 67 ms a 15 cuadros por segundo. La luz, el fondo y el ruido entran por la captura y se amplifican en la detección.</figcaption></figure><div class="prose"><p>Lo que cambia respecto de los capítulos anteriores es que ahora las etapas <b>dependen unas de otras</b>. Si el detector pierde una caja en tres cuadros seguidos, el seguimiento pierde la identidad y el conteo se salta un cruce. Si el seguimiento se confunde entre dos objetos que se cruzan, el conteo se duplica. Un error chico en una etapa temprana puede ser un error grande en el resultado final, y por eso la tubería se mide <b>entera</b>, de punta a punta, y no etapa por etapa.</p><p>El laboratorio de abajo es la app terminada, con una diferencia: cada etapa tiene un interruptor, y cada etapa mide su tiempo. Usa el mismo detector clásico del capítulo 8 y las piezas del capítulo 10. Con los valores iniciales cuenta bien (2 hacia la derecha y 1 hacia la izquierda en el video de muestra); lo interesante es ver qué se rompe cuando apagas o aceleras algo.</p></div><div class="lab" id="11-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>La app terminada: activa y desactiva cada etapa y mira el conteo, los cuadros por segundo y el tiempo de cada etapa</h3></div><p class="hint">La tubería completa sobre el video de muestra, o sobre tu cámara si pulsas el botón (ningún cuadro sale de tu equipo). Empieza con los valores iniciales y pulsa «Correr los 150 cuadros de golpe»: el conteo final es 2 hacia la derecha y 1 hacia la izquierda, y casi todo el tiempo, unos 17 ms por cuadro, es la detección. Pasa a media resolución: baja a unos 5,6 ms y el conteo sigue bien. Detecta solo cada 3 cuadros: unos 5 ms, y el filtro de Kalman predice entre una detección y la siguiente. Con cada 4 cuadros el conteo ya se pierde (0 y 0), y con 5 o 6 también: la ficha avanza unos 13 px entre detecciones, dos tercios de su tamaño, y la asociación por IoU (<i>intersection over union</i>, el solape entre dos cajas que se midió en el <a href="08-deteccion-de-objetos.html">capítulo 8</a>) deja de funcionar (el mínimo es 0,3). El conteo no depende del reloj: «Correr los 150 cuadros de golpe» usa siempre los mismos cuadros, así que da lo mismo en cualquier equipo, y solo cambian los milisegundos. Apaga el seguimiento y mira qué se puede decir sin identidades. Los tiempos dependen de tu equipo; las proporciones, no.</p><style>
+[id="11-lab-1"] .v111-par{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:12px;align-items:start}
+[id="11-lab-1"] .v111-par figure{margin:0;display:grid;gap:4px}
+[id="11-lab-1"] .v111-par figcaption{font:600 .78rem var(--f-display);color:var(--muted)}
+[id="11-lab-1"] .v111-par canvas{width:100%;max-width:640px;height:auto;display:block;border-radius:8px;border:1px solid var(--line);background:var(--paper)}
+[id="11-lab-1"] #v111-img{image-rendering:pixelated}
+[id="11-lab-1"] .v111-chk{display:flex;align-items:center;gap:6px;font:500 .84rem var(--f-display);color:var(--muted)}
+@media (max-width:700px){[id="11-lab-1"] .v111-par{grid-template-columns:minmax(0,1fr)}}
+</style>
+<div class="opciones">
+  <label>Fuente de cuadros
+    <select id="v111-modo"><option value="video" selected>Video de muestra (150 cuadros, 10 s)</option></select>
+  </label>
+</div>
+<div class="ctls">
+  <label class="ctl">Umbral de confianza <output id="v111-c-o">0,50</output><input id="v111-c" type="range" min="0.1" max="1" step="0.01" value="0.5"></label>
+  <label class="ctl">IoU de la supresión de no máximos <output id="v111-n-o">0,40</output><input id="v111-n" type="range" min="0.1" max="0.8" step="0.05" value="0.4"></label>
+  <label class="ctl">Detectar cada N cuadros (en los demás solo predice el filtro) <output id="v111-e-o">1</output><input id="v111-e" type="range" min="1" max="6" step="1" value="1"></label>
+</div>
+<div class="btns">
+  <label class="v111-chk"><input type="checkbox" id="v111-sua"> Preproceso: suavizar</label>
+  <label class="v111-chk"><input type="checkbox" id="v111-med"> Preproceso: media resolución</label>
+  <label class="v111-chk"><input type="checkbox" id="v111-seg" checked> Seguimiento</label>
+  <label class="v111-chk"><input type="checkbox" id="v111-con" checked> Conteo</label>
+</div>
+<div class="btns">
+  <button type="button" id="v111-cam">Usar mi cámara</button>
+  <button type="button" id="v111-pausa" aria-pressed="false">Pausa</button>
+  <button type="button" id="v111-reiniciar">Reiniciar la cuenta</button>
+  <button type="button" id="v111-lote">Correr los 150 cuadros de golpe</button>
+</div>
+<div class="v111-par">
+  <figure><canvas id="v111-img" width="320" height="240" role="img" aria-label="El video de la mesa con las cajas, los números de pista, la línea de conteo en x igual a 160 y los contadores"></canvas><figcaption>Cada pista confirmada lleva su número y su rastro; la línea amarilla es x = 160. Las cajas punteadas son pistas nuevas que todavía no se confirman.</figcaption></figure>
+  <figure><canvas id="v111-tiempos" width="320" height="240" role="img" aria-label="Tiempo de cada etapa de la tubería en milisegundos, con la línea del presupuesto de un cuadro a 15 cuadros por segundo"></canvas><figcaption>Milisegundos por cuadro en cada etapa. La línea es el presupuesto de 15 cuadros por segundo (67 ms).</figcaption></figure>
+</div>
+<div class="readout" id="v111-out" aria-live="polite"></div>
+<p class="hint">Es la app del curso con todas sus etapas: preproceso, detección con el detector clásico del capítulo 8, seguimiento con Kalman y asignación húngara (las piezas del capítulo 10) y conteo de cruces. Con los valores iniciales, el video completo da 2 hacia la derecha y 1 hacia la izquierda, que es lo correcto, y en el equipo donde se probó cada cuadro tarda unos 17 ms, de los cuales 17 son la detección: el seguimiento y el conteo cuestan menos de 0,2 ms. Pasa a media resolución: baja a unos 5,6 ms y el conteo sigue bien. Detecta cada 3 cuadros: unos 5 ms, y el conteo sigue bien porque el filtro de Kalman predice entre detecciones. Con cada 4 cuadros la ficha avanza unos 13 px entre detecciones, dos tercios de su tamaño, la asociación por IoU falla y el conteo se pierde (0 y 0); con 5 y 6, igual. El conteo no depende del reloj, solo los milisegundos. Suavizar suma unos 5 ms y no mejora nada en este video. Apaga el seguimiento: sin identidades solo puedes decir cuántos objetos hay a cada lado ahora, no cuántos cruzaron. Los tiempos dependen de tu equipo; las proporciones, no. Para ver cuánto baja la precisión con otra luz y otro fondo, usa el laboratorio siguiente.</p></div><div class="prose"><p>La misma app, escrita con las piezas reales de los capítulos 8 y 10, es la práctica de abajo. Usa el detector YOLO11 en lugar del clásico, y las pistas y la asociación húngara de <code>seguir.py</code>.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>La app completa en un solo script: YOLO11, Kalman, método húngaro y conteo, sobre el video de la mesa o tu cámara</h3></div><p>Necesitas la carpeta <code>vision</code> con el entorno activado, el video generado (<code>python mesa.py --video</code>, <a href="01-imagenes-como-datos.html">capítulo 1</a>), <code>ultralytics</code> instalado (<a href="08-deteccion-de-objetos.html">capítulo 8</a>) y el <code>seguir.py</code> del <a href="10-seguimiento.html">capítulo 10</a> en la misma carpeta, que trae sus pistas y su asociación (usa SciPy, que instalas en el primer paso). Este script las importa en lugar de copiarlas. Mide cuánto tarda cada etapa, pero solo cuatro de las cinco: no incluye el preproceso, porque YOLO11 ya redimensiona y normaliza la imagen por dentro. La cámara solo se abre si la pides, y ningún cuadro sale de tu equipo.</p><ol class="steps"><li><span>Instala SciPy, que usa <code>seguir.py</code> (si ya lo hiciste en el capítulo 10, sáltate este paso):</span></li></ol><div class="cmds"><div class="cmd-panel" data-so="win mac linux"><p class="cmd-nota">Windows, macOS y Linux</p><div class="cmd-l"><code>pip install scipy</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps" start="2" style="counter-reset:st 1"><li><span>Guarda este script como <code>app.py</code>:</span></li></ol><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">"""app.py: la app completa del curso (capítulo 11).</span>
+<span class="ln"></span>
+<span class="ln">Tubería: captura -&gt; detección (YOLO11 nano, capítulo 8) -&gt; seguimiento (Kalman + método húngaro, capítulo 10) -&gt; conteo.</span>
+<span class="ln">Mide cuánto tarda cada etapa y cuántos cuadros por segundo da el conjunto.</span>
+<span class="ln"></span>
+<span class="ln">Uso:  python app.py [fuente] [confianza] [--cada N] [--sin-ventana]</span>
+<span class="ln">      fuente: video (la carpeta de cuadros de mesa.py --video), 0 (tu cámara) o un archivo de video.</span>
+<span class="ln">      --cada N: detecta solo cada N cuadros; en los demás, el filtro de Kalman predice.</span>
+<span class="ln">      Con la tecla q se cierra la ventana.</span>
+<span class="ln">Necesita seguir.py del capítulo 10 en la misma carpeta (se importan sus pistas y su asociación).</span>
+<span class="ln">"""</span>
+<span class="ln">import argparse</span>
+<span class="ln">import time</span>
+<span class="ln">from pathlib import Path</span>
+<span class="ln"></span>
+<span class="ln">import cv2</span>
+<span class="ln">from ultralytics import YOLO</span>
+<span class="ln"></span>
+<span class="ln">from seguir import MAX_EDAD, Pista, asociar</span>
+<span class="ln"></span>
+<span class="ln">ap = argparse.ArgumentParser(description="La app completa del curso")</span>
+<span class="ln">ap.add_argument("fuente", nargs="?", default="video", help="video (carpeta de mesa.py --video), 0 (cámara) o un archivo")</span>
+<span class="ln">ap.add_argument("confianza", nargs="?", type=float, default=0.15)</span>
+<span class="ln">ap.add_argument("--cada", type=int, default=1, help="detectar solo cada N cuadros")</span>
+<span class="ln">ap.add_argument("--sin-ventana", action="store_true", help="no abrir la ventana (para correr sin pantalla)")</span>
+<span class="ln">op = ap.parse_args()</span>
+<span class="ln">fuente, conf, cada, ventana = op.fuente, op.confianza, op.cada, not op.sin_ventana</span>
+<span class="ln">modelo = YOLO("yolo11n.pt")</span>
+<span class="ln"></span>
+<span class="ln"></span>
+<span class="ln">def cuadros(fuente):</span>
+<span class="ln">    if Path(fuente).is_dir():</span>
+<span class="ln">        for ruta in sorted(Path(fuente).glob("*.png")):</span>
+<span class="ln">            yield cv2.imread(str(ruta))</span>
+<span class="ln">        return</span>
+<span class="ln">    cap = cv2.VideoCapture(int(fuente) if fuente.isdigit() else fuente)</span>
+<span class="ln">    while True:</span>
+<span class="ln">        ok, cuadro = cap.read()</span>
+<span class="ln">        if not ok:</span>
+<span class="ln">            break</span>
+<span class="ln">        yield cuadro</span>
+<span class="ln">    cap.release()</span>
+<span class="ln"></span>
+<span class="ln"></span>
+<span class="ln">def detectar(cuadro):</span>
+<span class="ln">    """Etapa de detección: cajas (x, y, w, h) con confianza &gt;= conf; se ignoran las que tocan el borde."""</span>
+<span class="ln">    alto, ancho = cuadro.shape[:2]</span>
+<span class="ln">    cajas = []</span>
+<span class="ln">    for c in modelo(cuadro, conf=conf, verbose=False)[0].boxes:</span>
+<span class="ln">        x1, y1, x2, y2 = c.xyxy[0].tolist()</span>
+<span class="ln">        if x1 &lt;= 0 or y1 &lt;= 0 or x2 &gt;= ancho - 1 or y2 &gt;= alto - 1:</span>
+<span class="ln">            continue</span>
+<span class="ln">        cajas.append((x1, y1, x2 - x1, y2 - y1))</span>
+<span class="ln">    return cajas</span>
+<span class="ln"></span>
+<span class="ln"></span>
+<span class="ln">pistas, cruces = [], {"derecha": 0, "izquierda": 0}</span>
+<span class="ln">tiempo = {"captura": 0.0, "detección": 0.0, "seguimiento": 0.0, "conteo": 0.0}</span>
+<span class="ln">n, t_inicio, linea_x = 0, time.time(), None</span>
+<span class="ln">iterador = cuadros(fuente)</span>
+<span class="ln">while True:</span>
+<span class="ln">    t = time.time()</span>
+<span class="ln">    cuadro = next(iterador, None)                                    # 1) captura</span>
+<span class="ln">    if cuadro is None:</span>
+<span class="ln">        break</span>
+<span class="ln">    tiempo["captura"] += time.time() - t</span>
+<span class="ln">    if linea_x is None:</span>
+<span class="ln">        linea_x = cuadro.shape[1] // 2                               # la línea vertical, en el centro</span>
+<span class="ln">    t = time.time()</span>
+<span class="ln">    cajas = detectar(cuadro) if n % cada == 0 else None              # 2) detección (cada N cuadros)</span>
+<span class="ln">    tiempo["detección"] += time.time() - t</span>
+<span class="ln"></span>
+<span class="ln">    t = time.time()                                                  # 3) seguimiento</span>
+<span class="ln">    for p in pistas:</span>
+<span class="ln">        p.predecir()</span>
+<span class="ln">        if cajas is None:</span>
+<span class="ln">            p.sin_ver -= 1                                           # sin detección no hay evidencia de que se perdió</span>
+<span class="ln">    if cajas is not None:</span>
+<span class="ln">        parejas = asociar(pistas, cajas)</span>
+<span class="ln">        usadas = {j for _, j in parejas}</span>
+<span class="ln">        for i, j in parejas:</span>
+<span class="ln">            pistas[i].actualizar(cajas[j])</span>
+<span class="ln">        pistas += [Pista(c) for j, c in enumerate(cajas) if j not in usadas]</span>
+<span class="ln">        pistas = [p for p in pistas if p.sin_ver &lt;= (MAX_EDAD if p.confirmada else 0)]</span>
+<span class="ln">    tiempo["seguimiento"] += time.time() - t</span>
+<span class="ln"></span>
+<span class="ln">    t = time.time()                                                  # 4) conteo de cruces</span>
+<span class="ln">    for p in pistas:</span>
+<span class="ln">        if not p.confirmada:</span>
+<span class="ln">            continue</span>
+<span class="ln">        dist = p.centro[0] - linea_x</span>
+<span class="ln">        lado = 1 if dist &gt;= 2 else -1 if dist &lt;= -2 else 0           # histéresis de 2 px</span>
+<span class="ln">        if lado and p.lado and lado != p.lado:</span>
+<span class="ln">            cruces["derecha" if lado &gt; 0 else "izquierda"] += 1</span>
+<span class="ln">        if lado:</span>
+<span class="ln">            p.lado = lado</span>
+<span class="ln">    tiempo["conteo"] += time.time() - t</span>
+<span class="ln">    n += 1</span>
+<span class="ln"></span>
+<span class="ln">    if ventana:</span>
+<span class="ln">        vista = cuadro.copy()</span>
+<span class="ln">        cv2.line(vista, (linea_x, 0), (linea_x, vista.shape[0] - 1), (0, 220, 255), 1)</span>
+<span class="ln">        for p in pistas:</span>
+<span class="ln">            x, y, w, h = p.caja</span>
+<span class="ln">            cv2.rectangle(vista, (int(x), int(y)), (int(x + w), int(y + h)), (255, 160, 0) if p.confirmada else (150, 150, 150), 1)</span>
+<span class="ln">            if p.confirmada:</span>
+<span class="ln">                cv2.putText(vista, f"#{p.id}", (int(x), int(y) - 3), cv2.FONT_HERSHEY_SIMPLEX, 0.4, (255, 255, 255), 1)</span>
+<span class="ln">        cv2.putText(vista, f"derecha {cruces['derecha']}  izquierda {cruces['izquierda']}", (5, 14), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (0, 255, 255), 1)</span>
+<span class="ln">        cv2.imshow("app (q para salir)", cv2.resize(vista, None, fx=2, fy=2, interpolation=cv2.INTER_NEAREST))</span>
+<span class="ln">        if cv2.waitKey(1) &amp; 0xFF == ord("q"):</span>
+<span class="ln">            break</span>
+<span class="ln"></span>
+<span class="ln">total = time.time() - t_inicio</span>
+<span class="ln">cv2.destroyAllWindows()</span>
+<span class="ln">print(f"{n} cuadros en {total:.1f} s ({n / total:.1f} cuadros por segundo); detección cada {cada} cuadro(s)")</span>
+<span class="ln">for etapa, s in tiempo.items():</span>
+<span class="ln">    print(f"  {etapa:12s} {1000 * s / n:6.1f} ms por cuadro")</span>
+<span class="ln">print(f"Cruzaron la línea x = {linea_x}: {cruces['derecha']} hacia la derecha, {cruces['izquierda']} hacia la izquierda")</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 118 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><ol class="steps" start="3" style="counter-reset:st 2"><li><span>Ejecútalo con el video de la mesa y con distintos valores. Cada ejecución imprime el tiempo por etapa y el conteo. Con <code>--sin-ventana</code> corre sin abrir ninguna ventana:</span></li></ol><div class="cmds"><div class="cmd-panel" data-so="win mac linux"><p class="cmd-nota">Windows, macOS y Linux</p><div class="cmd-l"><code>python app.py video</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python app.py video 0.25</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python app.py video --cada 3</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python app.py video --cada 6</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python app.py 0</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps" start="4" style="counter-reset:st 3"><li><span>Con la última línea usas tu cámara. La línea de conteo queda en el centro de la imagen; atraviésala con un objeto de tu escritorio y mira el conteo. Los parámetros del seguimiento de <code>seguir.py</code> están en píxeles del video de la mesa (320 × 240): con una cámara de 640 × 480 los objetos se mueven más píxeles por cuadro, y quizá debas subir <code>SIGMA_ACEL</code>.</span></li></ol><p><b>Qué observar:</b> con ultralytics 8.4.233 y los valores iniciales (confianza 0,15) el video da <b>2 hacia la derecha y 1 hacia la izquierda</b>, con la detección como casi todo el tiempo (en el equipo de prueba, unos 117 ms de unos 120 por cuadro, 8 cuadros por segundo; el seguimiento cuesta cerca de 1 ms y el conteo nada). Con <code>--cada 3</code> el conteo no cambia y el tiempo medio baja a unos 46 ms de detección por cuadro, unos 20 cuadros por segundo. Con <code>--cada 6</code> el conteo se pierde (0 y 0), como en el laboratorio, donde ya se pierde desde <code>cada 4</code>. Con confianza 0,25 el conteo baja a 1 y 1: una de las fichas que van a la derecha puntúa por debajo de ese umbral cuando está en movimiento y su pista nunca se confirma. Es la misma lección del capítulo 8: el umbral es una decisión, y se escoge con datos del lugar.</p></div></section>
+<section><h2>Correr en el dispositivo: WebGPU, cuantización y modelos pequeños</h2><div class="analogia"><b>Imagínalo así</b><p>Mudarse de una casa grande a un departamento. Hay que decidir qué te llevas (un modelo más pequeño), si guardas las cosas en cajas más compactas (cuantizar) y si usas los muebles que ya trae el departamento (la tarjeta gráfica del equipo). Lo que no cabe se queda atrás.</p></div><div class="prose"><p>Correr un modelo en el propio equipo, en lugar de mandar la imagen a un servidor, tiene tres ventajas: la <b>privacidad</b> (la imagen no sale de ahí, y eso lo cambia todo cuando hay personas), la <b>latencia</b> (<i>latency</i>: el tiempo entre que llega la imagen y sale la respuesta, sin ir y volver por la red) y el <b>costo</b> (no hay que pagar por cada imagen procesada). Tiene también un precio: el equipo tiene memoria y potencia limitadas, y el modelo hay que adelgazarlo.</p><p>Hay cuatro palancas, de la más barata a la más cara en esfuerzo:</p><ol class="steps"><li><span><b>Hacer menos trabajo</b>: detectar solo cada N cuadros y dejar que el filtro de Kalman prediga el resto, o reducir la imagen a la mitad. Es lo que muestran los laboratorios, y no cuesta entrenar nada.</span></li><li><span><b>Usar un modelo más pequeño</b>: la familia YOLO11 tiene un modelo «nano» de 2,6 millones de parámetros (5,4 MB) y otros mucho más grandes; el pequeño es menos preciso pero corre en un celular.</span></li><li><span><b>Cuantizar</b> el modelo (más abajo).</span></li><li><span><b>Usar la tarjeta gráfica</b> del equipo. Una GPU (<i>graphics processing unit</i>) hace miles de cuentas a la vez, y las redes son justamente eso: miles de multiplicaciones iguales.</span></li></ol></div><figure class="fig fig-comparacion" id="11-diagrama-2"><div class="lienzo"><svg viewBox="0 0 920 430" style="min-width:880px" role="img" aria-label="Cuánto tarda la tubería según lo que se cambie. Arriba, el detector clásico en el navegador, en milisegundos por cuadro: con todo en 17,3; con media resolución en 5,6; detectando cada 3 cuadros en 5,0; con el preproceso de suavizado en 19,2; todos dan el conteo correcto de 2 a la derecha y 1 a la izquierda. Abajo, YOLO11 nano en una CPU de escritorio: 117 milisegundos por cuadro, unos 8 cuadros por segundo, y con detección cada 3 cuadros 46 milisegundos, unos 20 cuadros por segundo, con el mismo conteo. Detectar cada 4 cuadros o más espaciado pierde el conteo. La línea marca el presupuesto de 67 milisegundos de los 15 cuadros por segundo." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="a11d2-fl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">MILISEGUNDOS POR CUADRO: LA DETECCIÓN ES EL COSTO, Y SE REDUCE SIN PERDER EL CONTEO</text>
+<text x="20" y="52" class="t t-b t-s" text-anchor="start">Detector clásico en el navegador (laboratorio de este capítulo)</text>
+<text x="260" y="79" class="t t-s" text-anchor="end">Todo, tal cual</text>
+<rect x="270" y="64" width="89.96" height="22" class="c-tra" style="stroke-width:1.2"/>
+<text x="367.96" y="79" class="t t-s t-b" text-anchor="start">17,3 ms</text>
+<text x="437.96" y="79" class="t t-s t-m" text-anchor="start">2 → y 1 ←</text>
+<text x="260" y="109" class="t t-s" text-anchor="end">Media resolución</text>
+<rect x="270" y="94" width="29.12" height="22" class="c-tra" style="stroke-width:1.2"/>
+<text x="307.12" y="109" class="t t-s t-b" text-anchor="start">5,6 ms</text>
+<text x="377.12" y="109" class="t t-s t-m" text-anchor="start">2 → y 1 ←</text>
+<text x="260" y="139" class="t t-s" text-anchor="end">Detectar cada 3 cuadros</text>
+<rect x="270" y="124" width="26" height="22" class="c-tra" style="stroke-width:1.2"/>
+<text x="304" y="139" class="t t-s t-b" text-anchor="start">5,0 ms</text>
+<text x="374" y="139" class="t t-s t-m" text-anchor="start">2 → y 1 ←</text>
+<text x="260" y="169" class="t t-s" text-anchor="end">Suavizar antes de detectar</text>
+<rect x="270" y="154" width="99.84" height="22" class="c-tra" style="stroke-width:1.2"/>
+<text x="377.84" y="169" class="t t-s t-b" text-anchor="start">19,2 ms</text>
+<text x="447.84" y="169" class="t t-s t-m" text-anchor="start">2 → y 1 ←</text>
+<path d="M618.4 58L618.4 190" class="ln ln-d" style="stroke:var(--warm);stroke-width:2"/>
+<text x="624.4" y="70" class="t t-xs t-b" text-anchor="start">presupuesto 67 ms</text>
+<text x="20" y="222" class="t t-b t-s" text-anchor="start">YOLO11 nano en una CPU de escritorio (app.py de este capítulo)</text>
+<text x="260" y="251" class="t t-s" text-anchor="end">Detectar en cada cuadro</text>
+<rect x="270" y="236" width="397.8" height="22" class="c-red" style="stroke-width:1.2"/>
+<text x="675.8" y="251" class="t t-s t-b" text-anchor="start">117 ms</text>
+<text x="729.8" y="251" class="t t-s t-m" text-anchor="start">≈ 8 cuadros/s · 2 → y 1 ←</text>
+<text x="260" y="281" class="t t-s" text-anchor="end">Detectar cada 3 cuadros</text>
+<rect x="270" y="266" width="156.4" height="22" class="c-red" style="stroke-width:1.2"/>
+<text x="434.4" y="281" class="t t-s t-b" text-anchor="start">46 ms</text>
+<text x="509.8" y="281" class="t t-s t-m" text-anchor="start">≈ 20 cuadros/s · 2 → y 1 ←</text>
+<path d="M497.8 230L497.8 300" class="ln ln-d" style="stroke:var(--warm);stroke-width:2"/>
+<text x="503.8" y="230" class="t t-xs t-b" text-anchor="start">67 ms</text>
+<rect x="20" y="322" width="880" height="88" rx="6" class="caja"/>
+<text x="36" y="344" class="t t-b t-s" text-anchor="start">Palancas, de la más barata a la más cara:</text>
+<text x="36" y="364" class="t t-s" text-anchor="start">1) detectar cada N cuadros y dejar que el filtro de Kalman prediga (con N = 6 el conteo se pierde);</text>
+<text x="36" y="382" class="t t-s" text-anchor="start">2) reducir la imagen o usar un modelo más pequeño; 3) cuantizar el modelo (siguiente figura);</text>
+<text x="36" y="400" class="t t-s" text-anchor="start">4) usar la tarjeta gráfica (GPU), también desde el navegador con WebGPU.</text>
+</svg></div><figcaption><b>Cuánto tarda la tubería según lo que se cambie.</b> Arriba, el detector clásico del laboratorio: 17,3 ms con todo, 5,6 con media resolución, 5,0 detectando cada 3 cuadros y 19,2 con suavizado; los cuatro cuentan 2 → y 1 ←. Abajo, YOLO11 nano en una CPU (<i>central processing unit</i>, el procesador central) de escritorio: 117 ms por cuadro (unos 8 cuadros por segundo) y 46 ms detectando cada 3 (unos 20), con el mismo conteo. La línea roja es el presupuesto de 67 ms de 15 cuadros por segundo.</figcaption></figure><div class="prose"><p>La <b>cuantización</b> (<i>quantization</i>) consiste en guardar los parámetros del modelo con menos bits. Un parámetro entrenado suele ser un número de 32 bits (4 bytes, <i>float32</i>); pasarlo a 16 bits (2 bytes) o a un entero de 8 bits (1 byte) reduce el tamaño del modelo y, en equipos con hardware para enteros, acelera la cuenta. El archivo de YOLO11 nano pesa 5,4 MB, que cuadra con 2,6 millones de parámetros a 2 bytes cada uno (5,2 MB); en 8 bits serían unos 2,6 MB. A cambio de menos tamaño, cada peso se redondea: un peso de 0,37 se guarda como un entero y se recupera como 0,3717. El error por peso es pequeño y casi siempre no se nota, pero hay que comprobarlo: se mide el AP del capítulo 8 antes y después de cuantizar, con datos propios. El esquema de enteros de 8 bits para correr redes en celulares es el de Jacob y otros (2017), en la sección de lecturas.</p></div><figure class="fig fig-esquema" id="11-diagrama-3"><div class="lienzo"><svg viewBox="0 0 900 400" style="min-width:860px" role="img" aria-label="Cuantización de un modelo. Cada parámetro de un modelo con 2,6 millones de parámetros puede guardarse en 4 bytes (float32, unos 10,5 megabytes), en 2 bytes (float16, unos 5,2 megabytes, lo que pesa el archivo de YOLO11 nano) o en 1 byte (entero de 8 bits, unos 2,6 megabytes). Para pasar a enteros de 8 bits se elige una escala: con pesos entre menos 0,8 y 0,8, la escala es 0,8 dividido 127, unos 0,0063; el peso 0,37 se guarda como el entero 59, y al recuperarlo vale 0,3717, con un error de 0,0017." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="a11d3-fl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">CUANTIZAR: GUARDAR CADA PARÁMETRO CON MENOS BITS</text>
+<text x="20" y="52" class="t t-b t-s" text-anchor="start">Un modelo de 2,6 millones de parámetros ocupa:</text>
+<text x="20" y="84" class="t t-b" text-anchor="start">float32</text>
+<text x="20" y="102" class="t t-xs t-m" text-anchor="start">4 bytes por parámetro</text>
+<rect x="150" y="68" width="378" height="30" class="c-tra" style="stroke-width:1.2"/>
+<text x="538" y="88" class="t t-b t-s" text-anchor="start">10,5 MB</text>
+<text x="608" y="88" class="t t-s t-m" text-anchor="start">el formato de entrenamiento</text>
+<text x="20" y="136" class="t t-b" text-anchor="start">float16</text>
+<text x="20" y="154" class="t t-xs t-m" text-anchor="start">2 bytes por parámetro</text>
+<rect x="150" y="120" width="187.2" height="30" class="c-fis" style="stroke-width:1.2"/>
+<text x="347.2" y="140" class="t t-b t-s" text-anchor="start">5,2 MB</text>
+<text x="417.2" y="140" class="t t-s t-m" text-anchor="start">lo que pesa el archivo de YOLO11 nano (5,4 MB)</text>
+<text x="20" y="188" class="t t-b" text-anchor="start">int8</text>
+<text x="20" y="206" class="t t-xs t-m" text-anchor="start">1 byte por parámetro</text>
+<rect x="150" y="172" width="93.6" height="30" class="c-enl" style="stroke-width:1.2"/>
+<text x="253.6" y="192" class="t t-b t-s" text-anchor="start">2,6 MB</text>
+<text x="323.6" y="192" class="t t-s t-m" text-anchor="start">4 veces menos que float32</text>
+<rect x="20" y="236" width="860" height="130" rx="6" class="caja"/>
+<text x="36" y="260" class="t t-b t-s" text-anchor="start">Cómo se pasa un peso a un entero de 8 bits (cuantización lineal):</text>
+<text x="36" y="282" class="t t-s t-mono" text-anchor="start">escala = mayor valor / 127 = 0,8 / 127 = 0,0063</text>
+<text x="36" y="302" class="t t-s t-mono" text-anchor="start">entero = redondear(peso / escala):  0,37 / 0,0063 = 58,7  →  59</text>
+<text x="36" y="322" class="t t-s t-mono" text-anchor="start">al recuperar:  59 × 0,0063 = 0,3717  (error 0,0017)</text>
+<text x="36" y="346" class="t t-s t-m" text-anchor="start">El error por peso es chico y casi siempre no se nota; por eso se mide el AP antes y después, con datos propios.</text>
+</svg></div><figcaption><b>Cuantizar.</b> Un modelo de 2,6 millones de parámetros ocupa unos 10,5 MB en float32, 5,2 MB en float16 y 2,6 MB en enteros de 8 bits. Para pasar un peso a entero se elige una escala (0,8 / 127 = 0,0063): el peso 0,37 se guarda como 59 y se recupera como 0,3717, con un error de 0,0017.</figcaption></figure><div class="prose"><p>En el navegador, la pieza que faltaba era la tarjeta gráfica. <b>WebGPU</b> es la interfaz que permite a una página web usar la GPU del equipo para cálculo general, y no solo para dibujar. Chrome y Edge la incluyeron en mayo de 2023 (versión 113), Firefox en julio de 2025 (versión 141, primero en Windows) y Safari en septiembre de 2025 (versión 26). Sobre ella hay bibliotecas que corren modelos ya entrenados en el navegador, de modo que una app puede detectar objetos con la cámara del lector sin servidor y sin enviar nada: <b>ONNX Runtime Web</b> ejecuta modelos en ONNX (<i>Open Neural Network Exchange</i>), un formato abierto para intercambiar redes entre bibliotecas; <b>TensorFlow.js</b> es la biblioteca de Google para entrenar y correr redes en JavaScript; <b>MediaPipe</b> es el conjunto de soluciones ya hechas de Google (manos, caras, objetos) que también corre en la página; y <b>Transformers.js</b> lleva al navegador los modelos de la biblioteca Transformers de Hugging Face. Cómo se programa la GPU por dentro (WebGPU y CUDA) se explica en el curso de <a href="https://aaramirez.github.io/computacion-paralela/09-cuda-y-webgpu.html" target="_blank" rel="noopener">Computación paralela</a>, y servir modelos en producción, con servidores, colas y balanceo de carga, en el de <a href="https://aaramirez.github.io/mlops/05-servir-modelos.html" target="_blank" rel="noopener">IA en producción</a>.</p></div></section>
+<section><h2>Evaluar con datos propios: luz, ángulo y fondos que no vio el modelo</h2><div class="analogia"><b>Imagínalo así</b><p>Un alumno que saca 10 en el examen que ensayó en clase y se hunde con otro examen de la misma materia. El primero mide cuánto memorizó; el segundo, cuánto aprendió. Un detector se evalúa con el segundo: con imágenes que no vio, del lugar donde va a trabajar.</p></div><div class="prose"><p>El capítulo 8 midió el detector con la métrica correcta (precisión, exhaustividad, AP) pero con datos fáciles: la misma mesa, la misma luz, el mismo fondo con los que se calibró. Un sistema que va a funcionar en otro lugar necesita otra pregunta: <b>¿cuánto baja la precisión cuando cambian las condiciones?</b> Los cambios típicos son la <b>luz</b> (más o menos intensa, con sombras, de día o de noche), el <b>fondo</b> (cuando se parece al objeto, el detector no distingue), el <b>ángulo</b> y la distancia de la cámara, y el <b>ruido</b> del sensor. En visión por computador esto se llama <b>cambio de dominio</b> (<i>domain shift</i>): el sistema se entrenó o se calibró en un dominio y se usa en otro.</p><p>Los datos del lugar son lo único que sirve para medirlo. El flujo es el mismo del final del capítulo 8: juntar imágenes del lugar real (en distintos momentos del día), anotarlas, <b>separar</b> un conjunto de prueba que nunca se use para ajustar nada, y calcular precisión, exhaustividad y AP <b>por condición</b>: de día y de noche, con la cámara limpia y con el vidrio empañado. Un solo número promedio esconde la condición en que el sistema falla justo cuando importa.</p><p>El laboratorio siguiente lo hace con el detector de la app. Cambia la luz, el fondo y el ruido del video y mira el AP con 8 cuadros. Con la luz de siempre, el AP del paño es 1,0; con luz 0,2 es 0,51, y sobre madera clara 0,00. Recalibrar el umbral de color con datos del lugar recupera mucho de lo perdido en el paño, pero no es gratis: en la madera con mucha luz, la calibración nueva empeora el resultado.</p></div><div class="lab" id="11-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Cambia la luz y el fondo de un video de prueba y mira cuánto baja la precisión del detector</h3></div><p class="hint">El detector de la app sobre el video de muestra con la luz, el fondo y el ruido que elijas. A la izquierda, un cuadro con las cajas (verdes: aciertos; naranjas: falsas; punteadas: objetos perdidos); a la derecha, la curva del AP contra la luz para los dos fondos, que se dibuja al pulsar el botón de barrido. Con la luz de siempre el detector acierta los diez objetos (en el cuadro 70 con una falsa, que aparece como caja naranja). Prueba «Poca luz»: pierde la ficha verde. Prueba «Madera clara»: pierde las dos monedas doradas, M2 y M5, que se parecen al color de la mesa. Después baja la «distancia de color al fondo» (la calibración) de 40 a 20 y mira qué recupera y qué empeora.</p><style>
+[id="11-lab-2"] .v112-par{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:12px;align-items:start}
+[id="11-lab-2"] .v112-par figure{margin:0;display:grid;gap:4px}
+[id="11-lab-2"] .v112-par figcaption{font:600 .78rem var(--f-display);color:var(--muted)}
+[id="11-lab-2"] .v112-par canvas{width:100%;max-width:640px;height:auto;display:block;border-radius:8px;border:1px solid var(--line);background:var(--paper)}
+[id="11-lab-2"] #v112-img{image-rendering:pixelated}
+@media (max-width:700px){[id="11-lab-2"] .v112-par{grid-template-columns:minmax(0,1fr)}}
+</style>
+<div class="opciones">
+  <label>Fondo de la mesa
+    <select id="v112-fondo"><option value="pano" selected>Paño oscuro (el de siempre)</option><option value="madera">Madera clara con vetas</option></select>
+  </label>
+</div>
+<div class="ctls">
+  <label class="ctl">Luz (1 = la de siempre) <output id="v112-l-o">1,00</output><input id="v112-l" type="range" min="0.2" max="1.6" step="0.05" value="1"></label>
+  <label class="ctl">Ruido del sensor (desviación en niveles de gris) <output id="v112-r-o">4</output><input id="v112-r" type="range" min="0" max="40" step="1" value="4"></label>
+  <label class="ctl">Umbral de confianza <output id="v112-c-o">0,50</output><input id="v112-c" type="range" min="0.1" max="1" step="0.01" value="0.5"></label>
+  <label class="ctl">Distancia de color al fondo (la «calibración» del detector) <output id="v112-d-o">40</output><input id="v112-d" type="range" min="10" max="100" step="5" value="40"></label>
+  <label class="ctl">Cuadro del video <output id="v112-k-o">70</output><input id="v112-k" type="range" min="0" max="149" step="1" value="70"></label>
+</div>
+<div class="btns">
+  <button type="button" id="v112-barrer">Medir con 8 cuadros y barrer la luz de 0,2 a 1,6 en los dos fondos</button>
+  <button type="button" id="v112-p1">Poca luz (0,4)</button>
+  <button type="button" id="v112-p2">Mucha luz (1,5)</button>
+  <button type="button" id="v112-p3">Madera clara</button>
+  <button type="button" id="v112-p0">Volver a lo de siempre</button>
+</div>
+<div class="v112-par">
+  <figure><canvas id="v112-img" width="320" height="240" role="img" aria-label="Un cuadro del video con la luz y el fondo elegidos, y las cajas del detector: verdes las que aciertan, naranjas las falsas, punteadas las que faltan"></canvas><figcaption>El cuadro con tu luz y tu fondo. Cajas verdes: aciertos; naranjas: falsas; punteadas: objetos que no encontró.</figcaption></figure>
+  <figure><canvas id="v112-curva" width="320" height="240" role="img" aria-label="Curva del AP del detector contra la luz, para el paño oscuro y para la madera clara; se dibuja al pulsar el botón de barrido"></canvas><figcaption>AP del detector (eje vertical) según la luz, para los dos fondos. Se dibuja al pulsar el botón de arriba.</figcaption></figure>
+</div>
+<div class="readout" id="v112-out" aria-live="polite"></div>
+<p class="hint">Es el detector clásico del capítulo 8, el mismo de la app, con condiciones que no vio cuando se calibró (la distancia de 40 se eligió con el paño y la luz de siempre). Con luz 0,4 pierde la ficha verde, que se acerca al color del paño; con 0,2 el AP baja a 0,51 sobre paño y a 0,00 sobre madera. Baja la «distancia de color al fondo» a 20 y a luz 0,2 el AP del paño vuelve a 0,93: recalibrar con datos del lugar recupera lo perdido. Sobre madera clara, con la luz de siempre, el AP es 0,83: pierde las dos monedas doradas, M2 y M5, porque se parecen al color de la mesa. Sube el ruido a 30 y con luz 0,4 el AP del paño baja a 0,86. El barrido mide 8 cuadros del video en cada punto. La conclusión no es que el detector sea malo, sino que se evaluó en un lugar y falla en otro: hay que medir con datos del lugar donde va a funcionar.</p></div><figure class="fig fig-esquema" id="11-diagrama-4"><div class="lienzo"><svg viewBox="0 0 920 460" style="min-width:880px" role="img" aria-label="El AP del detector contra la luz, medido en el laboratorio con 8 cuadros del video. Con la calibración de siempre sobre el paño oscuro, el AP es 0,51 con luz 0,2, 0,94 con 0,4 y 1,0 desde 0,6. Sobre madera clara es 0,00 con luz 0,2, 0,41 con 0,4, 0,77 con 0,6 y 0,83 con 1,0. Recalibrando la distancia de color de 40 a 20, el paño sube a 0,93 con luz 0,2 y la madera a 0,36, 0,77 y 0,89 con luz 0,2, 0,4 y 0,6, pero con luz 1,2 la madera baja a 0,73." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="a11d4-fl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">EL MISMO DETECTOR, EN OTRO LUGAR: AP SEGÚN LA LUZ Y EL FONDO</text>
+<path d="M70 380L600 380" class="ln ln-d" style="opacity:.4"/>
+<text x="62" y="384" class="t t-xs t-m" text-anchor="end">0,00</text>
+<path d="M70 298L600 298" class="ln ln-d" style="opacity:.4"/>
+<text x="62" y="302" class="t t-xs t-m" text-anchor="end">0,25</text>
+<path d="M70 216L600 216" class="ln ln-d" style="opacity:.4"/>
+<text x="62" y="220" class="t t-xs t-m" text-anchor="end">0,50</text>
+<path d="M70 134L600 134" class="ln ln-d" style="opacity:.4"/>
+<text x="62" y="138" class="t t-xs t-m" text-anchor="end">0,75</text>
+<path d="M70 52L600 52" class="ln ln-d" style="opacity:.4"/>
+<text x="62" y="56" class="t t-xs t-m" text-anchor="end">1,00</text>
+<text x="70" y="398" class="t t-xs t-m" text-anchor="middle">0,2</text>
+<text x="145.714" y="398" class="t t-xs t-m" text-anchor="middle">0,4</text>
+<text x="221.429" y="398" class="t t-xs t-m" text-anchor="middle">0,6</text>
+<text x="297.143" y="398" class="t t-xs t-m" text-anchor="middle">0,8</text>
+<text x="372.857" y="398" class="t t-xs t-m" text-anchor="middle">1,0</text>
+<text x="448.571" y="398" class="t t-xs t-m" text-anchor="middle">1,2</text>
+<text x="524.286" y="398" class="t t-xs t-m" text-anchor="middle">1,4</text>
+<text x="600" y="398" class="t t-xs t-m" text-anchor="middle">1,6</text>
+<text x="335" y="420" class="t t-s t-m" text-anchor="middle">luz (1 = la de siempre)</text>
+<text x="70" y="40" class="t t-s t-m" text-anchor="start">AP (IoU 0,5)</text>
+<path d="M70 212.72L145.714 71.68L221.429 52L297.143 52L372.857 52L448.571 52L524.286 52L600 52" class="ln" style="stroke:var(--accent);stroke-width:2.4;"/>
+<circle cx="70" cy="212.72" r="3.6" class="caja" style="fill:var(--accent);stroke:var(--accent)"/>
+<circle cx="145.714" cy="71.68" r="3.6" class="caja" style="fill:var(--accent);stroke:var(--accent)"/>
+<circle cx="221.429" cy="52" r="3.6" class="caja" style="fill:var(--accent);stroke:var(--accent)"/>
+<circle cx="297.143" cy="52" r="3.6" class="caja" style="fill:var(--accent);stroke:var(--accent)"/>
+<circle cx="372.857" cy="52" r="3.6" class="caja" style="fill:var(--accent);stroke:var(--accent)"/>
+<circle cx="448.571" cy="52" r="3.6" class="caja" style="fill:var(--accent);stroke:var(--accent)"/>
+<circle cx="524.286" cy="52" r="3.6" class="caja" style="fill:var(--accent);stroke:var(--accent)"/>
+<circle cx="600" cy="52" r="3.6" class="caja" style="fill:var(--accent);stroke:var(--accent)"/>
+<path d="M70 380L145.714 245.52L221.429 127.44L297.143 127.44L372.857 107.76L448.571 74.96L524.286 88.08L600 52" class="ln" style="stroke:var(--warm);stroke-width:2.4;"/>
+<circle cx="70" cy="380" r="3.6" class="caja" style="fill:var(--warm);stroke:var(--warm)"/>
+<circle cx="145.714" cy="245.52" r="3.6" class="caja" style="fill:var(--warm);stroke:var(--warm)"/>
+<circle cx="221.429" cy="127.44" r="3.6" class="caja" style="fill:var(--warm);stroke:var(--warm)"/>
+<circle cx="297.143" cy="127.44" r="3.6" class="caja" style="fill:var(--warm);stroke:var(--warm)"/>
+<circle cx="372.857" cy="107.76" r="3.6" class="caja" style="fill:var(--warm);stroke:var(--warm)"/>
+<circle cx="448.571" cy="74.96" r="3.6" class="caja" style="fill:var(--warm);stroke:var(--warm)"/>
+<circle cx="524.286" cy="88.08" r="3.6" class="caja" style="fill:var(--warm);stroke:var(--warm)"/>
+<circle cx="600" cy="52" r="3.6" class="caja" style="fill:var(--warm);stroke:var(--warm)"/>
+<path d="M70 74.96L145.714 52L221.429 52L297.143 52L372.857 52L448.571 52L524.286 52L600 52" class="ln" style="stroke:var(--accent);stroke-width:2.4;stroke-dasharray:6 4;"/>
+<circle cx="70" cy="74.96" r="3.6" class="caja" style="fill:var(--accent);stroke:var(--accent)"/>
+<circle cx="145.714" cy="52" r="3.6" class="caja" style="fill:var(--accent);stroke:var(--accent)"/>
+<circle cx="221.429" cy="52" r="3.6" class="caja" style="fill:var(--accent);stroke:var(--accent)"/>
+<circle cx="297.143" cy="52" r="3.6" class="caja" style="fill:var(--accent);stroke:var(--accent)"/>
+<circle cx="372.857" cy="52" r="3.6" class="caja" style="fill:var(--accent);stroke:var(--accent)"/>
+<circle cx="448.571" cy="52" r="3.6" class="caja" style="fill:var(--accent);stroke:var(--accent)"/>
+<circle cx="524.286" cy="52" r="3.6" class="caja" style="fill:var(--accent);stroke:var(--accent)"/>
+<circle cx="600" cy="52" r="3.6" class="caja" style="fill:var(--accent);stroke:var(--accent)"/>
+<path d="M70 261.92L145.714 127.44L221.429 88.08L297.143 52L372.857 65.12L448.571 140.56L524.286 140.56L600 107.76" class="ln" style="stroke:var(--warm);stroke-width:2.4;stroke-dasharray:6 4;"/>
+<circle cx="70" cy="261.92" r="3.6" class="caja" style="fill:var(--warm);stroke:var(--warm)"/>
+<circle cx="145.714" cy="127.44" r="3.6" class="caja" style="fill:var(--warm);stroke:var(--warm)"/>
+<circle cx="221.429" cy="88.08" r="3.6" class="caja" style="fill:var(--warm);stroke:var(--warm)"/>
+<circle cx="297.143" cy="52" r="3.6" class="caja" style="fill:var(--warm);stroke:var(--warm)"/>
+<circle cx="372.857" cy="65.12" r="3.6" class="caja" style="fill:var(--warm);stroke:var(--warm)"/>
+<circle cx="448.571" cy="140.56" r="3.6" class="caja" style="fill:var(--warm);stroke:var(--warm)"/>
+<circle cx="524.286" cy="140.56" r="3.6" class="caja" style="fill:var(--warm);stroke:var(--warm)"/>
+<circle cx="600" cy="107.76" r="3.6" class="caja" style="fill:var(--warm);stroke:var(--warm)"/>
+<text x="630" y="70" class="t t-b t-s" text-anchor="start">Condiciones</text>
+<path d="M630 96L664 96" class="ln" style="stroke:var(--accent);stroke-width:2.4;"/>
+<text x="674" y="100" class="t t-s" text-anchor="start">paño, calibración 40</text>
+<path d="M630 122L664 122" class="ln" style="stroke:var(--warm);stroke-width:2.4;"/>
+<text x="674" y="126" class="t t-s" text-anchor="start">madera, calibración 40</text>
+<path d="M630 148L664 148" class="ln" style="stroke:var(--accent);stroke-width:2.4;stroke-dasharray:6 4;"/>
+<text x="674" y="152" class="t t-s" text-anchor="start">paño, calibración 20</text>
+<path d="M630 174L664 174" class="ln" style="stroke:var(--warm);stroke-width:2.4;stroke-dasharray:6 4;"/>
+<text x="674" y="178" class="t t-s" text-anchor="start">madera, calibración 20</text>
+<text x="630" y="222" class="t t-b t-s" text-anchor="start">Qué dice la figura</text>
+<text x="630" y="244" class="t t-s" text-anchor="start">Con la luz de siempre el paño da</text>
+<text x="630" y="261" class="t t-s" text-anchor="start">1,0: el laboratorio no muestra el</text>
+<text x="630" y="278" class="t t-s" text-anchor="start">problema. Con luz 0,2 baja a 0,51,</text>
+<text x="630" y="295" class="t t-s" text-anchor="start">y a 0,00 sobre madera. Recalibrar</text>
+<text x="630" y="312" class="t t-s" text-anchor="start">(rayas) ayuda con poca luz, pero no</text>
+<text x="630" y="329" class="t t-s" text-anchor="start">es gratis: sobre madera con mucha</text>
+<text x="630" y="346" class="t t-s" text-anchor="start">luz la calibración 20 empeora (0,73</text>
+<text x="630" y="363" class="t t-s" text-anchor="start">con luz 1,2). Son 8 cuadros.</text>
+</svg></div><figcaption><b>El mismo detector en otro lugar.</b> AP según la luz, con 8 cuadros del video, para el paño oscuro y la madera clara, con la calibración de siempre (40) y con una nueva (20). Con luz 1,0 y paño el AP es 1,0; con luz 0,2 baja a 0,51, y a 0,00 sobre madera. Recalibrar a 20 recupera el paño (0,93 con luz 0,2) pero en la madera con mucha luz empeora (0,73 con luz 1,2).</figcaption></figure><div class="prose"><p>El mismo experimento, con el detector real, es la práctica de abajo: genera la mesa con varias luces y los dos fondos y cuenta cuántos de los diez objetos encuentra YOLO11.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Mide YOLO11 con otra luz y otro fondo</h3></div><p>Sigues en la carpeta <code>vision</code>, con <code>ultralytics</code> instalado (<a href="08-deteccion-de-objetos.html">capítulo 8</a>). Este script genera la mesa del curso con cinco niveles de luz y los dos fondos (usa <code>mesa.py</code>, que ya tienes), detecta y compara con la verdad de la escena. Como YOLO11 no tiene las clases «moneda» ni «ficha», un acierto es cualquier caja que se solape con un objeto (IoU de 0,5 o más), sin mirar la clase.</p><ol class="steps"><li><span>Guarda este script como <code>robustez.py</code>:</span></li></ol><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">"""robustez.py: cuánto baja la detección de YOLO11 nano cuando cambian la luz y el fondo de la mesa (capítulo 11).</span>
+<span class="ln"></span>
+<span class="ln">Uso:  python robustez.py [confianza]</span>
+<span class="ln">Para cada fondo y cada luz genera la mesa con mesa.py, detecta y compara con la verdad (las diez cajas de la escena).</span>
+<span class="ln">Como YOLO11 no tiene las clases «moneda» ni «ficha», un acierto es cualquier caja con IoU &gt;= 0,5 con un objeto.</span>
+<span class="ln">"""</span>
+<span class="ln">import sys</span>
+<span class="ln"></span>
+<span class="ln">from ultralytics import YOLO</span>
+<span class="ln"></span>
+<span class="ln">from mesa import mesa, objetos</span>
+<span class="ln"></span>
+<span class="ln">conf = float(sys.argv[1]) if len(sys.argv) &gt; 1 else 0.25</span>
+<span class="ln">modelo = YOLO("yolo11n.pt")</span>
+<span class="ln">verdad = [(x - r, y - r, x + r, y + r) for _, _, x, y, r in objetos(None)]   # cajas (x1, y1, x2, y2)</span>
+<span class="ln"></span>
+<span class="ln"></span>
+<span class="ln">def iou(a, b):</span>
+<span class="ln">    ix = max(0, min(a[2], b[2]) - max(a[0], b[0]))</span>
+<span class="ln">    iy = max(0, min(a[3], b[3]) - max(a[1], b[1]))</span>
+<span class="ln">    inter = ix * iy</span>
+<span class="ln">    return inter / ((a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter)</span>
+<span class="ln"></span>
+<span class="ln"></span>
+<span class="ln">print(f"confianza &gt;= {conf}; la mesa tiene {len(verdad)} objetos")</span>
+<span class="ln">print(f"{'fondo':8s} {'luz':&gt;4s} {'cajas':&gt;6s} {'aciertos':&gt;9s} {'falsas':&gt;7s} {'perdidos':&gt;9s}")</span>
+<span class="ln">for madera in (False, True):</span>
+<span class="ln">    for luz in (0.2, 0.4, 0.6, 1.0, 1.5):</span>
+<span class="ln">        img = mesa(madera=madera, luz=luz)</span>
+<span class="ln">        cajas = [c.xyxy[0].tolist() for c in modelo(img, conf=conf, verbose=False)[0].boxes]</span>
+<span class="ln">        usados, aciertos = set(), 0</span>
+<span class="ln">        for c in cajas:</span>
+<span class="ln">            mejor = max(range(len(verdad)), key=lambda k: -1 if k in usados else iou(c, verdad[k]))</span>
+<span class="ln">            if mejor not in usados and iou(c, verdad[mejor]) &gt;= 0.5:</span>
+<span class="ln">                usados.add(mejor)</span>
+<span class="ln">                aciertos += 1</span>
+<span class="ln">        print(f"{'madera' if madera else 'paño':8s} {luz:4.1f} {len(cajas):6d} {aciertos:9d} {len(cajas) - aciertos:7d} {len(verdad) - aciertos:9d}")</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 37 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><ol class="steps" start="2" style="counter-reset:st 1"><li><span>Ejecútalo con la confianza de siempre y bajándola:</span></li></ol><div class="cmds"><div class="cmd-panel" data-so="win mac linux"><p class="cmd-nota">Windows, macOS y Linux</p><div class="cmd-l"><code>python robustez.py</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python robustez.py 0.1</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps" start="3" style="counter-reset:st 2"><li><span>Prueba con una foto tuya de tu escritorio, sin personas, a distintas horas del día, con la misma cámara: pásasela a <code>detectar.py</code> del capítulo 8 y mira cuántos objetos reconoce cada vez.</span></li></ol><p><b>Qué observar:</b> con ultralytics 8.4.233 y confianza 0,25, sobre el paño con la luz de siempre YOLO11 encuentra 9 de los 10 objetos (la taza vista desde arriba no la reconoce); con luz 0,6 encuentra 7, con 0,4 y 0,2 ninguno, y con luz 1,5 solo 6, porque la imagen se satura. Sobre la madera clara encuentra 6 con luz 1,0, 2 con 0,6 y ninguno con 0,4 o menos. Bajar la confianza a 0,1 recupera parte (paño con luz 0,4: 4 aciertos, y 9 con 0,6), pero no con luz 0,2. Moraleja: aquí ninguna de las condiciones es exótica; un detector bueno en promedio puede dejar de servir con una luz o un fondo que nadie imaginó, y solo se sabe midiendo.</p></div></section>
+<section><h2>Fallos típicos y ataques adversariales</h2><div class="prose"><p>Los fallos de una app de visión se repiten tanto que conviene tener una lista para revisar:</p><ul><li><b>Cambio de luz o de cámara</b>: lo que acabas de medir.</li><li><b>Objetos que el modelo no conoce</b>: el detector nombra lo más parecido que sabe. Las monedas de la mesa son «pelotas» y la taza es una «señal de alto» con 0,02 de confianza (capítulo <a href="08-deteccion-de-objetos.html">8</a>).</li><li><b>Oclusiones</b>: un objeto parcialmente tapado puntúa bajo; dos objetos que se tocan pueden fundirse en una caja (como M4 y M5 en el capítulo <a href="07-segmentacion.html">7</a>).</li><li><b>Objetos muy chicos o muy lejanos</b>: tienen pocos píxeles, y por debajo de cierto tamaño ningún detector acierta.</li><li><b>Fondos que se parecen al objeto</b>: camuflaje, o un cartel con la foto de un objeto, que el detector toma por el objeto.</li><li><b>Datos de entrenamiento sesgados</b>: el modelo aprende lo que se le mostró; si faltaron casos, falla en esos casos (sección siguiente).</li><li><b>Errores de la tubería</b>: identidades que se intercambian al cruzarse, cuentas dobles o conteos que se pierden (capítulo <a href="10-seguimiento.html">10</a>).</li></ul><p>Un grupo aparte son los <b>ataques adversariales</b> (<i>adversarial attacks</i>): entradas diseñadas a propósito para engañar al modelo. En 2013, Szegedy y otros observaron que una pequeña alteración, invisible al ojo, podía hacer que una red clasificara mal una imagen. Goodfellow y otros (2014) mostraron un método rápido para fabricarla: sumar a la imagen un ruido de tamaño 0,007 (en una escala de 0 a 1), calculado a partir del gradiente de la red. Una foto que la red clasificaba como «panda» con 57,7 % de confianza pasó a «gibón» con 99,3 %, sin que una persona vea la diferencia. La alteración no tiene que ser digital: Brown y otros (2017) diseñaron un <b>parche adversarial</b> (<i>adversarial patch</i>) que se puede imprimir y poner junto a un objeto, y que hace que el clasificador ignore lo demás; Eykholt y otros (2018; en arXiv desde 2017) lograron, con alteraciones físicas sobre una señal de alto, que clasificadores de señales de tránsito la leyeran como otra.</p><p>No existe una defensa completa. Lo que se hace es reducir el riesgo: <b>no dar al atacante acceso al modelo</b> ni a sus puntuaciones, <b>no confiar en un solo modelo ni en una sola cámara</b> para decisiones de seguridad, <b>dejar a una persona en el circuito</b> cuando un error cuesta caro y <b>registrar y revisar</b> los casos en que el sistema duda o cambia de opinión. Para una app que cuenta objetos en una puerta, un ataque no es el primer riesgo; para un sistema que decide quién entra a un edificio o que conduce un vehículo, sí.</p></div></section>
+<section><h2>Cámaras y personas: reconocimiento facial, vigilancia y sesgo</h2><div class="prose"><p>Hasta aquí la app cuenta <b>objetos</b>. Cuando en la imagen hay <b>personas</b>, el problema cambia de naturaleza: una cámara con visión por computador puede identificar quién es cada una, seguir sus movimientos, inferir su estado de ánimo o armar un registro de dónde estuvo. Eso es distinto de contar cuántas cruzaron una puerta.</p><p>El <b>reconocimiento facial</b> (<i>face recognition</i>) compara una cara con una base de caras conocidas para decir de quién es (identificación) o si es quien dice ser (verificación). Es una de las aplicaciones más medidas y más controvertidas de la visión por computador, por dos razones.</p><p>La primera es el <b>sesgo</b> (<i>bias</i>). En 2018, el estudio <i>Gender Shades</i> (Buolamwini y Gebru) evaluó tres sistemas comerciales de clasificación de género sobre un conjunto equilibrado por género y tono de piel: el error llegaba a 34,7 % en mujeres de piel oscura y era de 0,8 % como máximo en hombres de piel clara. En 2019, el Instituto Nacional de Estándares y Tecnología de los Estados Unidos (<i>National Institute of Standards and Technology</i>, NIST) midió 189 algoritmos de reconocimiento facial, casi todos comerciales, y encontró que la tasa de falsos positivos variaba, entre grupos demográficos, con frecuencia en factores de 10 hasta más de 100. Las diferencias vienen de los datos de entrenamiento (que representan peor a algunos grupos), de las condiciones de captura y del propio algoritmo, y por eso la receta de la sección anterior vale doble: medir <b>por grupo</b>, con datos del lugar, y no solo el promedio.</p><p>La segunda razón es el <b>uso</b>. Un falso positivo en un conteo de objetos es una cuenta mal hecha; en reconocimiento facial usado por la autoridad o por una empresa puede ser una persona detenida, rechazada o vigilada por error. La <b>vigilancia</b> masiva cambia además cómo se comportan las personas. Por eso muchas leyes regulan o limitan estos usos. El <a href="https://www.boe.es/buscar/doc.php?id=DOUE-L-2024-81079" target="_blank" rel="noopener">Reglamento (UE) 2024/1689</a>, la ley europea de inteligencia artificial, prohíbe en su artículo 5, apartado 1, letra h, el uso de sistemas de identificación biométrica remota «en tiempo real» en espacios de acceso público <b>con fines de aplicación de la ley</b> (la policía, por ejemplo), salvo excepciones tasadas: la búsqueda de víctimas de delitos graves, la prevención de una amenaza inminente y la localización de sospechosos de delitos graves. Otros usos del reconocimiento facial no caen en esa prohibición, pero pueden ser de alto riesgo o quedar bajo otras reglas, como las de protección de datos. Las normas varían de un país a otro y cambian; antes de instalar una cámara con personas en la imagen, consulta la ley de protección de datos personales de tu país.</p></div><figure class="fig fig-flujo" id="11-diagrama-5"><div class="lienzo"><svg viewBox="0 0 920 480" style="min-width:880px" role="img" aria-label="Preguntas antes de poner una cámara. Primera: ¿hay personas en la imagen? Si no, la pregunta es qué datos se guardan y dónde. Si sí, segunda: ¿hace falta saber quién es cada una? Si basta contar o medir un flujo, se procesa en el equipo, se descarta la imagen y se guarda solo el número. Si hace falta saber quién es, es reconocimiento facial: exige un motivo legal, consentimiento o autorización, una evaluación de sesgo con datos del lugar, una persona que revise cada decisión importante y, en algunos usos y lugares, está prohibido." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="a11d5-fl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">CÁMARAS Y PERSONAS: TRES PREGUNTAS ANTES DE INSTALAR</text>
+<rect x="300" y="44" width="320" height="52" rx="6" class="c-tra"/>
+<text x="460" y="66" class="t t-b" text-anchor="middle">¿Hay personas en la imagen?</text>
+<text x="460" y="84" class="t t-xs t-m" text-anchor="middle">(o algo que las identifica: patentes, uniformes)</text>
+<path d="M380 97L220 140" class="ln" marker-end="url(#a11d5-fl)"/>
+<text x="280" y="124" class="t t-s t-b" text-anchor="end">no</text>
+<path d="M540 97L680 140" class="ln" marker-end="url(#a11d5-fl)"/>
+<text x="640" y="124" class="t t-s t-b" text-anchor="start">sí</text>
+<rect x="40" y="142" width="360" height="92" rx="6" class="c-fis"/>
+<text x="220" y="166" class="t t-b t-s" text-anchor="middle">Datos del lugar, no de personas</text>
+<text x="220" y="188" class="t t-xs" text-anchor="middle">Aun así: ¿qué se guarda, cuánto tiempo</text>
+<text x="220" y="203" class="t t-xs" text-anchor="middle">y quién lo puede ver? Mide con datos</text>
+<text x="220" y="218" class="t t-xs" text-anchor="middle">del lugar (luz, fondo, ángulo).</text>
+<rect x="520" y="142" width="380" height="52" rx="6" class="c-red"/>
+<text x="710" y="164" class="t t-b t-s" text-anchor="middle">¿Hace falta saber QUIÉN es cada una?</text>
+<text x="710" y="182" class="t t-xs t-m" text-anchor="middle">o basta con contar, medir un flujo, una fila</text>
+<path d="M620 195L520 240" class="ln" marker-end="url(#a11d5-fl)"/>
+<text x="560" y="222" class="t t-s t-b" text-anchor="end">no</text>
+<path d="M800 195L800 240" class="ln" marker-end="url(#a11d5-fl)"/>
+<text x="810" y="222" class="t t-s t-b" text-anchor="start">sí</text>
+<rect x="300" y="242" width="340" height="130" rx="6" class="c-enl"/>
+<text x="470" y="264" class="t t-b t-s" text-anchor="middle">Contar sin identificar</text>
+<text x="470" y="286" class="t t-xs" text-anchor="middle">Procesar en el equipo y descartar la imagen:</text>
+<text x="470" y="301" class="t t-xs" text-anchor="middle">se guarda solo el número (2 → y 1 ←).</text>
+<text x="470" y="316" class="t t-xs" text-anchor="middle">Avisar que hay una cámara y para qué.</text>
+<text x="470" y="331" class="t t-xs" text-anchor="middle">Es lo que hace la app de este curso.</text>
+<rect x="660" y="242" width="240" height="186" rx="6" class="c-apl"/>
+<text x="780" y="264" class="t t-b t-s" text-anchor="middle">Reconocimiento facial</text>
+<text x="780" y="286" class="t t-xs" text-anchor="middle">Motivo legal y consentimiento.</text>
+<text x="780" y="301" class="t t-xs" text-anchor="middle">Evaluar el sesgo con datos del</text>
+<text x="780" y="316" class="t t-xs" text-anchor="middle">lugar (por grupo, no solo en</text>
+<text x="780" y="331" class="t t-xs" text-anchor="middle">promedio). Una persona revisa</text>
+<text x="780" y="346" class="t t-xs" text-anchor="middle">cada decisión importante. En</text>
+<text x="780" y="361" class="t t-xs" text-anchor="middle">algunos usos y países está</text>
+<text x="780" y="376" class="t t-xs" text-anchor="middle">prohibido: consulta la ley.</text>
+<text x="20" y="396" class="t t-s t-m" text-anchor="start">Estas preguntas no se contestan con un laboratorio:</text>
+<text x="20" y="412" class="t t-s t-m" text-anchor="start">se contestan con la ley del país, con las personas</text>
+<text x="20" y="428" class="t t-s t-m" text-anchor="start">afectadas y con una revisión independiente.</text>
+<text x="20" y="444" class="t t-s t-m" text-anchor="start">Los detalles están en IA responsable y en Ética y</text>
+<text x="20" y="460" class="t t-s t-m" text-anchor="start">sociedad de la computación.</text>
+</svg></div><figcaption><b>Tres preguntas antes de instalar una cámara.</b> Si no hay personas en la imagen, queda la pregunta de qué datos se guardan. Si las hay, la pregunta clave es si hace falta saber quién es cada una. Si basta con contar o medir un flujo, se procesa en el equipo y se descarta la imagen; si hace falta identificar, es reconocimiento facial, con motivo legal, consentimiento, evaluación de sesgo por grupo, revisión humana y, en algunos usos y lugares, prohibición.</figcaption></figure><div class="prose"><p>La app de este curso hace lo primero: cuenta sin identificar, procesa en el equipo y nunca guarda ni envía una imagen. Ese es el patrón de diseño que conviene como punto de partida: <b>la mínima información que resuelva el problema</b>. El tema se desarrolla a fondo en los cursos de <a href="https://aaramirez.github.io/ia-responsable/02-sesgo-y-equidad.html" target="_blank" rel="noopener">IA responsable</a> (sesgo y equidad) y de <a href="https://aaramirez.github.io/etica-de-la-computacion/06-privacidad-y-vigilancia.html" target="_blank" rel="noopener">Ética y sociedad de la computación</a> (privacidad y vigilancia).</p></div></section>
+<section><h2>Hacia dónde va el área: modelos fundacionales de visión y modelos de visión y lenguaje</h2><div class="prose"><p>Todo el curso siguió una línea: de un método para cada tarea (un umbral, un <i>watershed</i>, un detector, un seguidor) a un modelo entrenado que sirve para varias. La tendencia actual lleva eso más lejos con los <b>modelos fundacionales</b> (<i>foundation models</i>): modelos muy grandes, entrenados con enormes cantidades de datos sin una etiqueta específica, que se adaptan a muchas tareas con poco o ningún entrenamiento adicional.</p><p>En visión hay varios ejemplos que ya viste o verás:</p><ul><li><b>ViT</b> (<i>vision transformer</i>, 2020) aplicó el Transformer a la imagen partida en parches de 16 × 16 píxeles y mostró que las redes convolucionales no eran la única opción.</li><li><b>CLIP</b> (2021) aprendió a emparejar imágenes y textos con unos 400 millones de pares de imagen y texto tomados de internet. El resultado: se puede pedir «una foto de una moneda» sin haber entrenado nunca una clase «moneda», comparando la imagen con la frase. Es la base de la detección de vocabulario abierto que aparece entre las preguntas del capítulo 8.</li><li><b>DINOv2</b> (2023) aprendió rasgos visuales de propósito general sin etiquetas, que sirven para clasificar, segmentar o medir profundidad sin ajuste.</li><li><b>SAM</b> (2023), del capítulo <a href="07-segmentacion.html">7</a>, segmenta cualquier objeto a partir de un clic.</li><li>Los <b>modelos de visión y lenguaje</b> (<i>vision-language models</i>, VLM) conectan un codificador de imagen con un modelo de lenguaje, de modo que se les puede preguntar sobre una imagen en lenguaje natural: «¿cuántas monedas hay sobre la mesa y cuál es la dorada?». LLaVA (2023) es un ejemplo abierto.</li></ul><p>Para una app como la del curso, el cambio práctico es que muchas etapas que hoy se programan a mano (qué es un objeto, a qué clase pertenece) se podrán pedir con una frase, y que el detector se podrá ajustar con muy pocos ejemplos. Lo que <b>no</b> cambia es lo que dice este capítulo: se evalúa con datos del lugar, se mide por condición y por grupo, y la decisión de dónde no instalar la cámara sigue siendo humana. Un modelo más capaz no vuelve inocua una vigilancia; la hace más eficaz.</p></div></section>
+<section><h2>La idea clave</h2><div class="prose"><p><b>Un sistema de visión es una tubería de etapas, y su calidad se mide con los datos del lugar donde va a funcionar.</b> Cada etapa entrega su resultado a la siguiente, así que un error pequeño al principio se amplifica; el tiempo se va casi todo en la detección, y se baja detectando menos veces, achicando la imagen o el modelo, cuantizando o usando la GPU; la precisión se mide por condición (luz, fondo, ángulo) y por grupo de personas, porque un promedio esconde dónde falla. Y cuando en la imagen hay personas, la pregunta ya no es solo si funciona, sino si debe instalarse: procesar en el equipo, contar sin identificar y guardar lo mínimo es el punto de partida.</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>La app procesa cada cuadro en 17 ms y el presupuesto de 15 cuadros por segundo es de 67 ms. ¿Sobra tiempo? ¿Cuándo dejaría de sobrar?</summary><p>Sobra: usa un cuarto del presupuesto. Dejaría de sobrar con un modelo más grande o con una CPU más lenta (YOLO11 nano en una CPU de escritorio tarda unos 117 ms por cuadro, más que el presupuesto), y entonces conviene detectar cada N cuadros o achicar la imagen.</p></details><details><summary>¿Por qué detectar cada 3 cuadros mantiene el conteo y cada 4 ya lo pierde?</summary><p>Entre detecciones, el filtro de Kalman predice la posición con la velocidad que aprendió. Con 3 cuadros la ficha (de 20 px) avanza unos 10 px y el IoU entre dos cajas desplazadas así es 0,33, todavía sobre el mínimo de 0,3; con 4 avanza unos 13 px y el IoU baja a 0,2, de modo que la asociación falla y cada detección parece un objeto nuevo. Con 6 avanza unos 20 px, su propio tamaño, y el IoU cae a cero.</p></details><details><summary>Un modelo pesa 5,2 MB en float16. ¿Cuánto pesaría en enteros de 8 bits, y qué hay que comprobar después?</summary><p>Unos 2,6 MB (la mitad, un byte por parámetro en lugar de dos). Hay que comprobar el AP con datos propios antes y después, porque cada peso se redondea y el redondeo puede costar precisión.</p></details><details><summary>Un detector da AP de 1,0 en el laboratorio y 0,0 sobre madera con poca luz. ¿Es un mal detector?</summary><p>No necesariamente: es un detector evaluado en un solo dominio. Lo que revela es que no se midió con datos del lugar de uso. La solución es recoger datos de las condiciones reales, medir por condición y recalibrar o reentrenar.</p></details><details><summary>¿Por qué un ataque adversarial puede funcionar aunque la imagen se vea igual para una persona?</summary><p>Porque la red no ve como una persona: responde a patrones numéricos en los píxeles, y una alteración diminuta pero calculada en la dirección en que más cambia la salida basta para cruzar la frontera entre dos clases.</p></details><details><summary>¿Qué diferencia técnica y ética hay entre contar personas en una puerta y reconocerlas?</summary><p>Contar solo necesita saber que hay una identidad distinta por cada cruce y se puede hacer en el equipo descartando la imagen; reconocer exige comparar la cara con una base de caras de personas, tiene tasas de error distintas según el grupo y puede tener consecuencias graves para una persona si se equivoca, por eso requiere base legal, consentimiento, medición del sesgo y revisión humana.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿Qué es el <b>aprendizaje federado</b> y cómo permite mejorar un modelo con las imágenes de muchos dispositivos sin juntar esas imágenes en un servidor?<small>Pista: busca «federated learning on-device vision».</small></li><li>¿Qué técnicas hay, además de la cuantización, para adelgazar un modelo: la <b>poda</b> (<i>pruning</i>) y la <b>destilación</b> (<i>knowledge distillation</i>)?<small>Pista: busca «model compression pruning distillation quantization».</small></li><li>¿Cómo se detecta que los datos de producción cambiaron respecto de los de entrenamiento (la <b>deriva de datos</b>) y se avisa antes de que el sistema falle?<small>Pista: busca «data drift detection computer vision monitoring».</small></li><li>¿Qué es la <b>privacidad diferencial</b> y qué relación tiene con un sistema de cámaras que cuenta personas?<small>Pista: busca «differential privacy video analytics».</small></li><li>¿Qué hacen las <b>tarjetas de modelo</b> (<i>model cards</i>) y las <b>hojas de datos</b> (<i>datasheets for datasets</i>) para documentar los límites y los sesgos de un sistema?<small>Pista: busca «model cards for model reporting» y «datasheets for datasets».</small></li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://arxiv.org/abs/1712.05877" target="_blank" rel="noopener">Quantization and Training of Neural Networks for Efficient Integer-Arithmetic-Only Inference <small>el artículo de Jacob y otros (2017) sobre el esquema de enteros de 8 bits para correr redes en celulares, en inglés</small></a><a class="vid" href="http://proceedings.mlr.press/v81/buolamwini18a.html" target="_blank" rel="noopener">Gender Shades <small>el estudio de Buolamwini y Gebru (2018) sobre el sesgo en el análisis facial comercial, en inglés</small></a><a class="vid" href="https://nvlpubs.nist.gov/nistpubs/ir/2019/NIST.IR.8280.pdf" target="_blank" rel="noopener">NISTIR 8280: Face Recognition Vendor Test, efectos demográficos <small>el informe del NIST (2019) sobre diferencias de error entre grupos, en inglés</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function () {
+  const raiz = document.querySelector('[id="11-lab-1"]');
+  const $ = id => raiz.querySelector("#v111-" + id);
+  const ANCHO = 320, ALTO = 240;
+  // ---------- Azar con semilla (mulberry32, el mismo de los demás cursos) ----------
+  function azar(semilla) {
+    let a = semilla >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function normal(rnd) { // Box-Muller
+    const u = Math.max(rnd(), 1e-12), v = rnd();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+  }
+  // ---------- La mesa del curso ----------
+  const COLOR = {
+    plateada: [196, 198, 204], dorada: [212, 172, 82],
+    roja: [196, 48, 52], azul: [44, 88, 196], verde: [40, 140, 70],
+    taza: [232, 232, 226], cafe: [78, 50, 34],
+  };
+  // Escena fija (caps. 1, 2, 7 y 8). r en px (= mm). M4 y M5 se tocan: el umbral las une en una sola mancha.
+  const ESCENA = [
+    { id: "M1", tipo: "moneda", color: "plateada", x: 60, y: 55, r: 13 },
+    { id: "M2", tipo: "moneda", color: "dorada", x: 112, y: 48, r: 12 },
+    { id: "M3", tipo: "moneda", color: "plateada", x: 78, y: 112, r: 13 },
+    { id: "M4", tipo: "moneda", color: "plateada", x: 150, y: 178, r: 12 },
+    { id: "M5", tipo: "moneda", color: "dorada", x: 173, y: 182, r: 13 },
+    { id: "M6", tipo: "moneda", color: "plateada", x: 262, y: 200, r: 12 },
+    { id: "roja", tipo: "ficha", color: "roja", x: 245, y: 42, r: 10 },
+    { id: "azul", tipo: "ficha", color: "azul", x: 290, y: 118, r: 10 },
+    { id: "verde", tipo: "ficha", color: "verde", x: 36, y: 196, r: 10 },
+    { id: "taza", tipo: "taza", color: "taza", x: 196, y: 92, r: 36, rIn: 27 },
+  ];
+  // Video de muestra (caps. 9 a 11): 10 s a 15 cuadros/s = 150 cuadros; las monedas y la taza quedan quietas,
+  // las tres fichas se deslizan en línea recta. Línea de conteo vertical en x = 160.
+  const FPS = 15, CUADROS = 150, LINEA_X = 160;
+  const TRAYECTOS = {
+    roja: { x0: -15, y0: 140, x1: 335, y1: 140, t0: 1.0, t1: 8.0 },   // izquierda -> derecha
+    azul: { x0: 335, y0: 152, x1: -15, y1: 152, t0: 1.5, t1: 8.5 },   // derecha -> izquierda
+    verde: { x0: -15, y0: 228, x1: 335, y1: 228, t0: 0.5, t1: 7.0 },  // izquierda -> derecha
+  };
+  function objetosEn(t) { // t en segundos; t = null da la escena fija
+    if (t == null) return ESCENA.map(o => Object.assign({}, o));
+    const out = [];
+    for (const o of ESCENA) {
+      const tr = TRAYECTOS[o.id];
+      if (!tr) { out.push(Object.assign({}, o)); continue; }
+      const u = Math.min(1, Math.max(0, (t - tr.t0) / (tr.t1 - tr.t0)));
+      out.push(Object.assign({}, o, { x: tr.x0 + (tr.x1 - tr.x0) * u, y: tr.y0 + (tr.y1 - tr.y0) * u }));
+    }
+    return out;
+  }
+  // mesa({t, cuadro, luz, fondo, ruido, semilla}) -> {ancho, alto, datos (RGBA), objetos}
+  // fondo: "pano" (paño oscuro, por omisión) o "madera" (clara, con vetas). luz multiplica todo (1 = normal).
+  function mesa(op) {
+    op = op || {};
+    const cuadro = op.cuadro != null ? op.cuadro : null;
+    const t = cuadro != null ? cuadro / FPS : (op.t != null ? op.t : null);
+    const luz = op.luz != null ? op.luz : 1, fondo = op.fondo || "pano";
+    const sigma = op.ruido != null ? op.ruido : 4;
+    const rnd = azar(op.semilla != null ? op.semilla : (cuadro != null ? 1000 + cuadro : 42));
+    const objs = objetosEn(t);
+    const datos = new Uint8ClampedArray(ANCHO * ALTO * 4);
+    for (let y = 0; y < ALTO; y++) for (let x = 0; x < ANCHO; x++) {
+      const px = x + 0.5, py = y + 0.5;
+      const dc = Math.hypot(px - 160, py - 120) / 200;
+      let c;
+      if (fondo === "madera") {
+        const veta = 10 * Math.sin(py * 0.23 + 3 * Math.sin(px * 0.021)) + 6 * Math.sin(py * 0.071);
+        const k = 1 - 0.18 * dc * dc;
+        c = [(186 + veta) * k, (146 + veta * 0.8) * k, (102 + veta * 0.5) * k];
+      } else {
+        const k = 1 + 0.25 * (1 - dc * dc);
+        c = [38 * k, 46 * k, 58 * k];
+      }
+      for (const o of objs) {
+        const d = Math.hypot(px - o.x, py - o.y);
+        const cob = Math.min(1, Math.max(0, o.r - d + 0.5));
+        if (cob <= 0) continue;
+        let col = COLOR[o.color];
+        if (o.tipo === "taza") {
+          const cin = Math.min(1, Math.max(0, o.rIn - d + 0.5));
+          col = col.map((v, i) => v * (1 - cin) + COLOR.cafe[i] * cin);
+        }
+        const sh = 1 - 0.15 * (d / o.r) * (d / o.r);
+        for (let i = 0; i < 3; i++) c[i] = c[i] * (1 - cob) + col[i] * sh * cob;
+      }
+      const j = 4 * (y * ANCHO + x);
+      for (let i = 0; i < 3; i++) datos[j + i] = Math.round(c[i] * luz + sigma * normal(rnd));
+      datos[j + 3] = 255;
+    }
+    return { ancho: ANCHO, alto: ALTO, datos, objetos: objs };
+  }
+  // ---------- Color e histogramas ----------
+  function gris(img) {
+    const n = img.ancho * img.alto, g = new Float32Array(n), d = img.datos;
+    for (let i = 0; i < n; i++) g[i] = 0.299 * d[4 * i] + 0.587 * d[4 * i + 1] + 0.114 * d[4 * i + 2];
+    return g;
+  }
+  function rgbAHsv(r, g, b) { // H en grados 0..360, S y V en 0..1 (como el modelo, no la escala 0..179 de OpenCV)
+    r /= 255; g /= 255; b /= 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+    let h = 0;
+    if (d > 0) h = mx === r ? 60 * (((g - b) / d) % 6) : mx === g ? 60 * ((b - r) / d + 2) : 60 * ((r - g) / d + 4);
+    if (h < 0) h += 360;
+    return [h, mx === 0 ? 0 : d / mx, mx];
+  }
+  // ---------- Morfología (elemento cuadrado de lado 2r+1) y componentes conexas ----------
+  function erosion(b, w, h, r) {
+    const out = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let v = 1;
+      for (let j = -r; j <= r && v; j++) for (let i = -r; i <= r; i++) {
+        const xx = x + i, yy = y + j;
+        if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue; // fuera de la imagen no cuenta
+        if (!b[yy * w + xx]) { v = 0; break; }
+      }
+      out[y * w + x] = v;
+    }
+    return out;
+  }
+  function dilatacion(b, w, h, r) {
+    const out = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let v = 0;
+      for (let j = -r; j <= r && !v; j++) for (let i = -r; i <= r; i++) {
+        const xx = x + i, yy = y + j;
+        if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+        if (b[yy * w + xx]) { v = 1; break; }
+      }
+      out[y * w + x] = v;
+    }
+    return out;
+  }
+  const apertura = (b, w, h, r) => dilatacion(erosion(b, w, h, r), w, h, r);
+  // ---------- Cajas: IoU y supresión de no máximos ----------
+  // Caja: {x, y, w, h, s (puntaje), clase}
+  function iou(a, b) {
+    const ix = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x));
+    const iy = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+    const inter = ix * iy, uni = a.w * a.h + b.w * b.h - inter;
+    return uni > 0 ? inter / uni : 0;
+  }
+  function nms(cajas, umbralIoU) { // voraz, por puntaje descendente
+    const orden = cajas.slice().sort((a, b) => b.s - a.s), quedan = [];
+    for (const c of orden) if (quedan.every(q => iou(q, c) <= umbralIoU)) quedan.push(c);
+    return quedan;
+  }
+  // ---------- Fuente de cuadros: la cámara del lector o el video de muestra ----------
+  // En el navegador: const f = fuente(lienzoOculto320x240); f.usarCamara().catch(() => aviso); f.cuadro() -> ImageData-like
+  // La cámara se pide SOLO al pulsar un botón; si falla o el lector no quiere, sigue el video de muestra.
+  // Ninguna imagen sale del equipo: no hay fetch ni envío; el stream se detiene con f.detener().
+  function fuente(lienzo) {
+    let video = null, flujo = null, k = 0;
+    const ctx = lienzo.getContext("2d", { willReadFrequently: true });
+    return {
+      get enVivo() { return !!flujo; },
+      async usarCamara() {
+        flujo = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 }, audio: false });
+        video = document.createElement("video"); video.muted = true; video.playsInline = true;
+        video.srcObject = flujo; await video.play();
+      },
+      detener() { if (flujo) flujo.getTracks().forEach(t => t.stop()); flujo = null; video = null; },
+      cuadro() { // devuelve {ancho, alto, datos}
+        if (flujo && video && video.videoWidth) {
+          const vw = video.videoWidth, vh = video.videoHeight, esc = Math.max(ANCHO / vw, ALTO / vh);
+          const sw = ANCHO / esc, sh = ALTO / esc;
+          ctx.drawImage(video, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, ANCHO, ALTO);
+          const id = ctx.getImageData(0, 0, ANCHO, ALTO);
+          return { ancho: ANCHO, alto: ALTO, datos: id.data };
+        }
+        const img = mesa({ cuadro: k }); k = (k + 1) % CUADROS; return img;
+      },
+      irA(c) { k = ((c % CUADROS) + CUADROS) % CUADROS; },
+    };
+  }
+// Piezas de segmentación del cap. 7 (se copian dentro de la IIFE de cada laboratorio).
+// Convenciones del núcleo: gris Float32Array, binarias Uint8Array 0/1, imagen {ancho, alto, datos RGBA}.
+
+// ---------- Transformada de distancia euclídea exacta (Felzenszwalb y Huttenlocher) ----------
+// b: binaria (1 = primer plano). Devuelve la distancia de cada píxel de primer plano al píxel de fondo más cercano.
+function distancia(b, w, h) {
+  const INF = 1e12, f = new Float64Array(Math.max(w, h)), d = new Float64Array(Math.max(w, h));
+  const v = new Int32Array(Math.max(w, h)), z = new Float64Array(Math.max(w, h) + 1);
+  const g = new Float64Array(w * h);
+  for (let i = 0; i < w * h; i++) g[i] = b[i] ? INF : 0;
+  function parabolas(n) {
+    let k = 0; v[0] = 0; z[0] = -INF; z[1] = INF;
+    for (let q = 1; q < n; q++) {
+      let s;
+      while (true) {
+        const p = v[k];
+        s = ((f[q] + q * q) - (f[p] + p * p)) / (2 * q - 2 * p);
+        if (s <= z[k] && k > 0) k--; else break;
+      }
+      if (s <= z[k]) { v[k] = q; continue; }
+      k++; v[k] = q; z[k] = s; z[k + 1] = INF;
+    }
+    k = 0;
+    for (let q = 0; q < n; q++) {
+      while (z[k + 1] < q) k++;
+      d[q] = (q - v[k]) * (q - v[k]) + f[v[k]];
+    }
+  }
+  for (let x = 0; x < w; x++) { for (let y = 0; y < h; y++) f[y] = g[y * w + x]; parabolas(h); for (let y = 0; y < h; y++) g[y * w + x] = d[y]; }
+  for (let y = 0; y < h; y++) { for (let x = 0; x < w; x++) f[x] = g[y * w + x]; parabolas(w); for (let x = 0; x < w; x++) g[y * w + x] = d[x]; }
+  const out = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) out[i] = b[i] ? Math.sqrt(g[i]) : 0;
+  return out;
+}
+
+// Rellena los agujeros de una binaria (lo que no se alcanza desde el borde por el fondo).
+function rellenar(b, w, h) {
+  const fuera = new Uint8Array(w * h), pila = [];
+  const poner = (x, y) => { const i = y * w + x; if (!b[i] && !fuera[i]) { fuera[i] = 1; pila.push(i); } };
+  for (let x = 0; x < w; x++) { poner(x, 0); poner(x, h - 1); }
+  for (let y = 0; y < h; y++) { poner(0, y); poner(w - 1, y); }
+  while (pila.length) {
+    const i = pila.pop(), x = i % w, y = (i - x) / w;
+    if (x > 0) poner(x - 1, y); if (x < w - 1) poner(x + 1, y); if (y > 0) poner(x, y - 1); if (y < h - 1) poner(x, y + 1);
+  }
+  const out = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) out[i] = fuera[i] ? 0 : 1;
+  return out;
+}
+// ---------- El detector clásico del curso: ventanas deslizantes con imagen integral ----------
+// Misma estructura que Viola-Jones (ventanas en varias escalas, medidas con una imagen integral) y de HOG
+// (un puntaje por ventana), pero con una medida de forma muy simple: la ventana debe estar llena de «algo distinto
+// del fondo» y rodeada de fondo. La clase sale del color medio de lo que hay dentro. No aprende nada.
+const TAM_OBJ = [18, 20, 22, 24, 26, 28, 30], TAM_TAZA = [60, 64, 68, 72, 76, 80, 84], PASO = 2, MARGEN = 5;
+function medianaCanal(d, n, c) {
+  const h = new Uint32Array(256); for (let i = 0; i < n; i++) h[d[4 * i + c]]++;
+  let a = 0; for (let v = 0; v < 256; v++) { a += h[v]; if (a >= n / 2) return v; }
+  return 0;
+}
+function integral(a, w, h) { // a: arreglo w*h; devuelve (w+1)*(h+1)
+  const I = new Float64Array((w + 1) * (h + 1));
+  for (let y = 0; y < h; y++) { let fila = 0; for (let x = 0; x < w; x++) { fila += a[y * w + x]; I[(y + 1) * (w + 1) + x + 1] = I[y * (w + 1) + x + 1] + fila; } }
+  return I;
+}
+const suma = (I, w, x0, y0, x1, y1) => I[y1 * (w + 1) + x1] - I[y0 * (w + 1) + x1] - I[y1 * (w + 1) + x0] + I[y0 * (w + 1) + x0];
+// primerPlano: píxeles cuyo color se aleja del color medio del fondo (la mediana de cada canal) más de dMin; luego se
+// quita el ruido con una apertura y se rellenan los agujeros (el café de la taza).
+function primerPlano(img, dMin) {
+  const w = img.ancho, h = img.alto, n = w * h, d = img.datos;
+  const br = medianaCanal(d, n, 0), bg = medianaCanal(d, n, 1), bb = medianaCanal(d, n, 2), b = new Uint8Array(n);
+  for (let i = 0; i < n; i++) b[i] = Math.hypot(d[4 * i] - br, d[4 * i + 1] - bg, d[4 * i + 2] - bb) > dMin ? 1 : 0;
+  return { fg: rellenar(apertura(b, w, h, 1), w, h), fondo: [br, bg, bb] };
+}
+function nombreTono(h) { return h < 20 || h >= 340 ? "roja" : h < 70 ? "dorada" : h < 170 ? "verde" : h < 260 ? "azul" : "violeta"; }
+// detectarVentanas: devuelve TODAS las cajas con puntaje >= minimo (antes de la supresión de no máximos).
+function detectarVentanas(img, dMin, minimo, esc) { // esc = 2 si la imagen viene a la mitad de tamaño
+  esc = esc || 1;
+  const paso = Math.max(1, Math.round(PASO / esc)), margen = Math.max(2, Math.round(MARGEN / esc));
+  const w = img.ancho, h = img.alto, n = w * h, d = img.datos, { fg, fondo } = primerPlano(img, dMin);
+  const R = new Float32Array(n), G = new Float32Array(n), B = new Float32Array(n);
+  for (let i = 0; i < n; i++) if (fg[i]) { R[i] = d[4 * i]; G[i] = d[4 * i + 1]; B[i] = d[4 * i + 2]; }
+  const IF = integral(fg, w, h), IR = integral(R, w, h), IG = integral(G, w, h), IB = integral(B, w, h);
+  const cajas = [];
+  for (const familia of [TAM_OBJ, TAM_TAZA]) for (const s0 of familia) {
+    const s = Math.round(s0 / esc);
+    for (let y = 0; y + s <= h; y += paso) for (let x = 0; x + s <= w; x += paso) {
+      const dentro = suma(IF, w, x, y, x + s, y + s);
+      if (dentro < 0.3 * s * s) continue;
+      const ex0 = Math.max(0, x - margen), ey0 = Math.max(0, y - margen), ex1 = Math.min(w, x + s + margen), ey1 = Math.min(h, y + s + margen);
+      const areaAnillo = (ex1 - ex0) * (ey1 - ey0) - s * s;
+      const anillo = areaAnillo > 0 ? (suma(IF, w, ex0, ey0, ex1, ey1) - dentro) / areaAnillo : 0;
+      const cobertura = Math.min(1, dentro / (s * s) / 0.785);
+      const puntaje = Math.pow(cobertura * (1 - anillo), 2);
+      if (puntaje < minimo) continue;
+      const r = suma(IR, w, x, y, x + s, y + s) / dentro, g = suma(IG, w, x, y, x + s, y + s) / dentro, b = suma(IB, w, x, y, x + s, y + s) / dentro;
+      const [tono, sat, val] = rgbAHsv(r, g, b);
+      let clase = null, color = "";
+      if (s0 >= 60) clase = "taza";
+      else if (sat < 0.25) { clase = "moneda"; color = "plateada"; }
+      else if (tono >= 25 && tono < 60 && sat < 0.75) { clase = "moneda"; color = "dorada"; }
+      else { clase = "ficha"; color = nombreTono(tono); }
+      if (!clase) continue;
+      cajas.push({ x, y, w: s, h: s, s: puntaje, clase, color });
+    }
+  }
+  return cajas;
+}
+// supresión de no máximos por clase
+function nmsPorClase(cajas, umbral) {
+  const out = [], clases = {};
+  for (const c of cajas) (clases[c.clase] = clases[c.clase] || []).push(c);
+  for (const k in clases) for (const c of nms(clases[k], umbral)) out.push(c);
+  return out;
+}
+// ---------- Seguimiento del capítulo 10 (copiado de labs/10-lab-2.html): Kalman, método húngaro, pistas y conteo de cruces ----------
+
+  // ======================= FILTRO DE KALMAN DE VELOCIDAD CONSTANTE =======================
+  // Estado [x, y, vx, vy], medición [x, y]. Como x e y no se mezclan, la matriz de 4 x 4 se parte en dos filtros iguales
+  // de 2 x 2 (uno por coordenada): estado e = [posición, velocidad], covarianza P = [[p00, p01], [p01, p11]].
+  //   F = [[1, dt], [0, 1]]   H = [1, 0]   R = sigmaMed^2   Q = sigmaAcel^2 [[dt^4/4, dt^3/2], [dt^3/2, dt^2]]
+  // (el objeto sufre una aceleración al azar de desviación sigmaAcel entre un cuadro y el siguiente).
+  function kalmanNuevo(z, sigmaMed, sigmaVel0) {
+    return { p: z, v: 0, p00: sigmaMed * sigmaMed, p01: 0, p11: sigmaVel0 * sigmaVel0 };
+  }
+  function kalmanPredecir(k, dt, sigmaAcel) { // e <- F e;  P <- F P F^T + Q
+    const q = sigmaAcel * sigmaAcel;
+    k.p += dt * k.v;
+    const p00 = k.p00 + 2 * dt * k.p01 + dt * dt * k.p11 + q * dt * dt * dt * dt / 4;
+    const p01 = k.p01 + dt * k.p11 + q * dt * dt * dt / 2;
+    k.p00 = p00; k.p01 = p01; k.p11 = k.p11 + q * dt * dt;
+  }
+  function kalmanActualizar(k, z, sigmaMed) { // innovación y = z - H e;  S = H P H^T + R;  K = P H^T / S
+    const S = k.p00 + sigmaMed * sigmaMed, K0 = k.p00 / S, K1 = k.p01 / S, y = z - k.p;
+    k.p += K0 * y; k.v += K1 * y;
+    const p00 = (1 - K0) * k.p00, p01 = (1 - K0) * k.p01, p11 = k.p11 - K1 * k.p01;
+    k.p00 = p00; k.p01 = p01; k.p11 = p11;
+    return y;
+  }
+
+  // ======================= MÉTODO HÚNGARO (Kuhn, 1955; Munkres, 1957) =======================
+  // Asignación de costo mínimo con potenciales, O(n^2 m). costo[i][j] (n filas, m columnas).
+  // Devuelve asig[i] = columna de la fila i, o -1 si la fila queda sin pareja (cuando n > m).
+  function hungaro(costo) {
+    const n = costo.length, m = n ? costo[0].length : 0;
+    if (n === 0 || m === 0) return new Array(n).fill(-1);
+    if (n > m) {
+      const t = []; for (let j = 0; j < m; j++) t.push(costo.map(f => f[j]));
+      const a = hungaro(t), res = new Array(n).fill(-1);
+      a.forEach((i, j) => { if (i >= 0) res[i] = j; });
+      return res;
+    }
+    const INF = 1e18, u = new Array(n + 1).fill(0), v = new Array(m + 1).fill(0), p = new Array(m + 1).fill(0), way = new Array(m + 1).fill(0);
+    for (let i = 1; i <= n; i++) {
+      p[0] = i; let j0 = 0;
+      const minv = new Array(m + 1).fill(INF), usado = new Array(m + 1).fill(false);
+      do {
+        usado[j0] = true;
+        const i0 = p[j0]; let delta = INF, j1 = 0;
+        for (let j = 1; j <= m; j++) if (!usado[j]) {
+          const cur = costo[i0 - 1][j - 1] - u[i0] - v[j];
+          if (cur < minv[j]) { minv[j] = cur; way[j] = j0; }
+          if (minv[j] < delta) { delta = minv[j]; j1 = j; }
+        }
+        for (let j = 0; j <= m; j++) { if (usado[j]) { u[p[j]] += delta; v[j] -= delta; } else minv[j] -= delta; }
+        j0 = j1;
+      } while (p[j0] !== 0);
+      do { const j1 = way[j0]; p[j0] = p[j1]; j0 = j1; } while (j0);
+    }
+    const res = new Array(n).fill(-1);
+    for (let j = 1; j <= m; j++) if (p[j]) res[p[j] - 1] = j - 1;
+    return res;
+  }
+
+  // ======================= SEGUIMIENTO POR DETECCIÓN (estilo SORT) =======================
+  // En cada cuadro: 1) predecir cada pista con Kalman, 2) IoU entre cajas predichas y detecciones, 3) húngaro sobre 1 - IoU
+  // y descartar parejas con IoU < iouMin, 4) actualizar las parejas, crear pistas con las detecciones sueltas y borrar las
+  // pistas que llevan más de maxEdad cuadros sin ver nada. Una pista es «confirmada» desde minAciertos aciertos.
+  // opciones: {dt, iouMin, maxEdad, minAciertos, sigmaMed, sigmaAcel, modelo: "kalman" | "estatico", granDet}
+  // granDet: si una detección tiene más de granDet veces el área de la pista (dos objetos fundidos en una caja), la pareja
+  // se acepta pero NO se actualiza el filtro con ella (su centro no es el de ningún objeto): la pista sigue «a ciegas»
+  // con su predicción. 0 desactiva la regla.
+  function nuevoRastreador(opc) {
+    return {
+      o: Object.assign({ dt: 1 / 15, iouMin: 0.3, maxEdad: 10, minAciertos: 3, sigmaMed: 1.5, sigmaAcel: 30, modelo: "kalman", granDet: 1.6 }, opc || {}),
+      pistas: [], sigId: 1, cuadro: 0,
+    };
+  }
+  function cajaDePista(p) { return { x: p.kx.p - p.w / 2, y: p.ky.p - p.h / 2, w: p.w, h: p.h }; }
+  // dets: lista de cajas {x, y, w, h, cx, cy}. Devuelve {iou (matriz pistas x detecciones), filas (id de cada fila), pares [[fila, det, iou]], nuevas, borradas}.
+  function pasoRastreador(R, dets) {
+    const o = R.o; R.cuadro++;
+    for (const p of R.pistas) { // 1) predecir
+      if (o.modelo === "kalman") { kalmanPredecir(p.kx, o.dt, o.sigmaAcel); kalmanPredecir(p.ky, o.dt, o.sigmaAcel); }
+      p.pred = { x: p.kx.p, y: p.ky.p };
+      p.sinVer++; p.ocluida = false;
+    }
+    const filas = R.pistas.map(p => p.id);                                   // las pistas que existían antes de este cuadro
+    const iou_ = R.pistas.map(p => dets.map(d => iou(cajaDePista(p), d)));  // 2) IoU
+    const asig = hungaro(iou_.map(f => f.map(v => 1 - v)));                // 3) asignación óptima
+    const pares = [], detUsada = new Set();
+    asig.forEach((j, i) => {
+      if (j < 0 || iou_[i][j] < o.iouMin) return;
+      pares.push([i, j, iou_[i][j]]); detUsada.add(j);
+    });
+    for (const [i, j, v] of pares) { // 4) actualizar
+      const p = R.pistas[i], d = dets[j];
+      if (o.granDet > 0 && d.w * d.h > o.granDet * p.w * p.h) { p.ocluida = true; continue; } // caja fundida: no se actualiza
+      p.ocluida = false;
+      if (o.modelo === "kalman") { kalmanActualizar(p.kx, d.cx, o.sigmaMed); kalmanActualizar(p.ky, d.cy, o.sigmaMed); }
+      else { p.kx.p = d.cx; p.ky.p = d.cy; }
+      if (v >= 0.5) { p.w += 0.2 * (d.w - p.w); p.h += 0.2 * (d.h - p.h); } // el tamaño solo se aprende de cajas muy parecidas
+      p.sinVer = 0; p.aciertos++; p.edad++;
+      if (p.aciertos >= o.minAciertos) p.confirmada = true;
+    }
+    const nuevas = [];
+    dets.forEach((d, j) => {
+      if (detUsada.has(j)) return;
+      const p = { id: R.sigId++, kx: kalmanNuevo(d.cx, o.sigmaMed, 60), ky: kalmanNuevo(d.cy, o.sigmaMed, 60), w: d.w, h: d.h, sinVer: 0, aciertos: 1, edad: 1, confirmada: o.minAciertos <= 1, lado: 0 };
+      p.pred = { x: d.cx, y: d.cy };
+      R.pistas.push(p); nuevas.push(p);
+    });
+    const borradas = R.pistas.filter(p => p.sinVer > (p.confirmada ? o.maxEdad : 0));
+    R.pistas = R.pistas.filter(p => !borradas.includes(p));
+    return { iou: iou_, filas, pares, nuevas, borradas };
+  }
+
+  // ======================= CONTAR LOS QUE CRUZAN UNA LÍNEA =======================
+  // Distancia con signo de (x, y) a la recta de p1 a p2: positiva en el lado B, negativa en el lado A.
+  // Para la línea vertical x = 160 dibujada de arriba (160, 0) a abajo (160, 240): s = x - 160 (B = derecha, A = izquierda).
+  function ladoDeLinea(p1, p2, x, y) {
+    const dx = p2.x - p1.x, dy = p2.y - p1.y;
+    return (dy * (x - p1.x) - dx * (y - p1.y)) / Math.hypot(dx, dy);
+  }
+  // Cada pista recuerda su último lado «claro» (a más de `histeresis` px de la línea). Si el lado cambia, es un cruce.
+  // La posición que se usa es la del filtro de Kalman, no la detección cruda (que tiembla).
+  // cuenta = {ab, ba, eventos: [{cuadro, id, sentido}]}; devuelve los cruces de este cuadro.
+  function contarCruces(cuenta, pistas, p1, p2, histeresis, cuadro) {
+    const nuevos = [];
+    for (const p of pistas) {
+      if (!p.confirmada) continue;
+      const s = ladoDeLinea(p1, p2, p.kx.p, p.ky.p), l = s >= histeresis ? 1 : s <= -histeresis ? -1 : 0;
+      if (l === 0) continue;
+      if (p.lado !== 0 && l !== p.lado) {
+        const ev = { cuadro, id: p.id, sentido: l > 0 ? "AB" : "BA" };
+        if (l > 0) cuenta.ab++; else cuenta.ba++;
+        cuenta.eventos.push(ev); nuevos.push(ev);
+      }
+      p.lado = l;
+    }
+    return nuevos;
+  }
+  const cssVar = n => getComputedStyle(raiz).getPropertyValue(n).trim() || "#888";
+  function f(x, d) { // coma decimal, punto de miles, signo menos tipográfico
+    if (d === undefined) d = 2;
+    const s = Math.abs(x).toFixed(d).split(".");
+    s[0] = s[0].replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+    return (x < 0 && Number(Math.abs(x).toFixed(d)) !== 0 ? "−" : "") + s.join(",");
+  }
+  function pintar(canvas, datos, w, h) { canvas.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(datos), w, h), 0, 0); }
+  function aviso(t) { $("out").innerHTML = "<span>" + t + "</span>"; }
+  // Mapa de grises (0..255 o binaria 0/1) a RGBA con un color opcional para los 1 de una máscara.
+  function mascaraRGBA(b, w, h, color) {
+    const o = new Uint8ClampedArray(w * h * 4), c = color || [255, 255, 255];
+    for (let i = 0; i < w * h; i++) { const v = b[i] ? 1 : 0; o[4 * i] = v * c[0]; o[4 * i + 1] = v * c[1]; o[4 * i + 2] = v * c[2]; o[4 * i + 3] = 255; }
+    return o;
+  }
+  function colorRGB(css) { // "#rrggbb" o "rgb(r, g, b)" -> [r, g, b]
+    let m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(css);
+    if (m) return [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)];
+    m = /(\d+)[ ,]+(\d+)[ ,]+(\d+)/.exec(css);
+    return m ? [+m[1], +m[2], +m[3]] : [128, 128, 128];
+  }
+  // La fuente de cuadros del curso: la mesa fija, el video de muestra o la cámara del lector (solo al pulsar el botón).
+  // Ninguna imagen sale del equipo: no hay fetch ni envíos. Devuelve {cambioImagen, repintar, estado}.
+  function crearFuente(o) {
+    const pref = o.pref, sel = $(pref + "modo"), bCam = $(pref + "cam"), bPausa = $(pref + "pausa");
+    const oculto = document.createElement("canvas"); oculto.width = ANCHO; oculto.height = ALTO;
+    const fte = fuente(oculto);
+    let enCamara = false, pausa = false, kv = 0, ultimo = null, sucio = true, tUlt = 0, visible = true, nota = "";
+    if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) pausa = true;
+    function etPausa() { bPausa.textContent = pausa ? "Reanudar" : "Pausa"; bPausa.setAttribute("aria-pressed", pausa ? "true" : "false"); }
+    function obtener() {
+      if (enCamara) return { img: fte.cuadro(), camara: true, cuadro: null };
+      if (o.extra && o.extra[sel.value]) return { img: o.extra[sel.value](), camara: false, cuadro: null };
+      if (sel.value === "video") return { img: mesa(Object.assign({}, o.mesaOp(), { cuadro: kv })), camara: false, cuadro: kv };
+      return { img: mesa(o.mesaOp()), camara: false, cuadro: null };
+    }
+    const estado = () => ({ camara: enCamara, modo: enCamara ? "camara" : sel.value, cuadro: ultimo ? ultimo.cuadro : null, nota });
+    function animada() { return enCamara || sel.value === "video"; }
+    function bucle(t) {
+      requestAnimationFrame(bucle);
+      if (document.hidden || !visible) return;
+      if (t - tUlt < 1000 / (o.fps || 15)) return;
+      if (animada() && !pausa) { if (!enCamara && ultimo) kv = (kv + 1) % CUADROS; ultimo = null; sucio = true; }
+      if (sucio) { if (!ultimo) ultimo = obtener(); sucio = false; tUlt = t; o.procesar(ultimo, estado()); }
+    }
+    if (window.IntersectionObserver) new IntersectionObserver(es => { visible = es[0].isIntersecting; }).observe(raiz);
+    sel.addEventListener("change", () => { nota = ""; ultimo = null; sucio = true; bPausa.disabled = !animada(); });
+    bPausa.addEventListener("click", () => { pausa = !pausa; etPausa(); });
+    bCam.addEventListener("click", () => {
+      if (enCamara) { fte.detener(); enCamara = false; bCam.textContent = "Usar mi cámara"; nota = "Cámara detenida: vuelve la fuente de muestra."; ultimo = null; sucio = true; bPausa.disabled = !animada(); return; }
+      if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) { nota = "Este lector no ofrece cámara al navegador: sigue la fuente de muestra."; ultimo = null; sucio = true; return; }
+      bCam.disabled = true;
+      fte.usarCamara().then(() => { enCamara = true; bCam.textContent = "Detener la cámara"; nota = "Cámara en vivo: ningún cuadro sale de tu equipo."; bPausa.disabled = false; })
+        .catch(e => { nota = "No se pudo abrir la cámara (" + ((e && e.name) || "error") + "): sigue la fuente de muestra."; })
+        .then(() => { bCam.disabled = false; ultimo = null; sucio = true; });
+    });
+    window.addEventListener("pagehide", () => fte.detener());
+    etPausa(); bPausa.disabled = !animada();
+    setTimeout(() => requestAnimationFrame(bucle), 0);
+    return { cambioImagen() { ultimo = null; sucio = true; }, repintar() { sucio = true; }, estado,
+      pausar() { if (!pausa) { pausa = true; etPausa(); } }, actual() { return ultimo; }, enPausa() { return pausa; } };
+  }
+
+  const W = ANCHO, H = ALTO, LINEA = { p1: { x: 160, y: 0 }, p2: { x: 160, y: 240 } }, PRESUPUESTO = 1000 / FPS;
+  const ETAPAS = ["preproceso", "detección", "seguimiento", "conteo"];
+  let E = null, enLote = false, mediaMs = null;
+  function estadoNuevo() { return { R: nuevoRastreador({}), cuenta: { ab: 0, ba: 0, eventos: [] }, rastro: {}, cuadros: 0, ultDet: [], suma: [0, 0, 0, 0], n: 0 }; }
+
+  function suavizar(img) { // promedio de 3 × 3 por canal
+    const w = img.ancho, h = img.alto, d = img.datos, o = new Uint8ClampedArray(d.length);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let r = 0, g = 0, b = 0, n = 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue; const j = 4 * (yy * w + xx); r += d[j]; g += d[j + 1]; b += d[j + 2]; n++; }
+      const i = 4 * (y * w + x); o[i] = r / n; o[i + 1] = g / n; o[i + 2] = b / n; o[i + 3] = 255;
+    }
+    return { ancho: w, alto: h, datos: o };
+  }
+  function mitad(img) { // promedio de 2 × 2: la imagen queda a la mitad de ancho y de alto
+    const w = img.ancho >> 1, h = img.alto >> 1, d = img.datos, o = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (let c = 0; c < 3; c++) {
+      const a = 4 * ((2 * y) * img.ancho + 2 * x) + c, b = a + 4, e = a + 4 * img.ancho, f2 = e + 4;
+      o[4 * (y * w + x) + c] = (d[a] + d[b] + d[e] + d[f2]) / 4;
+      o[4 * (y * w + x) + 3] = 255;
+    }
+    return { ancho: w, alto: h, datos: o };
+  }
+
+  // Un cuadro de la tubería completa. Devuelve los milisegundos de cada etapa.
+  function paso(img, k, cfg) {
+    const ms = [0, 0, 0, 0];
+    let t = performance.now();
+    // 1) preproceso
+    let im = img, esc = 1;
+    if (cfg.sua) im = suavizar(im);
+    if (cfg.med) { im = mitad(im); esc = 2; }
+    ms[0] = performance.now() - t; t = performance.now();
+    // 2) detección (cada N cuadros)
+    const tocaDetectar = E.cuadros % cfg.cada === 0;
+    if (tocaDetectar) {
+      const cajas = nmsPorClase(detectarVentanas(im, 40, cfg.conf, esc).filter(c => c.s >= cfg.conf), cfg.nms);
+      E.ultDet = cajas.map(c => { const x = c.x * esc, y = c.y * esc, w = c.w * esc, h = c.h * esc; return { x, y, w, h, cx: x + w / 2, cy: y + h / 2, s: c.s, clase: c.clase }; })
+        .filter(c => !(c.x <= 0 || c.y <= 0 || c.x + c.w >= W || c.y + c.h >= H)); // se ignoran las cajas que tocan el borde
+    }
+    const dets = tocaDetectar ? E.ultDet : [];
+    ms[1] = performance.now() - t; t = performance.now();
+    // 3) seguimiento (predecir, asociar, actualizar); sin detecciones en los cuadros intermedios solo predice
+    let nuevos = [];
+    if (cfg.seg) {
+      if (tocaDetectar) pasoRastreador(E.R, dets);
+      else for (const p of E.R.pistas) { // cuadro sin detección: solo la predicción del filtro de Kalman
+        kalmanPredecir(p.kx, E.R.o.dt, E.R.o.sigmaAcel); kalmanPredecir(p.ky, E.R.o.dt, E.R.o.sigmaAcel); p.pred = { x: p.kx.p, y: p.ky.p };
+      }
+    }
+    ms[2] = performance.now() - t; t = performance.now();
+    // 4) conteo de cruces de la línea
+    if (cfg.seg && cfg.con) nuevos = contarCruces(E.cuenta, E.R.pistas, LINEA.p1, LINEA.p2, 2, k === null ? E.cuadros : k);
+    if (cfg.seg) E.R.pistas.forEach(p => { if (p.confirmada) { (E.rastro[p.id] = E.rastro[p.id] || []).push([p.kx.p, p.ky.p]); if (E.rastro[p.id].length > 40) E.rastro[p.id].shift(); } });
+    ms[3] = performance.now() - t;
+    E.cuadros++; for (let i = 0; i < 4; i++) E.suma[i] += ms[i]; E.n++;
+    return { ms, dets, nuevos, tocaDetectar };
+  }
+  function config() {
+    const c = { conf: +$("c").value, nms: +$("n").value, cada: +$("e").value, sua: $("sua").checked, med: $("med").checked, seg: $("seg").checked, con: $("con").checked };
+    $("c-o").textContent = f(c.conf, 2); $("n-o").textContent = f(c.nms, 2); $("e-o").textContent = String(c.cada);
+    $("con").disabled = !c.seg;
+    return c;
+  }
+
+  function dibujar(fr, r, cfg) {
+    const img = fr.img, a = new Uint8ClampedArray(W * H * 4); for (let i = 0; i < a.length; i++) a[i] = img.datos[i]; for (let i = 3; i < a.length; i += 4) a[i] = 255;
+    pintar($("img"), a, W, H);
+    const c = $("img").getContext("2d"), acc = cssVar("--accent"), bueno = cssVar("--good"), malo = cssVar("--warm");
+    // línea de conteo
+    c.strokeStyle = "#ffd23a"; c.lineWidth = 1.2; c.beginPath(); c.moveTo(LINEA.p1.x + 0.5, 0); c.lineTo(LINEA.p2.x + 0.5, H); c.stroke();
+    const paleta = [acc, bueno, malo, "#b36bd6", "#e0a020", "#20a0b0"];
+    if (cfg.seg) {
+      for (const p of E.R.pistas) {
+        const col = paleta[(p.id - 1) % paleta.length], rs = E.rastro[p.id];
+        if (p.confirmada && rs && rs.length > 1) { c.strokeStyle = col; c.lineWidth = 1.3; c.beginPath(); c.moveTo(rs[0][0], rs[0][1]); for (let i = 1; i < rs.length; i++) c.lineTo(rs[i][0], rs[i][1]); c.stroke(); }
+        const b = cajaDePista(p);
+        c.strokeStyle = col; c.lineWidth = 1.6; c.setLineDash(p.confirmada ? [] : [3, 3]); c.strokeRect(b.x + 0.5, b.y + 0.5, b.w, b.h); c.setLineDash([]);
+        if (p.confirmada) { c.fillStyle = col; c.font = "700 8px sans-serif"; c.textBaseline = "top"; c.fillText("#" + p.id, b.x + 1, b.y - 9 >= 0 ? b.y - 9 : b.y + b.h + 1); }
+      }
+    } else for (const d of E.ultDet) { c.strokeStyle = acc; c.lineWidth = 1.6; c.strokeRect(d.x + 0.5, d.y + 0.5, d.w, d.h); }
+    // contadores
+    c.fillStyle = "rgba(0,0,0,.6)"; c.fillRect(3, 3, 112, 15);
+    c.fillStyle = "#fff"; c.font = "700 9px sans-serif"; c.textBaseline = "top";
+    c.fillText(cfg.seg && cfg.con ? "→ " + E.cuenta.ab + "   ← " + E.cuenta.ba : "sin conteo", 7, 6);
+    // tiempos
+    const t = $("tiempos").getContext("2d"), tw = 320, th = 240;
+    t.clearRect(0, 0, tw, th); t.fillStyle = cssVar("--paper"); t.fillRect(0, 0, tw, th);
+    const prom = E.n ? E.suma.map(v => v / E.n) : [0, 0, 0, 0], total = prom.reduce((x, y) => x + y, 0), maxx = Math.max(PRESUPUESTO * 1.25, total * 1.1);
+    const cols = [cssVar("--muted"), acc, bueno, malo];
+    ETAPAS.forEach((nom, i) => {
+      const y = 28 + i * 40, w = (tw - 110) * prom[i] / maxx;
+      t.fillStyle = cols[i]; t.fillRect(100, y, Math.max(1, w), 22);
+      t.fillStyle = cssVar("--ink"); t.font = "12px sans-serif"; t.textAlign = "right"; t.fillText(nom, 94, y + 15);
+      t.textAlign = "left"; t.fillText(f(prom[i], 1) + " ms", 104 + Math.max(1, w), y + 15);
+    });
+    const xb = 100 + (tw - 110) * PRESUPUESTO / maxx; t.strokeStyle = malo; t.lineWidth = 2; t.setLineDash([5, 4]); t.beginPath(); t.moveTo(xb, 14); t.lineTo(xb, 28 + 4 * 40 - 8); t.stroke(); t.setLineDash([]);
+    t.fillStyle = cssVar("--ink"); t.font = "700 13px sans-serif"; t.textAlign = "left";
+    t.fillText("total " + f(total, 1) + " ms por cuadro", 8, 28 + 4 * 40 + 14);
+    t.font = "12px sans-serif"; t.fillStyle = cssVar("--muted");
+    t.fillText(total > 0 ? "≈ " + f(1000 / total, 0) + " cuadros por segundo posibles" : "", 8, 28 + 4 * 40 + 32);
+  }
+  function lectura(fr, est, cfg, fin) {
+    const verdad = fr.camara ? null : "2 → y 1 ←";
+    const origen = est.camara ? "cámara en vivo" : "cuadro " + (est.cuadro === null ? E.cuadros : est.cuadro) + " de 150 del video";
+    let t = "Fuente: " + origen + (est.nota ? ". " + est.nota : "") + "<br>Etapas activas: preproceso " + (cfg.sua || cfg.med ? (cfg.sua ? "suavizar" : "") + (cfg.sua && cfg.med ? " + " : "") + (cfg.med ? "media resolución" : "") : "ninguno") + " · detección cada " + cfg.cada + " · seguimiento " + (cfg.seg ? "sí" : "no") + " · conteo " + (cfg.seg && cfg.con ? "sí" : "no");
+    if (cfg.seg) {
+      const conf = E.R.pistas.filter(p => p.confirmada).length;
+      t += "<br>Pistas: <b>" + conf + "</b> confirmadas · cruces de la línea: <b>" + (cfg.con ? E.cuenta.ab + " hacia la derecha y " + E.cuenta.ba + " hacia la izquierda" : "no se cuentan") + "</b>" + (verdad && cfg.con ? " (el video tiene " + verdad + ")" : "");
+    } else {
+      const der = E.ultDet.filter(d => d.cx > 160).length, izq = E.ultDet.length - der;
+      t += "<br>Sin seguimiento no hay identidades: solo se sabe que ahora hay " + E.ultDet.length + " objetos, " + izq + " a la izquierda de la línea y " + der + " a la derecha. No se puede saber cuántos la cruzaron.";
+    }
+    if (fin) t += "<br><b>Video completo:</b> " + E.cuenta.ab + " → y " + E.cuenta.ba + " ← · " + f(E.suma.reduce((x, y) => x + y, 0) / Math.max(1, E.n), 1) + " ms por cuadro de promedio (" + f(E.n, 0) + " cuadros): " + ETAPAS.map((nm, i) => nm + " " + f(E.suma[i] / Math.max(1, E.n), 1)).join(" · ") + " ms";
+    aviso(t);
+  }
+
+  let ultimoFr = null;
+  function procesar(fr, est) {
+    if (enLote) return;
+    const cfg = config();
+    if (!E || (!fr.camara && est.cuadro === 0 && E.cuadros > 0) || (fr.camara !== (ultimoFr ? ultimoFr.camara : fr.camara))) E = estadoNuevo();
+    ultimoFr = fr;
+    const r = paso(fr.img, fr.camara ? null : est.cuadro, cfg);
+    dibujar(fr, r, cfg); lectura(fr, est, cfg, false);
+  }
+  const fte = crearFuente({ pref: "", mesaOp: () => ({}), procesar });
+  ["c", "n", "e", "sua", "med", "seg", "con"].forEach(k => $(k).addEventListener("change", () => { fte.repintar(); }));
+  ["c", "n", "e"].forEach(k => $(k).addEventListener("input", () => { config(); }));
+  $("seg").addEventListener("change", () => { E = estadoNuevo(); });
+  $("reiniciar").addEventListener("click", () => { E = estadoNuevo(); fte.repintar(); });
+  $("lote").addEventListener("click", () => {
+    if (enLote) return;
+    enLote = true; E = estadoNuevo(); const cfg = config(); let k = 0; $("lote").disabled = true;
+    (function trozo() {
+      const hasta = Math.min(CUADROS, k + 5);
+      for (; k < hasta; k++) { const fr = { img: mesa({ cuadro: k }), camara: false }; const r = paso(fr.img, k, cfg); if (k === hasta - 1 || k === CUADROS - 1) { dibujar(fr, r, cfg); lectura(fr, { cuadro: k, camara: false }, cfg, k === CUADROS - 1); } }
+      if (k < CUADROS) setTimeout(trozo, 0);
+      else { $("lote").disabled = false; setTimeout(() => { enLote = false; E = estadoNuevo(); fte.repintar(); }, 8000); }
+    })();
+  });
+})();
+</script>
+<script>
+(function () {
+  const raiz = document.querySelector('[id="11-lab-2"]');
+  const $ = id => raiz.querySelector("#v112-" + id);
+  const ANCHO = 320, ALTO = 240;
+  // ---------- Azar con semilla (mulberry32, el mismo de los demás cursos) ----------
+  function azar(semilla) {
+    let a = semilla >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function normal(rnd) { // Box-Muller
+    const u = Math.max(rnd(), 1e-12), v = rnd();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+  }
+  // ---------- La mesa del curso ----------
+  const COLOR = {
+    plateada: [196, 198, 204], dorada: [212, 172, 82],
+    roja: [196, 48, 52], azul: [44, 88, 196], verde: [40, 140, 70],
+    taza: [232, 232, 226], cafe: [78, 50, 34],
+  };
+  // Escena fija (caps. 1, 2, 7 y 8). r en px (= mm). M4 y M5 se tocan: el umbral las une en una sola mancha.
+  const ESCENA = [
+    { id: "M1", tipo: "moneda", color: "plateada", x: 60, y: 55, r: 13 },
+    { id: "M2", tipo: "moneda", color: "dorada", x: 112, y: 48, r: 12 },
+    { id: "M3", tipo: "moneda", color: "plateada", x: 78, y: 112, r: 13 },
+    { id: "M4", tipo: "moneda", color: "plateada", x: 150, y: 178, r: 12 },
+    { id: "M5", tipo: "moneda", color: "dorada", x: 173, y: 182, r: 13 },
+    { id: "M6", tipo: "moneda", color: "plateada", x: 262, y: 200, r: 12 },
+    { id: "roja", tipo: "ficha", color: "roja", x: 245, y: 42, r: 10 },
+    { id: "azul", tipo: "ficha", color: "azul", x: 290, y: 118, r: 10 },
+    { id: "verde", tipo: "ficha", color: "verde", x: 36, y: 196, r: 10 },
+    { id: "taza", tipo: "taza", color: "taza", x: 196, y: 92, r: 36, rIn: 27 },
+  ];
+  // Video de muestra (caps. 9 a 11): 10 s a 15 cuadros/s = 150 cuadros; las monedas y la taza quedan quietas,
+  // las tres fichas se deslizan en línea recta. Línea de conteo vertical en x = 160.
+  const FPS = 15, CUADROS = 150, LINEA_X = 160;
+  const TRAYECTOS = {
+    roja: { x0: -15, y0: 140, x1: 335, y1: 140, t0: 1.0, t1: 8.0 },   // izquierda -> derecha
+    azul: { x0: 335, y0: 152, x1: -15, y1: 152, t0: 1.5, t1: 8.5 },   // derecha -> izquierda
+    verde: { x0: -15, y0: 228, x1: 335, y1: 228, t0: 0.5, t1: 7.0 },  // izquierda -> derecha
+  };
+  function objetosEn(t) { // t en segundos; t = null da la escena fija
+    if (t == null) return ESCENA.map(o => Object.assign({}, o));
+    const out = [];
+    for (const o of ESCENA) {
+      const tr = TRAYECTOS[o.id];
+      if (!tr) { out.push(Object.assign({}, o)); continue; }
+      const u = Math.min(1, Math.max(0, (t - tr.t0) / (tr.t1 - tr.t0)));
+      out.push(Object.assign({}, o, { x: tr.x0 + (tr.x1 - tr.x0) * u, y: tr.y0 + (tr.y1 - tr.y0) * u }));
+    }
+    return out;
+  }
+  // mesa({t, cuadro, luz, fondo, ruido, semilla}) -> {ancho, alto, datos (RGBA), objetos}
+  // fondo: "pano" (paño oscuro, por omisión) o "madera" (clara, con vetas). luz multiplica todo (1 = normal).
+  function mesa(op) {
+    op = op || {};
+    const cuadro = op.cuadro != null ? op.cuadro : null;
+    const t = cuadro != null ? cuadro / FPS : (op.t != null ? op.t : null);
+    const luz = op.luz != null ? op.luz : 1, fondo = op.fondo || "pano";
+    const sigma = op.ruido != null ? op.ruido : 4;
+    const rnd = azar(op.semilla != null ? op.semilla : (cuadro != null ? 1000 + cuadro : 42));
+    const objs = objetosEn(t);
+    const datos = new Uint8ClampedArray(ANCHO * ALTO * 4);
+    for (let y = 0; y < ALTO; y++) for (let x = 0; x < ANCHO; x++) {
+      const px = x + 0.5, py = y + 0.5;
+      const dc = Math.hypot(px - 160, py - 120) / 200;
+      let c;
+      if (fondo === "madera") {
+        const veta = 10 * Math.sin(py * 0.23 + 3 * Math.sin(px * 0.021)) + 6 * Math.sin(py * 0.071);
+        const k = 1 - 0.18 * dc * dc;
+        c = [(186 + veta) * k, (146 + veta * 0.8) * k, (102 + veta * 0.5) * k];
+      } else {
+        const k = 1 + 0.25 * (1 - dc * dc);
+        c = [38 * k, 46 * k, 58 * k];
+      }
+      for (const o of objs) {
+        const d = Math.hypot(px - o.x, py - o.y);
+        const cob = Math.min(1, Math.max(0, o.r - d + 0.5));
+        if (cob <= 0) continue;
+        let col = COLOR[o.color];
+        if (o.tipo === "taza") {
+          const cin = Math.min(1, Math.max(0, o.rIn - d + 0.5));
+          col = col.map((v, i) => v * (1 - cin) + COLOR.cafe[i] * cin);
+        }
+        const sh = 1 - 0.15 * (d / o.r) * (d / o.r);
+        for (let i = 0; i < 3; i++) c[i] = c[i] * (1 - cob) + col[i] * sh * cob;
+      }
+      const j = 4 * (y * ANCHO + x);
+      for (let i = 0; i < 3; i++) datos[j + i] = Math.round(c[i] * luz + sigma * normal(rnd));
+      datos[j + 3] = 255;
+    }
+    return { ancho: ANCHO, alto: ALTO, datos, objetos: objs };
+  }
+  // ---------- Color e histogramas ----------
+  function gris(img) {
+    const n = img.ancho * img.alto, g = new Float32Array(n), d = img.datos;
+    for (let i = 0; i < n; i++) g[i] = 0.299 * d[4 * i] + 0.587 * d[4 * i + 1] + 0.114 * d[4 * i + 2];
+    return g;
+  }
+  function rgbAHsv(r, g, b) { // H en grados 0..360, S y V en 0..1 (como el modelo, no la escala 0..179 de OpenCV)
+    r /= 255; g /= 255; b /= 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+    let h = 0;
+    if (d > 0) h = mx === r ? 60 * (((g - b) / d) % 6) : mx === g ? 60 * ((b - r) / d + 2) : 60 * ((r - g) / d + 4);
+    if (h < 0) h += 360;
+    return [h, mx === 0 ? 0 : d / mx, mx];
+  }
+  // ---------- Morfología (elemento cuadrado de lado 2r+1) y componentes conexas ----------
+  function erosion(b, w, h, r) {
+    const out = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let v = 1;
+      for (let j = -r; j <= r && v; j++) for (let i = -r; i <= r; i++) {
+        const xx = x + i, yy = y + j;
+        if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue; // fuera de la imagen no cuenta
+        if (!b[yy * w + xx]) { v = 0; break; }
+      }
+      out[y * w + x] = v;
+    }
+    return out;
+  }
+  function dilatacion(b, w, h, r) {
+    const out = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let v = 0;
+      for (let j = -r; j <= r && !v; j++) for (let i = -r; i <= r; i++) {
+        const xx = x + i, yy = y + j;
+        if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+        if (b[yy * w + xx]) { v = 1; break; }
+      }
+      out[y * w + x] = v;
+    }
+    return out;
+  }
+  const apertura = (b, w, h, r) => dilatacion(erosion(b, w, h, r), w, h, r);
+  // ---------- Cajas: IoU y supresión de no máximos ----------
+  // Caja: {x, y, w, h, s (puntaje), clase}
+  function iou(a, b) {
+    const ix = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x));
+    const iy = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+    const inter = ix * iy, uni = a.w * a.h + b.w * b.h - inter;
+    return uni > 0 ? inter / uni : 0;
+  }
+  function nms(cajas, umbralIoU) { // voraz, por puntaje descendente
+    const orden = cajas.slice().sort((a, b) => b.s - a.s), quedan = [];
+    for (const c of orden) if (quedan.every(q => iou(q, c) <= umbralIoU)) quedan.push(c);
+    return quedan;
+  }
+  // ---------- Fuente de cuadros: la cámara del lector o el video de muestra ----------
+  // En el navegador: const f = fuente(lienzoOculto320x240); f.usarCamara().catch(() => aviso); f.cuadro() -> ImageData-like
+  // La cámara se pide SOLO al pulsar un botón; si falla o el lector no quiere, sigue el video de muestra.
+  // Ninguna imagen sale del equipo: no hay fetch ni envío; el stream se detiene con f.detener().
+  function fuente(lienzo) {
+    let video = null, flujo = null, k = 0;
+    const ctx = lienzo.getContext("2d", { willReadFrequently: true });
+    return {
+      get enVivo() { return !!flujo; },
+      async usarCamara() {
+        flujo = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 }, audio: false });
+        video = document.createElement("video"); video.muted = true; video.playsInline = true;
+        video.srcObject = flujo; await video.play();
+      },
+      detener() { if (flujo) flujo.getTracks().forEach(t => t.stop()); flujo = null; video = null; },
+      cuadro() { // devuelve {ancho, alto, datos}
+        if (flujo && video && video.videoWidth) {
+          const vw = video.videoWidth, vh = video.videoHeight, esc = Math.max(ANCHO / vw, ALTO / vh);
+          const sw = ANCHO / esc, sh = ALTO / esc;
+          ctx.drawImage(video, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, ANCHO, ALTO);
+          const id = ctx.getImageData(0, 0, ANCHO, ALTO);
+          return { ancho: ANCHO, alto: ALTO, datos: id.data };
+        }
+        const img = mesa({ cuadro: k }); k = (k + 1) % CUADROS; return img;
+      },
+      irA(c) { k = ((c % CUADROS) + CUADROS) % CUADROS; },
+    };
+  }
+// Piezas de segmentación del cap. 7 (se copian dentro de la IIFE de cada laboratorio).
+// Convenciones del núcleo: gris Float32Array, binarias Uint8Array 0/1, imagen {ancho, alto, datos RGBA}.
+
+// ---------- Transformada de distancia euclídea exacta (Felzenszwalb y Huttenlocher) ----------
+// b: binaria (1 = primer plano). Devuelve la distancia de cada píxel de primer plano al píxel de fondo más cercano.
+function distancia(b, w, h) {
+  const INF = 1e12, f = new Float64Array(Math.max(w, h)), d = new Float64Array(Math.max(w, h));
+  const v = new Int32Array(Math.max(w, h)), z = new Float64Array(Math.max(w, h) + 1);
+  const g = new Float64Array(w * h);
+  for (let i = 0; i < w * h; i++) g[i] = b[i] ? INF : 0;
+  function parabolas(n) {
+    let k = 0; v[0] = 0; z[0] = -INF; z[1] = INF;
+    for (let q = 1; q < n; q++) {
+      let s;
+      while (true) {
+        const p = v[k];
+        s = ((f[q] + q * q) - (f[p] + p * p)) / (2 * q - 2 * p);
+        if (s <= z[k] && k > 0) k--; else break;
+      }
+      if (s <= z[k]) { v[k] = q; continue; }
+      k++; v[k] = q; z[k] = s; z[k + 1] = INF;
+    }
+    k = 0;
+    for (let q = 0; q < n; q++) {
+      while (z[k + 1] < q) k++;
+      d[q] = (q - v[k]) * (q - v[k]) + f[v[k]];
+    }
+  }
+  for (let x = 0; x < w; x++) { for (let y = 0; y < h; y++) f[y] = g[y * w + x]; parabolas(h); for (let y = 0; y < h; y++) g[y * w + x] = d[y]; }
+  for (let y = 0; y < h; y++) { for (let x = 0; x < w; x++) f[x] = g[y * w + x]; parabolas(w); for (let x = 0; x < w; x++) g[y * w + x] = d[x]; }
+  const out = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) out[i] = b[i] ? Math.sqrt(g[i]) : 0;
+  return out;
+}
+
+// Rellena los agujeros de una binaria (lo que no se alcanza desde el borde por el fondo).
+function rellenar(b, w, h) {
+  const fuera = new Uint8Array(w * h), pila = [];
+  const poner = (x, y) => { const i = y * w + x; if (!b[i] && !fuera[i]) { fuera[i] = 1; pila.push(i); } };
+  for (let x = 0; x < w; x++) { poner(x, 0); poner(x, h - 1); }
+  for (let y = 0; y < h; y++) { poner(0, y); poner(w - 1, y); }
+  while (pila.length) {
+    const i = pila.pop(), x = i % w, y = (i - x) / w;
+    if (x > 0) poner(x - 1, y); if (x < w - 1) poner(x + 1, y); if (y > 0) poner(x, y - 1); if (y < h - 1) poner(x, y + 1);
+  }
+  const out = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) out[i] = fuera[i] ? 0 : 1;
+  return out;
+}
+// ---------- El detector clásico del curso: ventanas deslizantes con imagen integral ----------
+// Misma estructura que Viola-Jones (ventanas en varias escalas, medidas con una imagen integral) y de HOG
+// (un puntaje por ventana), pero con una medida de forma muy simple: la ventana debe estar llena de «algo distinto
+// del fondo» y rodeada de fondo. La clase sale del color medio de lo que hay dentro. No aprende nada.
+const TAM_OBJ = [18, 20, 22, 24, 26, 28, 30], TAM_TAZA = [60, 64, 68, 72, 76, 80, 84], PASO = 2, MARGEN = 5;
+function medianaCanal(d, n, c) {
+  const h = new Uint32Array(256); for (let i = 0; i < n; i++) h[d[4 * i + c]]++;
+  let a = 0; for (let v = 0; v < 256; v++) { a += h[v]; if (a >= n / 2) return v; }
+  return 0;
+}
+function integral(a, w, h) { // a: arreglo w*h; devuelve (w+1)*(h+1)
+  const I = new Float64Array((w + 1) * (h + 1));
+  for (let y = 0; y < h; y++) { let fila = 0; for (let x = 0; x < w; x++) { fila += a[y * w + x]; I[(y + 1) * (w + 1) + x + 1] = I[y * (w + 1) + x + 1] + fila; } }
+  return I;
+}
+const suma = (I, w, x0, y0, x1, y1) => I[y1 * (w + 1) + x1] - I[y0 * (w + 1) + x1] - I[y1 * (w + 1) + x0] + I[y0 * (w + 1) + x0];
+// primerPlano: píxeles cuyo color se aleja del color medio del fondo (la mediana de cada canal) más de dMin; luego se
+// quita el ruido con una apertura y se rellenan los agujeros (el café de la taza).
+function primerPlano(img, dMin) {
+  const w = img.ancho, h = img.alto, n = w * h, d = img.datos;
+  const br = medianaCanal(d, n, 0), bg = medianaCanal(d, n, 1), bb = medianaCanal(d, n, 2), b = new Uint8Array(n);
+  for (let i = 0; i < n; i++) b[i] = Math.hypot(d[4 * i] - br, d[4 * i + 1] - bg, d[4 * i + 2] - bb) > dMin ? 1 : 0;
+  return { fg: rellenar(apertura(b, w, h, 1), w, h), fondo: [br, bg, bb] };
+}
+function nombreTono(h) { return h < 20 || h >= 340 ? "roja" : h < 70 ? "dorada" : h < 170 ? "verde" : h < 260 ? "azul" : "violeta"; }
+// detectarVentanas: devuelve TODAS las cajas con puntaje >= minimo (antes de la supresión de no máximos).
+function detectarVentanas(img, dMin, minimo, esc) { // esc = 2 si la imagen viene a la mitad de tamaño
+  esc = esc || 1;
+  const paso = Math.max(1, Math.round(PASO / esc)), margen = Math.max(2, Math.round(MARGEN / esc));
+  const w = img.ancho, h = img.alto, n = w * h, d = img.datos, { fg, fondo } = primerPlano(img, dMin);
+  const R = new Float32Array(n), G = new Float32Array(n), B = new Float32Array(n);
+  for (let i = 0; i < n; i++) if (fg[i]) { R[i] = d[4 * i]; G[i] = d[4 * i + 1]; B[i] = d[4 * i + 2]; }
+  const IF = integral(fg, w, h), IR = integral(R, w, h), IG = integral(G, w, h), IB = integral(B, w, h);
+  const cajas = [];
+  for (const familia of [TAM_OBJ, TAM_TAZA]) for (const s0 of familia) {
+    const s = Math.round(s0 / esc);
+    for (let y = 0; y + s <= h; y += paso) for (let x = 0; x + s <= w; x += paso) {
+      const dentro = suma(IF, w, x, y, x + s, y + s);
+      if (dentro < 0.3 * s * s) continue;
+      const ex0 = Math.max(0, x - margen), ey0 = Math.max(0, y - margen), ex1 = Math.min(w, x + s + margen), ey1 = Math.min(h, y + s + margen);
+      const areaAnillo = (ex1 - ex0) * (ey1 - ey0) - s * s;
+      const anillo = areaAnillo > 0 ? (suma(IF, w, ex0, ey0, ex1, ey1) - dentro) / areaAnillo : 0;
+      const cobertura = Math.min(1, dentro / (s * s) / 0.785);
+      const puntaje = Math.pow(cobertura * (1 - anillo), 2);
+      if (puntaje < minimo) continue;
+      const r = suma(IR, w, x, y, x + s, y + s) / dentro, g = suma(IG, w, x, y, x + s, y + s) / dentro, b = suma(IB, w, x, y, x + s, y + s) / dentro;
+      const [tono, sat, val] = rgbAHsv(r, g, b);
+      let clase = null, color = "";
+      if (s0 >= 60) clase = "taza";
+      else if (sat < 0.25) { clase = "moneda"; color = "plateada"; }
+      else if (tono >= 25 && tono < 60 && sat < 0.75) { clase = "moneda"; color = "dorada"; }
+      else { clase = "ficha"; color = nombreTono(tono); }
+      if (!clase) continue;
+      cajas.push({ x, y, w: s, h: s, s: puntaje, clase, color });
+    }
+  }
+  return cajas;
+}
+// supresión de no máximos por clase
+function nmsPorClase(cajas, umbral) {
+  const out = [], clases = {};
+  for (const c of cajas) (clases[c.clase] = clases[c.clase] || []).push(c);
+  for (const k in clases) for (const c of nms(clases[k], umbral)) out.push(c);
+  return out;
+}
+  const cssVar = n => getComputedStyle(raiz).getPropertyValue(n).trim() || "#888";
+  function f(x, d) { // coma decimal, punto de miles, signo menos tipográfico
+    if (d === undefined) d = 2;
+    const s = Math.abs(x).toFixed(d).split(".");
+    s[0] = s[0].replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+    return (x < 0 && Number(Math.abs(x).toFixed(d)) !== 0 ? "−" : "") + s.join(",");
+  }
+  function pintar(canvas, datos, w, h) { canvas.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(datos), w, h), 0, 0); }
+  function aviso(t) { $("out").innerHTML = "<span>" + t + "</span>"; }
+  // Mapa de grises (0..255 o binaria 0/1) a RGBA con un color opcional para los 1 de una máscara.
+  function mascaraRGBA(b, w, h, color) {
+    const o = new Uint8ClampedArray(w * h * 4), c = color || [255, 255, 255];
+    for (let i = 0; i < w * h; i++) { const v = b[i] ? 1 : 0; o[4 * i] = v * c[0]; o[4 * i + 1] = v * c[1]; o[4 * i + 2] = v * c[2]; o[4 * i + 3] = 255; }
+    return o;
+  }
+  function colorRGB(css) { // "#rrggbb" o "rgb(r, g, b)" -> [r, g, b]
+    let m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(css);
+    if (m) return [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)];
+    m = /(\d+)[ ,]+(\d+)[ ,]+(\d+)/.exec(css);
+    return m ? [+m[1], +m[2], +m[3]] : [128, 128, 128];
+  }
+  // La fuente de cuadros del curso: la mesa fija, el video de muestra o la cámara del lector (solo al pulsar el botón).
+  // Ninguna imagen sale del equipo: no hay fetch ni envíos. Devuelve {cambioImagen, repintar, estado}.
+  function crearFuente(o) {
+    const pref = o.pref, sel = $(pref + "modo"), bCam = $(pref + "cam"), bPausa = $(pref + "pausa");
+    const oculto = document.createElement("canvas"); oculto.width = ANCHO; oculto.height = ALTO;
+    const fte = fuente(oculto);
+    let enCamara = false, pausa = false, kv = 0, ultimo = null, sucio = true, tUlt = 0, visible = true, nota = "";
+    if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) pausa = true;
+    function etPausa() { bPausa.textContent = pausa ? "Reanudar" : "Pausa"; bPausa.setAttribute("aria-pressed", pausa ? "true" : "false"); }
+    function obtener() {
+      if (enCamara) return { img: fte.cuadro(), camara: true, cuadro: null };
+      if (o.extra && o.extra[sel.value]) return { img: o.extra[sel.value](), camara: false, cuadro: null };
+      if (sel.value === "video") return { img: mesa(Object.assign({}, o.mesaOp(), { cuadro: kv })), camara: false, cuadro: kv };
+      return { img: mesa(o.mesaOp()), camara: false, cuadro: null };
+    }
+    const estado = () => ({ camara: enCamara, modo: enCamara ? "camara" : sel.value, cuadro: ultimo ? ultimo.cuadro : null, nota });
+    function animada() { return enCamara || sel.value === "video"; }
+    function bucle(t) {
+      requestAnimationFrame(bucle);
+      if (document.hidden || !visible) return;
+      if (t - tUlt < 1000 / (o.fps || 15)) return;
+      if (animada() && !pausa) { if (!enCamara && ultimo) kv = (kv + 1) % CUADROS; ultimo = null; sucio = true; }
+      if (sucio) { if (!ultimo) ultimo = obtener(); sucio = false; tUlt = t; o.procesar(ultimo, estado()); }
+    }
+    if (window.IntersectionObserver) new IntersectionObserver(es => { visible = es[0].isIntersecting; }).observe(raiz);
+    sel.addEventListener("change", () => { nota = ""; ultimo = null; sucio = true; bPausa.disabled = !animada(); });
+    bPausa.addEventListener("click", () => { pausa = !pausa; etPausa(); });
+    bCam.addEventListener("click", () => {
+      if (enCamara) { fte.detener(); enCamara = false; bCam.textContent = "Usar mi cámara"; nota = "Cámara detenida: vuelve la fuente de muestra."; ultimo = null; sucio = true; bPausa.disabled = !animada(); return; }
+      if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) { nota = "Este lector no ofrece cámara al navegador: sigue la fuente de muestra."; ultimo = null; sucio = true; return; }
+      bCam.disabled = true;
+      fte.usarCamara().then(() => { enCamara = true; bCam.textContent = "Detener la cámara"; nota = "Cámara en vivo: ningún cuadro sale de tu equipo."; bPausa.disabled = false; })
+        .catch(e => { nota = "No se pudo abrir la cámara (" + ((e && e.name) || "error") + "): sigue la fuente de muestra."; })
+        .then(() => { bCam.disabled = false; ultimo = null; sucio = true; });
+    });
+    window.addEventListener("pagehide", () => fte.detener());
+    etPausa(); bPausa.disabled = !animada();
+    setTimeout(() => requestAnimationFrame(bucle), 0);
+    return { cambioImagen() { ultimo = null; sucio = true; }, repintar() { sucio = true; }, estado,
+      pausar() { if (!pausa) { pausa = true; etPausa(); } }, actual() { return ultimo; }, enPausa() { return pausa; } };
+  }
+
+  const W = ANCHO, H = ALTO, MINIMO = 0.1, CUADROS_M = [5, 25, 45, 65, 85, 105, 125, 145], LUCES = [0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.4, 1.6];
+  function verdadDe(objs) {
+    const out = [];
+    for (const o of objs) {
+      const x0 = o.x - o.r, y0 = o.y - o.r, x1 = o.x + o.r, y1 = o.y + o.r;
+      const cx0 = Math.max(0, x0), cy0 = Math.max(0, y0), cx1 = Math.min(W, x1), cy1 = Math.min(H, y1);
+      if ((cx1 - cx0) * (cy1 - cy0) < 0.5 * (x1 - x0) * (y1 - y0)) continue;
+      out.push({ id: o.id, x: x0, y: y0, w: 2 * o.r, h: 2 * o.r, clase: o.tipo });
+    }
+    return out;
+  }
+  function emparejar(dets, gts) {
+    const orden = dets.map((d, i) => i).sort((a, b) => dets[b].s - dets[a].s), tp = new Set(), usados = new Set();
+    for (const i of orden) {
+      let mj = -1, mi = 0.5;
+      gts.forEach((g, k) => { if (usados.has(k) || g.clase !== dets[i].clase) return; const u = iou(dets[i], g); if (u >= mi) { mi = u; mj = k; } });
+      if (mj >= 0) { usados.add(mj); tp.add(i); }
+    }
+    return { tp, usados };
+  }
+  // AP (IoU 0,5) y conteos a la confianza dada, juntando varios cuadros
+  function medir(luz, fondo, ruido, dMin, conf, cuadros) {
+    const lista = []; let total = 0, tpC = 0, detC = 0;
+    for (const k of cuadros) {
+      const img = mesa({ cuadro: k, luz, fondo, ruido });
+      const dets = nmsPorClase(detectarVentanas(img, dMin, MINIMO, 1), 0.4).sort((a, b) => b.s - a.s), gts = verdadDe(img.objetos);
+      const e = emparejar(dets, gts); total += gts.length;
+      dets.forEach((d, i) => { lista.push({ s: d.s, tp: e.tp.has(i) }); if (d.s >= conf) { detC++; if (e.tp.has(i)) tpC++; } });
+    }
+    lista.sort((a, b) => b.s - a.s);
+    let tp = 0, fp = 0; const rec = [0], pre = [0];
+    for (const d of lista) { if (d.tp) tp++; else fp++; rec.push(total ? tp / total : 0); pre.push(tp / (tp + fp)); }
+    rec.push(1); pre.push(0);
+    for (let i = pre.length - 2; i >= 0; i--) pre[i] = Math.max(pre[i], pre[i + 1]);
+    let a = 0; for (let i = 1; i < rec.length; i++) if (rec[i] > rec[i - 1]) a += (rec[i] - rec[i - 1]) * pre[i];
+    return { ap: a, total, tpC, detC, prec: detC ? tpC / detC : 0, rec: total ? tpC / total : 0 };
+  }
+
+  let barrido = null; // {pano: [ap...], madera: [ap...]}
+  function dibujar() {
+    const luz = +$("l").value, ruido = +$("r").value, conf = +$("c").value, dMin = +$("d").value, k = +$("k").value, fondo = $("fondo").value;
+    $("l-o").textContent = f(luz, 2); $("r-o").textContent = String(ruido); $("c-o").textContent = f(conf, 2); $("d-o").textContent = String(dMin); $("k-o").textContent = String(k);
+    const img = mesa({ cuadro: k, luz, fondo, ruido }), d = img.datos;
+    const t0 = performance.now(), todas = detectarVentanas(img, dMin, MINIMO, 1), dets = nmsPorClase(todas.filter(c => c.s >= conf), 0.4).sort((a, b) => b.s - a.s);
+    const ms = performance.now() - t0, gts = verdadDe(img.objetos), emp = emparejar(dets, gts);
+    pintar($("img"), (() => { const a = new Uint8ClampedArray(W * H * 4); for (let i = 0; i < a.length; i++) a[i] = d[i]; for (let i = 3; i < a.length; i += 4) a[i] = 255; return a; })(), W, H);
+    const c = $("img").getContext("2d"), bueno = cssVar("--good"), malo = cssVar("--warm");
+    c.setLineDash([3, 3]); c.strokeStyle = malo; c.lineWidth = 1.5; gts.forEach((g, i) => { if (!emp.usados.has(i)) c.strokeRect(g.x + 0.5, g.y + 0.5, g.w, g.h); }); c.setLineDash([]);
+    dets.forEach((b, i) => { c.strokeStyle = emp.tp.has(i) ? bueno : malo; c.lineWidth = 1.6; c.strokeRect(b.x + 0.5, b.y + 0.5, b.w, b.h); });
+    const tp = emp.tp.size, fp = dets.length - tp, perd = gts.filter((g, i) => !emp.usados.has(i)).map(g => g.id);
+    // curva del barrido
+    const cc = $("curva").getContext("2d"), cw = 320, ch = 240, x0 = 40, y0 = 14, x1 = cw - 12, y1 = ch - 36;
+    cc.clearRect(0, 0, cw, ch); cc.fillStyle = cssVar("--paper"); cc.fillRect(0, 0, cw, ch);
+    const X = v => x0 + (v - 0.2) / 1.4 * (x1 - x0), Y = v => y1 - v * (y1 - y0);
+    cc.strokeStyle = cssVar("--line"); cc.fillStyle = cssVar("--muted"); cc.font = "10px sans-serif"; cc.textAlign = "center"; cc.lineWidth = 1;
+    for (const v of [0.2, 0.6, 1.0, 1.4]) { cc.beginPath(); cc.moveTo(X(v), y0); cc.lineTo(X(v), y1); cc.stroke(); cc.fillText(f(v, 1), X(v), y1 + 12); }
+    cc.textAlign = "right"; for (const v of [0, 0.5, 1]) { cc.beginPath(); cc.moveTo(x0, Y(v)); cc.lineTo(x1, Y(v)); cc.stroke(); cc.fillText(f(v, 1), x0 - 4, Y(v) + 3); }
+    cc.textAlign = "center"; cc.fillText("luz", (x0 + x1) / 2, ch - 4);
+    if (barrido) {
+      const series = [["pano", cssVar("--accent"), "paño"], ["madera", malo, "madera"]];
+      series.forEach(([n, col, nom], si) => {
+        cc.strokeStyle = col; cc.fillStyle = col; cc.lineWidth = 2; cc.beginPath();
+        barrido[n].forEach((v, i) => { const px = X(LUCES[i]), py = Y(v.ap); if (i === 0) cc.moveTo(px, py); else cc.lineTo(px, py); }); cc.stroke();
+        barrido[n].forEach((v, i) => { cc.beginPath(); cc.arc(X(LUCES[i]), Y(v.ap), 3, 0, 7); cc.fill(); });
+        cc.textAlign = "left"; cc.fillText(nom, x0 + 8 + si * 60, y0 + 12);
+      });
+      cc.strokeStyle = cssVar("--ink"); cc.setLineDash([3, 3]); cc.beginPath(); cc.moveTo(X(luz), y0); cc.lineTo(X(luz), y1); cc.stroke(); cc.setLineDash([]);
+    }
+    let t = "Condición: fondo " + (fondo === "pano" ? "paño" : "madera") + " · luz " + f(luz, 2) + " · ruido " + ruido + " · calibración " + dMin + "<br>Cuadro " + k + ": objetos visibles " + gts.length + " · aciertos <b>" + tp + "</b> · falsas " + fp + " · perdidos " + perd.length + (perd.length ? " (" + perd.join(", ") + ")" : "") + " · " + f(ms, 0) + " ms";
+    if (barrido) {
+      const fila = n => barrido[n].map((v, i) => f(LUCES[i], 1) + ": " + f(v.ap, 2)).join(" · ");
+      t += "<br>AP con 8 cuadros, paño → " + fila("pano") + "<br>AP con 8 cuadros, madera → " + fila("madera") + "<br>(el barrido se hizo con ruido " + barrido.ruido + ", confianza y calibración " + barrido.dMin + ")";
+    }
+    aviso(t);
+  }
+  function barrer() {
+    const ruido = +$("r").value, dMin = +$("d").value, conf = +$("c").value, res = { pano: [], madera: [], ruido, dMin }, tareas = [];
+    for (const fo of ["pano", "madera"]) for (const l of LUCES) tareas.push([fo, l]);
+    $("barrer").disabled = true; let i = 0;
+    (function sig() {
+      if (i >= tareas.length) { barrido = res; $("barrer").disabled = false; dibujar(); return; }
+      const [fo, l] = tareas[i++];
+      res[fo].push(medir(l, fo, ruido, dMin, conf, CUADROS_M));
+      aviso("Midiendo… " + i + " de " + tareas.length + " (fondo " + (fo === "pano" ? "paño" : "madera") + ", luz " + f(l, 1) + ")");
+      setTimeout(sig, 0);
+    })();
+  }
+  function poner(luz, fondo, ruido, dMin) { $("l").value = luz; $("fondo").value = fondo; $("r").value = ruido; $("d").value = dMin; dibujar(); }
+  ["l", "r", "c", "d", "k"].forEach(k => $(k).addEventListener("input", dibujar));
+  $("fondo").addEventListener("change", dibujar);
+  $("barrer").addEventListener("click", barrer);
+  $("p1").addEventListener("click", () => poner(0.4, "pano", 4, 40));
+  $("p2").addEventListener("click", () => poner(1.5, "pano", 4, 40));
+  $("p3").addEventListener("click", () => poner(1, "madera", 4, 40));
+  $("p0").addEventListener("click", () => poner(1, "pano", 4, 40));
+  dibujar();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,1734 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Características y correspondencias · Visión por computador · Visión por computador</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Cómo una computadora interpreta imágenes: filtros y bordes, características y correspondencias, geometría de cámaras y calibración, estéreo y reconstrucción 3D, flujo óptico, seguimiento, segmentación y detección de objetos, con una app que usa la cámara del lector.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous" referrerpolicy="no-referrer">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="caracteristicas-y-correspondencias">
+<header class="topbar"><a class="brand" href="index.html">Visión por <b>computador</b></a><span class="eyebrow">Curso visual e interactivo · Computación</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 03 DE 11</span><h1>Características, correspondencias y homografías</h1><p class="lede">Para relacionar dos fotos del mismo lugar hay que encontrar en ambas los mismos puntos, sin que nadie los marque. Este capítulo explica qué puntos conviene elegir (las esquinas, no los bordes ni las zonas lisas), cómo los encuentra el detector de Harris, cómo SIFT y ORB los describen para reconocerlos aunque cambie la escala o el giro, cómo se emparejan con la prueba del cociente de Lowe, cómo RANSAC estima la transformación entre las dos fotos aunque la mitad de los emparejamientos sea falsa y cómo esa transformación, una homografía, une las fotos en un panorama.</p></header>
+<p class="aviso-curado" role="note">El material de Computación está en proceso de curado: puede tener errores.</p>
+<section><div class="prose"><p>Este capítulo pasa de mirar <b>una</b> imagen a relacionar <b>dos</b>. Es la base de los panoramas, de la geometría de cámaras del <a href="04-geometria-de-camaras.html">capítulo 4</a>, del estéreo del <a href="05-estereo-y-profundidad.html">5</a> y del seguimiento del <a href="10-seguimiento.html">10</a>: todos empiezan por decidir qué puntos de una imagen reaparecen en la otra.</p></div></section>
+<section><h2>Qué hace buena a una característica: esquinas frente a bordes</h2><div class="analogia"><b>Imagínalo así</b><p>Imagina que te piden que describas a un amigo dónde estás parado para que te encuentre en una fotografía aérea de la mesa del curso. Decir «estoy en medio del paño liso» no sirve: todos los puntos se parecen. Decir «estoy sobre el contorno de una moneda» tampoco: puedes estar en cualquier lugar del contorno. Decir «estoy en el punto donde dos monedas se tocan» sí: hay un solo sitio así.</p></div><div class="prose"><p>Una <b>característica</b> (<i>feature</i>) o <b>punto de interés</b> (<i>keypoint</i>) es un lugar de la imagen que se puede <b>localizar con precisión</b> y <b>volver a encontrar</b> en otra imagen del mismo objeto. Para decidir cuáles sirven, se mira una ventana pequeña alrededor del punto y se pregunta: si la muevo un poco, ¿cuánto cambia lo que veo?</p><ul><li>En una <b>zona plana</b>, nada cambia en ninguna dirección: el punto no se puede localizar.</li><li>En un <b>borde</b>, cambia al moverse de forma perpendicular al borde, pero no a lo largo: el punto se localiza en una dirección y se desliza en la otra (el <i>problema de la apertura</i>, que el capítulo 9 vuelve a encontrar en el movimiento).</li><li>En una <b>esquina</b>, cambia en todas las direcciones: está fijo en el plano. Es la característica clásica.</li></ul><p>Una buena característica tiene además tres propiedades: <b>repetibilidad</b> (aparece otra vez cuando cambian la luz o el punto de vista), <b>distintividad</b> (se distingue de las demás) y <b>eficiencia</b> (hay muchas y se calculan rápido). Casi todo lo que sigue del capítulo es cómo obtener esas tres.</p></div><figure class="fig fig-esquema" id="03-diagrama-1"><div class="lienzo"><svg viewBox="0 0 900 440" style="min-width:760px" role="img" aria-label="A la izquierda, tres ventanas sobre una imagen: en una zona plana no cambia nada al moverla en ninguna dirección; en un borde cambia solo al moverla de forma perpendicular; en una esquina cambia en todas las direcciones. A la derecha, el plano de los dos autovalores de la matriz M: cerca del origen es plano, cerca de un eje es borde y con los dos grandes es esquina. La respuesta es R igual a det M menos k por la traza al cuadrado, con k igual a 0,04." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="a03d1-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker><marker id="a03d1-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="a03d1-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">HARRIS: QUÉ VE UNA VENTANA AL MOVERSE EN UNA ZONA PLANA, UN BORDE Y UNA ESQUINA</text>
+<text x="80" y="62" class="t t-s t-b" text-anchor="middle">Plano</text>
+<rect x="30" y="70" width="100" height="100" rx="4" class="caja" style="fill:var(--card)"/>
+<rect x="55" y="95" width="50" height="50" rx="0" class="caja" style="fill:none;stroke:var(--accent);stroke-width:3"/>
+<text x="80" y="192" class="t t-s t-m" text-anchor="middle">ningún cambio</text>
+<text x="210" y="62" class="t t-s t-b" text-anchor="middle">Borde</text>
+<rect x="160" y="70" width="100" height="100" rx="4" class="caja" style="fill:var(--card)"/>
+<rect x="210" y="70" width="50" height="100" rx="0" class="caja" style="fill:var(--ink)"/>
+<rect x="185" y="95" width="50" height="50" rx="0" class="caja" style="fill:none;stroke:var(--accent);stroke-width:3"/>
+<text x="210" y="192" class="t t-s t-m" text-anchor="middle">cambia en una dirección</text>
+<text x="340" y="62" class="t t-s t-b" text-anchor="middle">Esquina</text>
+<rect x="290" y="70" width="100" height="100" rx="4" class="caja" style="fill:var(--card)"/>
+<rect x="340" y="120" width="50" height="50" rx="0" class="caja" style="fill:var(--ink)"/>
+<rect x="315" y="95" width="50" height="50" rx="0" class="caja" style="fill:none;stroke:var(--accent);stroke-width:3"/>
+<text x="340" y="192" class="t t-s t-m" text-anchor="middle">cambia en todas</text>
+<text x="30" y="230" class="t t-s t-mono" text-anchor="start">E(u, v) = Σ w(x, y) [I(x+u, y+v) − I(x, y)]²</text>
+<text x="30" y="248" class="t t-s t-mono" text-anchor="start">≈ (u v) M (u v)ᵀ,   M = Σ w · [ Ix²  IxIy ; IxIy  Iy² ]</text>
+<text x="30" y="290" class="t t-s" text-anchor="start">Los autovalores λ₁, λ₂ de M son los cambios máximo y mínimo</text>
+<text x="30" y="307" class="t t-s" text-anchor="start">al mover la ventana: dos pequeños, plano; uno grande, borde;</text>
+<text x="30" y="324" class="t t-s" text-anchor="start">dos grandes, esquina. Para no calcular raíces se usa</text>
+<text x="30" y="341" class="t t-s" text-anchor="start">R = det M − k·(tr M)² = λ₁λ₂ − k(λ₁+λ₂)²,  k = 0,04.</text>
+<path d="M560 380L850 380" class="ln" marker-end="url(#a03d1-m)"/>
+<path d="M560 380L560 80" class="ln" marker-end="url(#a03d1-m)"/>
+<text x="850" y="398" class="t t-b" text-anchor="end">λ₁</text>
+<text x="552" y="76" class="t t-b" text-anchor="end">λ₂</text>
+<rect x="566" y="324" width="50" height="50" rx="4" class="c-red"/>
+<text x="591" y="352" class="t t-s" text-anchor="middle">plano</text>
+<rect x="630" y="324" width="200" height="50" rx="4" class="c-fis"/>
+<text x="730" y="352" class="t t-s" text-anchor="middle">borde (λ₂ ≪ λ₁): R &lt; 0</text>
+<rect x="566" y="110" width="50" height="200" rx="4" class="c-fis"/>
+<text x="591" y="220" class="t t-s" text-anchor="middle">borde</text>
+<rect x="630" y="110" width="200" height="200" rx="4" class="c-enl"/>
+<text x="730" y="210" class="t t-b" text-anchor="middle">esquina</text>
+<text x="730" y="230" class="t t-s" text-anchor="middle">los dos grandes: R &gt; 0</text>
+<path d="M560 380L810 130" class="ln ln-d" style="stroke-width:1"/>
+<text x="30" y="400" class="t t-s t-m" text-anchor="start">En la mesa, con σ = 1,5 y 1 % del máximo, Harris halla solo 2</text>
+<text x="30" y="416" class="t t-s t-m" text-anchor="start">esquinas: las muescas entre M4 y M5.</text>
+</svg></div><figcaption><b>Qué ve una ventana al moverse.</b> Arriba a la izquierda, tres ventanas (zona plana, borde, esquina) y cuánto cambia el contenido en cada caso. Debajo, la fórmula del cambio y de la matriz M. A la derecha, el plano de los dos autovalores de M: cerca del origen es plano, cerca de un eje es borde y con los dos grandes es esquina.</figcaption></figure></section>
+<section><h2>El detector de esquinas de Harris</h2><div class="analogia"><b>Imagínalo así</b><p>Pon una lupa cuadrada sobre un dibujo y muévela en las ocho direcciones. Si al moverla la imagen vista por la lupa cambia mucho en todas, es una esquina; si solo cambia en una, es un borde; si no cambia, es papel liso. Harris y Stephens convirtieron esa idea en una fórmula.</p></div><div class="prose"><p>El <b>detector de Harris</b> (Chris Harris y Mike Stephens, 1988) mide, para cada píxel, cuánto cambia una ventana <span class="math">w</span> al desplazarla <span class="math">(u, v)</span>:</p><div class="math-display">E(u, v) = \sum_{x, y} w(x, y)\,\big[I(x + u,\, y + v) - I(x, y)\big]^2</div><p>Con un desarrollo de Taylor de primer orden, <span class="math">I(x + u, y + v) \approx I(x, y) + I_x u + I_y v</span> (donde <span class="math">I_x</span> e <span class="math">I_y</span> son las derivadas de la imagen, las del capítulo 2), el cambio queda como una forma cuadrática:</p><div class="math-display">E(u, v) \approx \begin{pmatrix} u &amp; v \end{pmatrix} M \begin{pmatrix} u \\ v \end{pmatrix}, \qquad M = \sum_{x, y} w(x, y) \begin{pmatrix} I_x^2 &amp; I_x I_y \\ I_x I_y &amp; I_y^2 \end{pmatrix}</div><p><span class="math">M</span> es una matriz de 2 × 2 que resume los gradientes dentro de la ventana; <span class="math">w</span> suele ser un gaussiano. Sus <b>autovalores</b> (<i>eigenvalues</i>) <span class="math">\lambda_1 \ge \lambda_2 \ge 0</span> son el mayor y el menor cambio posibles al mover la ventana, y se leen así: los dos pequeños, zona plana; uno grande y otro pequeño, borde; los dos grandes, esquina. Calcular autovalores en cada píxel es caro, y Harris propuso una <b>respuesta</b> que no los necesita:</p><div class="math-display">R = \det M - k\,(\operatorname{tr} M)^2 = \lambda_1 \lambda_2 - k\,(\lambda_1 + \lambda_2)^2, \qquad k \approx 0{,}04</div><p><span class="math">R</span> es grande y positivo en una esquina, negativo en un borde (porque <span class="math">\lambda_2 \ll \lambda_1</span> y el término de la traza domina) y casi cero en una zona plana. Con <span class="math">k = 0{,}04</span> se llama esquina a un máximo local de <span class="math">R</span> por encima de un umbral, normalmente una fracción del máximo de la imagen. Shi y Tomasi (1994) propusieron usar directamente <span class="math">\lambda_2</span>: en OpenCV, <code>cv2.goodFeaturesToTrack</code>. Harris es invariante al giro (los autovalores no cambian si se gira la imagen) y a cambios de brillo aditivos, pero <b>no a la escala</b>: una esquina de cerca es un borde curvo de lejos.</p><p>En la mesa del curso, Harris con <span class="math">\sigma = 1{,}5</span>, <span class="math">k = 0{,}04</span> y umbral del 1 % del máximo encuentra apenas <b>2 esquinas</b>: las dos muescas donde M4 toca a M5. Es lógico: todo lo demás son círculos, y un círculo visto de cerca es un borde. Con una ventana mayor (<span class="math">\sigma \ge 3</span>) la curvatura empieza a contar y aparecen más. Con un tablero de ajedrez, en cambio, cada cruce de cuatro casillas es una esquina, y girar el tablero no cambia cuáles se encuentran.</p></div><div class="lab" id="03-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Esquinas de Harris sobre la cámara en vivo: mueve el umbral y el tamaño de ventana</h3></div><p class="hint">Elige «Tablero» como imagen y baja el giro a 0: las esquinas aparecen en cada cruce. Gíralo 15° y 30°: son las mismas, porque Harris es invariante al giro. Pasa a la mesa: solo dos esquinas, las muescas de M4 y M5. Sube la ventana (σ) a 3 o 4: la curvatura de las monedas empieza a contar. Baja el umbral a 0,1 %: cualquier pequeña variación del ruido se vuelve esquina; súbelo al 20 % y desaparecen las débiles. Cambia k y mira cómo se corre la frontera entre «borde» y «esquina». Con tu cámara, apunta a una hoja con escritura: las esquinas se concentran en las letras.</p><style>
+[id="03-lab-1"] .v31-par{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
+[id="03-lab-1"] .v31-par figure{margin:0;display:grid;gap:4px}
+[id="03-lab-1"] .v31-par figcaption{font:600 .78rem var(--f-display);color:var(--muted)}
+[id="03-lab-1"] .v31-par canvas{width:100%;max-width:640px;height:auto;display:block;border-radius:8px;border:1px solid var(--line);background:var(--paper)}
+[id="03-lab-1"] .v31-px{image-rendering:pixelated}
+[id="03-lab-1"] .v31-chk{display:flex;align-items:center;gap:6px;font:500 .84rem var(--f-display);color:var(--muted)}
+[id="03-lab-1"] .v31-ley{display:flex;flex-wrap:wrap;gap:4px 14px;font:500 .8rem var(--f-display);color:var(--muted)}
+[id="03-lab-1"] .v31-ley i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+@media (max-width:700px){[id="03-lab-1"] .v31-par{grid-template-columns:minmax(0,1fr)}}
+</style>
+<div class="ctls">
+  <label class="ctl">Tamaño de la ventana (σ de la ventana gaussiana, en píxeles) <output id="v31-sig-o">1,5</output><input id="v31-sig" type="range" min="0.5" max="4" step="0.25" value="1.5"></label>
+  <label class="ctl">Constante k de Harris <output id="v31-k-o">0,04</output><input id="v31-k" type="range" min="0.02" max="0.12" step="0.01" value="0.04"></label>
+  <label class="ctl">Umbral: % del máximo de R <output id="v31-u-o">1</output><input id="v31-u" type="range" min="0.1" max="30" step="0.1" value="1"></label>
+  <label class="ctl">Giro del tablero (solo con «Tablero») <output id="v31-ang-o">15°</output><input id="v31-ang" type="range" min="0" max="45" step="1" value="15"></label>
+</div>
+<div class="opciones">
+  <label>Fuente de cuadros
+    <select id="v31-modo">
+      <option value="mesa" selected>La mesa fija</option>
+      <option value="tablero">Un tablero de ajedrez (casillas de 25 px)</option>
+      <option value="video">Video de muestra</option>
+    </select>
+  </label>
+</div>
+<div class="btns"><button type="button" id="v31-cam">Usar mi cámara</button><button type="button" id="v31-pausa" aria-pressed="false">Pausa</button></div>
+<div class="v31-par">
+  <figure><canvas id="v31-img" class="v31-px" width="320" height="240" role="img" aria-label="El cuadro con un círculo sobre cada esquina de Harris encontrada; un clic elige un píxel para medirlo"></canvas><figcaption>Las esquinas encontradas (círculos). Haz clic en un píxel para medirlo.</figcaption></figure>
+  <figure><canvas id="v31-res" class="v31-px" width="320" height="240" role="img" aria-label="Mapa de la respuesta R de Harris: cálido donde es positiva (esquinas), azul donde es negativa (bordes), oscuro donde es casi cero (zonas planas)"></canvas><figcaption>La respuesta R: cálido = esquina, azul = borde, oscuro = zona plana</figcaption></figure>
+  <figure><canvas id="v31-eli" style="max-width:260px" width="200" height="200" role="img" aria-label="La elipse de los desplazamientos que cambian el parche en 10 niveles de gris, en el píxel elegido"></canvas><figcaption>La elipse de desplazamientos (u, v) que cambian el parche en 10 niveles de gris: pequeña y redonda en una esquina, larga y fina en un borde, enorme en una zona plana</figcaption></figure>
+  <div class="readout" id="v31-pix" aria-live="polite"></div>
+</div>
+<div class="readout" id="v31-out" aria-live="polite"></div>
+<p class="hint">Harris mira cómo cambia un parche al moverlo: la matriz M resume los gradientes dentro de la ventana, y sus dos autovalores dicen si hay cambio en dos direcciones (esquina), en una (borde) o en ninguna (zona plana). En la mesa solo hay círculos, y un círculo visto de cerca es un borde: Harris encuentra apenas dos esquinas, las muescas donde la moneda M4 toca a M5. Con una ventana grande (σ ≥ 3) la curvatura de las monedas empieza a contar y aparecen más. En el tablero, cada cruce de cuatro casillas es una esquina, y girar el tablero no cambia cuáles se encuentran.</p></div></section>
+<section><h2>Escala e invariancia: espacio de escalas y SIFT (Lowe, 2004)</h2><div class="analogia"><b>Imagínalo así</b><p>Mira una moneda a un metro y luego a cinco: es la misma moneda, pero ocupa cinco veces menos píxeles. Un detector que busque «manchas de tamaño fijo» la perdería de lejos. La solución es buscar la mancha con una lupa de cada tamaño y quedarse con el tamaño al que la respuesta es mayor: así cada punto carga con su propia escala.</p></div><div class="prose"><p>Para ser <b>invariante a la escala</b> (<i>scale-invariant</i>) hay que buscar en una familia de imágenes suavizadas, el <b>espacio de escalas</b> (<i>scale space</i>; Lindeberg, 1994, mostró que el gaussiano es el filtro natural para construirlo). La imagen se suaviza con gaussianos de <span class="math">\sigma</span> creciente, y el máximo de la respuesta de un detector de manchas, el <b>laplaciano</b> (<i>Laplacian</i>, la suma de las segundas derivadas, que responde a manchas) normalizado <span class="math">\sigma^2 \nabla^2 G</span>, indica el tamaño <span class="math">\sigma</span> de la mancha. Calcular el laplaciano en cada escala es caro. David Lowe observó que la <b>diferencia de gaussianas</b> (<i>difference of Gaussians</i>, DoG) lo aproxima:</p><div class="math-display">D(x, y, \sigma) = G(x, y, k\sigma) - G(x, y, \sigma) \approx (k - 1)\,\sigma^2\, \nabla^2 G</div><p>y solo cuesta una resta. Un punto es <b>candidato</b> si su valor en <span class="math">D</span> es el máximo o el mínimo entre sus <b>26 vecinos</b>: 8 en su propia capa y 9 en cada una de las dos capas contiguas. Los candidatos se refinan con una parábola (precisión de fracción de píxel y de escala) y se descartan los de bajo contraste y los que están sobre un borde (por el cociente de las curvaturas principales, parecido al de Harris). Las capas se agrupan en <b>octavas</b> (<i>octaves</i>): una octava es una pila de capas cuya <span class="math">\sigma</span> llega a duplicarse, y la siguiente parte de la imagen reducida a la mitad.</p></div><figure class="fig fig-esquema" id="03-diagrama-2"><div class="lienzo"><svg viewBox="0 0 900 430" style="min-width:760px" role="img" aria-label="Arriba, una pila de imágenes suavizadas con sigma creciente; cada resta de dos vecinas es una diferencia de gaussianas, DoG, que aproxima el laplaciano. Un punto es candidato si es el máximo o el mínimo entre sus 26 vecinos: 8 en su capa, 9 arriba y 9 abajo. A la derecha, una moneda pequeña y una grande responden en escalas distintas y cada punto lleva su escala." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="a03d2-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker><marker id="a03d2-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="a03d2-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">ESPACIO DE ESCALA: RESTAR GAUSSIANAS VECINAS PARA HALLAR MANCHAS DE CUALQUIER TAMAÑO</text>
+<rect x="30" y="60" width="90" height="70" rx="4" class="caja" style="fill:var(--card)"/>
+<circle cx="75" cy="95" r="10" class="c-red" style="fill:none"/>
+<text x="75" y="150" class="t t-s t-mono" text-anchor="middle">σ = 1,6</text>
+<rect x="135" y="60" width="90" height="70" rx="4" class="caja" style="fill:var(--card)"/>
+<circle cx="180" cy="95" r="12" class="c-red" style="fill:none"/>
+<text x="180" y="150" class="t t-s t-mono" text-anchor="middle">σ = 2,3</text>
+<rect x="240" y="60" width="90" height="70" rx="4" class="caja" style="fill:var(--card)"/>
+<circle cx="285" cy="95" r="14" class="c-red" style="fill:none"/>
+<text x="285" y="150" class="t t-s t-mono" text-anchor="middle">σ = 3,2</text>
+<rect x="345" y="60" width="90" height="70" rx="4" class="caja" style="fill:var(--card)"/>
+<circle cx="390" cy="95" r="16" class="c-red" style="fill:none"/>
+<text x="390" y="150" class="t t-s t-mono" text-anchor="middle">σ = 4,5</text>
+<text x="105" y="172" class="t t-b" text-anchor="middle">−</text>
+<rect x="50" y="190" width="90" height="60" rx="4" class="c-enl"/>
+<text x="110" y="225" class="t t-s t-b" text-anchor="middle">DoG 1</text>
+<text x="210" y="172" class="t t-b" text-anchor="middle">−</text>
+<rect x="155" y="190" width="90" height="60" rx="4" class="c-enl"/>
+<text x="215" y="225" class="t t-s t-b" text-anchor="middle">DoG 2</text>
+<text x="315" y="172" class="t t-b" text-anchor="middle">−</text>
+<rect x="260" y="190" width="90" height="60" rx="4" class="c-enl"/>
+<text x="320" y="225" class="t t-s t-b" text-anchor="middle">DoG 3</text>
+<text x="30" y="290" class="t t-s t-mono" text-anchor="start">DoG(x, y, σ) = G(x, y, kσ) − G(x, y, σ) ≈ (k − 1) σ² ∇²G</text>
+<text x="30" y="307" class="t t-s t-mono" text-anchor="start">con k = √2 en el ejemplo (SIFT usa k = 2^(1/3)).</text>
+<text x="30" y="350" class="t t-s" text-anchor="start">Cada octava reduce la imagen a la mitad y repite el proceso: barre de lo fino a lo grueso sin crecer en costo.</text>
+<text x="30" y="367" class="t t-s" text-anchor="start">La resta es barata (una resta por píxel) y aproxima el laplaciano normalizado, que responde con máximo a manchas del tamaño σ·√2.</text>
+<text x="560" y="56" class="t t-s t-b" text-anchor="start">Un candidato debe ganar a sus 26 vecinos</text>
+<rect x="540" y="76" width="26" height="26" rx="0" class="c-fis"/>
+<rect x="566" y="76" width="26" height="26" rx="0" class="c-fis"/>
+<rect x="592" y="76" width="26" height="26" rx="0" class="c-fis"/>
+<rect x="540" y="102" width="26" height="26" rx="0" class="c-fis"/>
+<rect x="566" y="102" width="26" height="26" rx="0" class="c-fis"/>
+<rect x="592" y="102" width="26" height="26" rx="0" class="c-fis"/>
+<rect x="540" y="128" width="26" height="26" rx="0" class="c-fis"/>
+<rect x="566" y="128" width="26" height="26" rx="0" class="c-fis"/>
+<rect x="592" y="128" width="26" height="26" rx="0" class="c-fis"/>
+<text x="579" y="176" class="t t-s t-m" text-anchor="middle">arriba (9)</text>
+<rect x="652" y="76" width="26" height="26" rx="0" class="c-fis"/>
+<rect x="678" y="76" width="26" height="26" rx="0" class="c-fis"/>
+<rect x="704" y="76" width="26" height="26" rx="0" class="c-fis"/>
+<rect x="652" y="102" width="26" height="26" rx="0" class="c-fis"/>
+<rect x="678" y="102" width="26" height="26" rx="0" class="c-red"/>
+<rect x="704" y="102" width="26" height="26" rx="0" class="c-fis"/>
+<rect x="652" y="128" width="26" height="26" rx="0" class="c-fis"/>
+<rect x="678" y="128" width="26" height="26" rx="0" class="c-fis"/>
+<rect x="704" y="128" width="26" height="26" rx="0" class="c-fis"/>
+<text x="691" y="176" class="t t-s t-m" text-anchor="middle">su capa (8)</text>
+<rect x="764" y="76" width="26" height="26" rx="0" class="c-fis"/>
+<rect x="790" y="76" width="26" height="26" rx="0" class="c-fis"/>
+<rect x="816" y="76" width="26" height="26" rx="0" class="c-fis"/>
+<rect x="764" y="102" width="26" height="26" rx="0" class="c-fis"/>
+<rect x="790" y="102" width="26" height="26" rx="0" class="c-fis"/>
+<rect x="816" y="102" width="26" height="26" rx="0" class="c-fis"/>
+<rect x="764" y="128" width="26" height="26" rx="0" class="c-fis"/>
+<rect x="790" y="128" width="26" height="26" rx="0" class="c-fis"/>
+<rect x="816" y="128" width="26" height="26" rx="0" class="c-fis"/>
+<text x="803" y="176" class="t t-s t-m" text-anchor="middle">abajo (9)</text>
+<text x="540" y="210" class="t t-s" text-anchor="start">Máximo o mínimo entre los 26 =&gt; candidato.</text>
+<text x="540" y="227" class="t t-s" text-anchor="start">Después se refina con una parábola (posición</text>
+<text x="540" y="244" class="t t-s" text-anchor="start">y escala con precisión de fracción de píxel) y</text>
+<text x="540" y="261" class="t t-s" text-anchor="start">se descartan los de bajo contraste y los que</text>
+<text x="540" y="278" class="t t-s" text-anchor="start">están sobre un borde (cociente de curvaturas).</text>
+</svg></div><figcaption><b>Espacio de escalas.</b> Arriba, la misma imagen suavizada con σ creciente y, debajo, las restas de capas contiguas (DoG). A la derecha, los 26 vecinos que un candidato tiene que superar. Cada octava reduce la imagen a la mitad y repite el proceso.</figcaption></figure><div class="prose"><p><b>SIFT</b> (<i>Scale-Invariant Feature Transform</i>, Lowe, 1999 y 2004) agrega lo que falta para un punto reconocible: a cada punto le asigna una <b>orientación dominante</b> (el pico del histograma de orientaciones del gradiente en su vecindad), gira el parche hacia ella, y lo describe con un <b>descriptor</b> (<i>descriptor</i>: el vector de números que resume el parche alrededor del punto y permite compararlo con otros) de <b>128 números</b>: el parche de 16 × 16 se divide en 4 × 4 celdas y en cada una se guarda un histograma de 8 orientaciones (<span class="math">4 \times 4 \times 8 = 128</span>). El vector se normaliza para ser robusto a cambios de luz. Resultado: un descriptor invariante a la escala y al giro, y bastante tolerante a cambios de luz y de punto de vista. Fue la referencia durante quince años, estuvo patentado hasta 2020 y hoy forma parte del núcleo de OpenCV (<code>cv2.SIFT_create</code>).</p></div></section>
+<section><h2>Descriptores binarios rápidos: ORB</h2><div class="analogia"><b>Imagínalo así</b><p>Para reconocer un rostro entre cien, no hace falta una descripción en prosa: bastan unas preguntas de sí o no. «¿El ojo izquierdo es más oscuro que la frente? ¿La nariz es más clara que la mejilla?». Con 256 preguntas así se obtiene una huella de 256 bits, y comparar dos huellas es contar en cuántas respuestas difieren.</p></div><div class="prose"><p>SIFT necesita 128 números reales y distancias euclídeas: es preciso, pero lento para móviles y video. <b>BRIEF</b> (<i>Binary Robust Independent Elementary Features</i>; Calonder y otros, 2010) usa una idea más barata: dentro de un parche suavizado se eligen 256 pares de píxeles y, para cada par, un bit: ¿el primero es más claro que el segundo? El descriptor es una cadena de 256 bits (32 bytes) y la <b>distancia de Hamming</b> entre dos descriptores es el número de bits distintos, que se calcula con un XOR (<i>exclusive or</i>, que da 1 donde dos bits difieren) y un conteo de unos: una instrucción de procesador. <b>ORB</b> (<i>Oriented FAST and Rotated BRIEF</i>; Rublee, Rabaud, Konolige y Bradski, 2011) le agrega a BRIEF lo que le faltaba: detecta los puntos con <b>FAST</b> (<i>Features from Accelerated Segment Test</i>, que compara un píxel con un círculo de 16 vecinos), los ordena con la respuesta de Harris, calcula la <b>orientación</b> del parche con el centroide de intensidad y gira los pares según ella (<i>steered BRIEF</i>, con un aprendizaje de los pares menos correlacionados), y lo repite en una pirámide de escalas. El resultado es del orden de cien veces más rápido que SIFT (dos órdenes de magnitud, según el artículo de 2011), libre de patentes, y suficiente para tiempo real. En OpenCV, <code>cv2.ORB_create(nfeatures=1000)</code>.</p></div><figure class="fig fig-comparacion" id="03-diagrama-3"><div class="lienzo"><svg viewBox="0 0 900 450" style="min-width:760px" role="img" aria-label="A la izquierda, SIFT: un parche de 16 por 16 alrededor del punto, orientado según su orientación dominante, se divide en una rejilla de 4 por 4 celdas; en cada celda un histograma de 8 orientaciones, para 4 por 4 por 8 igual a 128 números. A la derecha, ORB, una variante de BRIEF: 256 comparaciones de pares de píxeles dentro del parche, cada una da un bit, y la distancia entre dos descriptores es el número de bits distintos, la distancia de Hamming." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="a03d3-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker><marker id="a03d3-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="a03d3-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">DESCRIPTORES: UN HISTOGRAMA DE ORIENTACIONES (SIFT) O UNA CADENA DE BITS (ORB)</text>
+<text x="30" y="56" class="t t-b" text-anchor="start">SIFT: 4 × 4 celdas × 8 orientaciones = 128 números</text>
+<rect x="40" y="76" width="62" height="62" rx="0" class="caja" style="fill:var(--card)"/>
+<path d="M71 107L79 107" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M71 107L86.4738 91.5262" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M71 107L71 95.4224" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M71 107L56.178 92.178" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M71 107L56.0824 107" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M71 107L57.4385 120.561" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M71 107L71 124.798" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M71 107L82.7761 118.776" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<rect x="102" y="76" width="62" height="62" rx="0" class="caja" style="fill:var(--card)"/>
+<path d="M133 107L152.781 107" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M133 107L142.888 97.1123" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M133 107L133 85.6776" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M133 107L125.54 99.5398" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M133 107L111.02 107" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M133 107L126.599 113.401" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M133 107L133 128.708" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M133 107L141.899 115.899" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<rect x="164" y="76" width="62" height="62" rx="0" class="caja" style="fill:var(--card)"/>
+<path d="M195 107L215.73 107" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M195 107L205.902 96.098" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M195 107L195 88.1813" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M195 107L182.127 94.1267" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M195 107L178.811 107" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M195 107L180.635 121.365" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M195 107L195 120.015" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M195 107L210.279 122.279" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<rect x="226" y="76" width="62" height="62" rx="0" class="caja" style="fill:var(--card)"/>
+<path d="M257 107L266.976 107" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M257 107L272.556 91.4444" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M257 107L257 97.3683" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M257 107L241.742 91.7417" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M257 107L243.869 107" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M257 107L242.677 121.323" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M257 107L257 123.289" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M257 107L269.813 119.813" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<rect x="40" y="138" width="62" height="62" rx="0" class="caja" style="fill:var(--card)"/>
+<path d="M71 169L91.7302 169" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M71 169L81.902 158.098" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M71 169L71 150.181" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M71 169L58.1267 156.127" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M71 169L54.8112 169" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M71 169L56.6346 183.365" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M71 169L71 182.015" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M71 169L86.2792 184.279" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<rect x="102" y="138" width="62" height="62" rx="0" class="caja" style="fill:var(--card)"/>
+<path d="M133 169L142.976 169" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M133 169L148.556 153.444" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M133 169L133 159.368" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M133 169L117.742 153.742" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M133 169L119.869 169" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M133 169L118.677 183.323" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M133 169L133 185.289" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M133 169L145.813 181.813" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<rect x="164" y="138" width="62" height="62" rx="0" class="caja" style="fill:var(--card)"/>
+<path d="M195 169L213.595 169" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M195 169L206.108 157.892" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M195 169L195 148.418" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M195 169L186.184 160.184" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M195 169L173.267 169" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M195 169L188.687 175.313" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M195 169L195 190.972" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M195 169L202.546 176.546" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<rect x="226" y="138" width="62" height="62" rx="0" class="caja" style="fill:var(--card)"/>
+<path d="M257 169L278.425 169" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M257 169L266.665 159.335" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M257 169L257 149.036" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M257 169L245.155 157.155" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M257 169L239.291 169" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M257 169L243.386 182.614" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M257 169L257 183.81" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M257 169L271.855 183.855" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<rect x="40" y="200" width="62" height="62" rx="0" class="caja" style="fill:var(--card)"/>
+<path d="M71 231L89.5952 231" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M71 231L82.1084 219.892" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M71 231L71 210.418" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M71 231L62.1842 222.184" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M71 231L49.2669 231" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M71 231L64.6866 237.313" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M71 231L71 252.972" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M71 231L78.5463 238.546" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<rect x="102" y="200" width="62" height="62" rx="0" class="caja" style="fill:var(--card)"/>
+<path d="M133 231L154.425 231" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M133 231L142.665 221.335" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M133 231L133 211.036" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M133 231L121.155 219.155" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M133 231L115.291 231" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M133 231L119.386 244.614" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M133 231L133 245.81" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M133 231L147.855 245.855" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<rect x="164" y="200" width="62" height="62" rx="0" class="caja" style="fill:var(--card)"/>
+<path d="M195 231L206.912 231" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M195 231L210.439 215.561" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M195 231L195 222.653" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M195 231L179.498 215.498" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M195 231L183.759 231" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M195 231L180.088 245.912" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M195 231L195 245.614" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M195 231L208.707 244.707" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<rect x="226" y="200" width="62" height="62" rx="0" class="caja" style="fill:var(--card)"/>
+<path d="M257 231L274.198 231" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M257 231L269.22 218.78" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M257 231L257 211.41" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M257 231L246.892 220.892" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M257 231L235.788 231" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M257 231L249.299 238.701" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M257 231L257 252.957" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M257 231L263.156 237.156" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<rect x="40" y="262" width="62" height="62" rx="0" class="caja" style="fill:var(--card)"/>
+<path d="M71 293L82.9118 293" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M71 293L86.4392 277.561" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M71 293L71 284.653" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M71 293L55.4976 277.498" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M71 293L59.7589 293" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M71 293L56.0882 307.912" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M71 293L71 307.614" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M71 293L84.7067 306.707" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<rect x="102" y="262" width="62" height="62" rx="0" class="caja" style="fill:var(--card)"/>
+<path d="M133 293L150.198 293" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M133 293L145.22 280.78" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M133 293L133 273.41" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M133 293L122.892 282.892" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M133 293L111.788 293" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M133 293L125.299 300.701" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M133 293L133 314.957" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M133 293L139.156 299.156" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<rect x="164" y="262" width="62" height="62" rx="0" class="caja" style="fill:var(--card)"/>
+<path d="M195 293L216.851 293" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M195 293L203.347 284.653" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M195 293L195 272.129" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M195 293L184.308 282.308" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M195 293L175.964 293" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M195 293L182.297 305.703" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M195 293L195 309.468" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M195 293L209.246 307.246" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<rect x="226" y="262" width="62" height="62" rx="0" class="caja" style="fill:var(--card)"/>
+<path d="M257 293L270.77 293" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M257 293L272.127 277.873" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M257 293L257 282.682" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M257 293L241.45 277.45" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M257 293L247.713 293" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M257 293L241.685 308.315" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M257 293L257 305.806" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<path d="M257 293L271.439 307.439" class="ln" style="stroke:var(--accent);stroke-width:1.5"/>
+<circle cx="164" cy="200" r="4" class="c-red"/>
+<text x="40" y="350" class="t t-s t-m" text-anchor="start">El parche se gira hacia la orientación dominante (invariante al giro),</text>
+<text x="40" y="366" class="t t-s t-m" text-anchor="start">se pesa con un gaussiano y el vector se normaliza (robusto a la luz).</text>
+<text x="500" y="56" class="t t-b" text-anchor="start">ORB: 256 bits = 32 bytes</text>
+<rect x="500" y="76" width="150" height="150" rx="4" class="caja" style="fill:var(--card)"/>
+<path d="M543.556 155.308L559.395 162.47" class="ln" style="stroke:var(--warm);stroke-width:1.5"/>
+<circle cx="543.556" cy="155.308" r="3" class="c-red"/>
+<circle cx="559.395" cy="162.47" r="3" class="c-enl"/>
+<path d="M590.086 97.8635L516.58 190.496" class="ln" style="stroke:var(--warm);stroke-width:1.5"/>
+<circle cx="590.086" cy="97.8635" r="3" class="c-red"/>
+<circle cx="516.58" cy="190.496" r="3" class="c-enl"/>
+<path d="M546.122 118.12L634.477 146.432" class="ln" style="stroke:var(--warm);stroke-width:1.5"/>
+<circle cx="546.122" cy="118.12" r="3" class="c-red"/>
+<circle cx="634.477" cy="146.432" r="3" class="c-enl"/>
+<path d="M615.375 147.162L591.688 108.074" class="ln" style="stroke:var(--warm);stroke-width:1.5"/>
+<circle cx="615.375" cy="147.162" r="3" class="c-red"/>
+<circle cx="591.688" cy="108.074" r="3" class="c-enl"/>
+<path d="M591.183 194.165L577.782 178.95" class="ln" style="stroke:var(--warm);stroke-width:1.5"/>
+<circle cx="591.183" cy="194.165" r="3" class="c-red"/>
+<circle cx="577.782" cy="178.95" r="3" class="c-enl"/>
+<path d="M595.569 97.6838L605.988 160.932" class="ln" style="stroke:var(--warm);stroke-width:1.5"/>
+<circle cx="595.569" cy="97.6838" r="3" class="c-red"/>
+<circle cx="605.988" cy="160.932" r="3" class="c-enl"/>
+<text x="575" y="246" class="t t-s t-m" text-anchor="middle">cada par: ¿el primero es más claro?</text>
+<text x="690" y="100" class="t t-s t-b" text-anchor="start">Descriptor A</text>
+<text x="690" y="120" class="t t-mono" text-anchor="start">10110010 01101110</text>
+<text x="690" y="150" class="t t-s t-b" text-anchor="start">Descriptor B</text>
+<text x="690" y="170" class="t t-mono" text-anchor="start">10010011 01001110</text>
+<text x="690" y="196" class="t t-mono" text-anchor="start" style="fill:var(--warm)">  ^    ^   ^     </text>
+<text x="690" y="218" class="t t-s t-b" text-anchor="start">3 bits distintos: Hamming = 3</text>
+<text x="500" y="290" class="t t-s" text-anchor="start">Comparar dos descriptores es un XOR y contar unos: una instrucción de</text>
+<text x="500" y="307" class="t t-s" text-anchor="start">procesador. Por eso ORB va en tiempo real y SIFT, con 128 números reales</text>
+<text x="500" y="324" class="t t-s" text-anchor="start">y distancia euclídea, es unas decenas de veces más lento. ORB es libre;</text>
+<text x="500" y="341" class="t t-s" text-anchor="start">SIFT tuvo patente hasta 2020 y hoy también va en OpenCV.</text>
+</svg></div><figcaption><b>Dos maneras de describir un punto.</b> A la izquierda, SIFT: la rejilla de 4 × 4 celdas con 8 orientaciones cada una, 128 números. A la derecha, ORB: 256 comparaciones de pares de píxeles del parche dan 256 bits, y la distancia es el número de bits distintos (en el ejemplo, dos descriptores de 16 bits que difieren en 3).</figcaption></figure></section>
+<section><h2>Emparejar descriptores y la prueba del cociente</h2><div class="analogia"><b>Imagínalo así</b><p>Una persona llega a una fiesta con una foto de su amiga y busca en el salón. Si hay una sola persona que se le parece mucho y todas las demás se parecen poco, la identificó. Si hay dos gemelas casi iguales, no debería decidir: mejor decir «no sé» que equivocarse. La prueba del cociente es esa cautela hecha número.</p></div><div class="prose"><p><b>Emparejar</b> (<i>matching</i>) es, para cada descriptor de la foto 1, hallar el más cercano de la foto 2: la distancia de Hamming en ORB y la euclídea en SIFT. La <b>fuerza bruta</b> (<code>cv2.BFMatcher</code>) compara con todos: para miles de puntos basta; para millones se usan índices aproximados (FLANN, <i>Fast Library for Approximate Nearest Neighbors</i>). El problema es que el vecino más cercano <b>siempre existe</b>, aunque el punto no esté en la otra foto; así, una distancia pequeña no basta para fiarse y una grande tampoco: hay descriptores difíciles en los que incluso el emparejamiento correcto es lejano.</p><p>Lowe propuso la <b>prueba del cociente</b> (<i>ratio test</i>): comparar con <b>el segundo</b> vecino más cercano. Si <span class="math">d_1</span> es la distancia al mejor y <span class="math">d_2</span> al segundo, se acepta solo si</p><div class="math-display">\frac{d_1}{d_2} &lt; \rho, \qquad \rho \approx 0{,}8 \text{ (Lowe)},\ 0{,}75 \text{ (uso habitual en OpenCV)}</div><p>El razonamiento: un emparejamiento correcto suele tener un vecino claramente mejor que todos los demás; un falso tiene muchos vecinos igual de malos, de modo que <span class="math">d_1 \approx d_2</span>. En el artículo de 2004, con <span class="math">\rho = 0{,}8</span> se eliminan el 90 % de los falsos emparejamientos y se pierde menos del 5 % de los correctos. En OpenCV se pide <code>knnMatch(des1, des2, k=2)</code>, que devuelve los dos mejores de cada punto, y se filtra con la desigualdad. Este paso deja pocos falsos, pero no ninguno, y el siguiente trata justamente con ellos.</p></div><figure class="fig fig-esquema" id="03-diagrama-4"><div class="lienzo"><svg viewBox="0 0 900 420" style="min-width:760px" role="img" aria-label="Para cada descriptor de la foto 1 se buscan los dos más cercanos en la foto 2. Si el mejor es mucho más cercano que el segundo, el emparejamiento es fiable; si los dos están casi igual de lejos, es ambiguo y se descarta. Con un cociente de 0,8, Lowe eliminó el 90 por ciento de los falsos y perdió menos del 5 por ciento de los correctos; OpenCV suele usar 0,75." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="a03d4-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker><marker id="a03d4-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="a03d4-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">EMPAREJAR Y LA PRUEBA DEL COCIENTE DE LOWE</text>
+<text x="30" y="60" class="t t-b" text-anchor="start">Fiable</text>
+<circle cx="70" cy="110" r="12" class="c-red"/>
+<text x="70" y="145" class="t t-s t-m" text-anchor="middle">foto 1</text>
+<path d="M90 110L180 110" class="ln" style="stroke:var(--good);stroke-width:3"/>
+<circle cx="190" cy="110" r="8" class="c-enl"/>
+<text x="190" y="134" class="t t-s" text-anchor="middle">1.º: d = 18</text>
+<path d="M90 110L350 110" class="ln ln-d"/>
+<circle cx="360" cy="110" r="8" class="c-fis"/>
+<text x="360" y="134" class="t t-s" text-anchor="middle">2.º: d = 52</text>
+<text x="450" y="106" class="t t-mono" text-anchor="start">cociente = 18/52 = 0,35</text>
+<rect x="450" y="116" width="170" height="30" rx="6" class="c-enl"/>
+<text x="535" y="136" class="t t-s t-b" text-anchor="middle">se queda (&lt; 0,75)</text>
+<text x="30" y="190" class="t t-b" text-anchor="start">Ambiguo</text>
+<circle cx="70" cy="240" r="12" class="c-red"/>
+<text x="70" y="275" class="t t-s t-m" text-anchor="middle">foto 1</text>
+<path d="M90 240L290 240" class="ln" style="stroke:var(--good);stroke-width:3"/>
+<circle cx="300" cy="240" r="8" class="c-enl"/>
+<text x="300" y="264" class="t t-s" text-anchor="middle">1.º: d = 40</text>
+<path d="M90 240L320 240" class="ln ln-d"/>
+<circle cx="330" cy="240" r="8" class="c-fis"/>
+<text x="360" y="230" class="t t-s" text-anchor="middle">2.º: d = 46</text>
+<text x="450" y="236" class="t t-mono" text-anchor="start">cociente = 40/46 = 0,87</text>
+<rect x="450" y="246" width="170" height="30" rx="6" class="c-fis"/>
+<text x="535" y="266" class="t t-s t-b" text-anchor="middle">se descarta (≥ 0,75)</text>
+<text x="660" y="80" class="t t-s t-m" text-anchor="start">Si hay varios</text>
+<text x="660" y="97" class="t t-s t-m" text-anchor="start">lugares parecidos</text>
+<text x="660" y="114" class="t t-s t-m" text-anchor="start">(ladrillos, tejas,</text>
+<text x="660" y="131" class="t t-s t-m" text-anchor="start">ventanas), el mejor y</text>
+<text x="660" y="148" class="t t-s t-m" text-anchor="start">el segundo casi empatan:</text>
+<text x="660" y="165" class="t t-s t-m" text-anchor="start">emparejar sería adivinar.</text>
+<text x="30" y="350" class="t t-s t-mono" text-anchor="start">Con k = 2 vecinos por descriptor (knnMatch):  se queda si  d₁ &lt; 0,75 · d₂.</text>
+<text x="30" y="368" class="t t-s t-mono" text-anchor="start">Con mesa.png y mesa2.png de la práctica: 140 de 393 pasan la prueba y RANSAC acepta 126 (90 %).</text>
+<text x="30" y="400" class="t t-s t-m" text-anchor="start">Lowe (2004): con 0,8 se eliminan el 90 % de los falsos y se pierde menos del 5 % de los correctos.</text>
+</svg></div><figcaption><b>La prueba del cociente.</b> Arriba, un emparejamiento fiable: el mejor vecino está a 18 y el segundo a 52 (cociente 0,35), se acepta. Abajo, uno ambiguo: 40 y 46 (0,87), se descarta. Con las dos vistas de la mesa de la práctica, 140 de 393 puntos pasan la prueba.</figcaption></figure></section>
+<section><h2>Homografías y RANSAC: estimar un modelo con datos atípicos</h2><div class="analogia"><b>Imagínalo así</b><p>Para trazar una recta por una nube de puntos con unos cuantos puntos locos, el método de mínimos cuadrados se deja arrastrar por todos. RANSAC hace lo que haría un testigo desconfiado: elige dos puntos al azar, traza la recta y pregunta «¿cuántos puntos están de acuerdo?». Repite muchas veces y se queda con la recta que reunió más acuerdo. Los puntos locos nunca se ponen de acuerdo entre sí.</p></div><div class="prose"><p>Si las dos fotos muestran un <b>plano</b>, o la cámara solo <b>gira</b> sobre su centro, los puntos de una foto se relacionan con los de la otra por una <b>homografía</b> (<i>homography</i>): una matriz <span class="math">H</span> de 3 × 3, definida salvo un factor de escala, que en <b>coordenadas homogéneas</b> (<i>homogeneous coordinates</i>) hace <span class="math">\tilde{x}' \propto H\,\tilde{x}</span>. Las coordenadas homogéneas añaden una tercera coordenada, <span class="math">(x, y, 1)</span>, para que la división de la perspectiva se escriba como un producto de matrices; se explican en <a href="https://aaramirez.github.io/computacion-grafica/03-camaras-y-proyecciones.html" target="_blank" rel="noopener">Computación gráfica</a>. En coordenadas de píxeles, con <span class="math">h_{33} = 1</span>:</p><div class="math-display">x' = \frac{h_{11} x + h_{12} y + h_{13}}{h_{31} x + h_{32} y + 1}, \qquad y' = \frac{h_{21} x + h_{22} y + h_{23}}{h_{31} x + h_{32} y + 1}</div><p>Hay <b>8 incógnitas</b> y cada pareja de puntos <span class="math">(x, y) \to (x', y')</span> da <b>2 ecuaciones</b>, así que <b>4 parejas bastan</b>. Multiplicando por el denominador, cada pareja da dos ecuaciones lineales en los <span class="math">h_{ij}</span>:</p><div class="math-display">h_{11} x + h_{12} y + h_{13} - h_{31} x x' - h_{32} y x' = x', \qquad h_{21} x + h_{22} y + h_{23} - h_{31} x y' - h_{32} y y' = y'</div><p>Con <span class="math">n</span> parejas se arma un sistema <span class="math">A\mathbf{h} = \mathbf{b}</span> de <span class="math">2n</span> filas y 8 columnas (el método <b>DLT</b>, <i>Direct Linear Transform</i>). Con <span class="math">n = 4</span> se resuelve exactamente; con más, por mínimos cuadrados con las <b>ecuaciones normales</b> <span class="math">A^{\top} A\,\mathbf{h} = A^{\top} \mathbf{b}</span>. El laboratorio 3 lo hace en JavaScript, sin bibliotecas.</p></div><figure class="fig fig-esquema" id="03-diagrama-5"><div class="lienzo"><svg viewBox="0 0 900 440" style="min-width:760px" role="img" aria-label="A la izquierda, un cuadrado de la foto 1 con cuatro esquinas numeradas; a la derecha, la forma que toman esas cuatro esquinas en la foto 2, un cuadrilátero. La matriz H de 3 por 3, con h33 igual a 1, tiene 8 incógnitas; cada correspondencia aporta 2 ecuaciones, así que 4 puntos bastan. Se resuelven con el método DLT y las ecuaciones normales cuando hay más de 4." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="a03d5-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker><marker id="a03d5-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="a03d5-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">HOMOGRAFÍA: CUATRO PUNTOS FIJAN CÓMO UNA IMAGEN SE VE DESDE OTRA POSICIÓN</text>
+<rect x="40" y="70" width="150" height="150" rx="4" class="caja" style="fill:var(--card)"/>
+<rect x="420" y="60" width="260" height="170" rx="4" class="caja" style="fill:var(--card)"/>
+<path d="M70 100L160 100L160 190L70 190Z" class="c-red"/>
+<path d="M500 90L640 110L660 210L480 190Z" class="c-red"/>
+<circle cx="70" cy="100" r="5" class="c-enl"/>
+<circle cx="500" cy="90" r="5" class="c-enl"/>
+<text x="58" y="92" class="t t-s t-b" text-anchor="middle">1</text>
+<text x="488" y="82" class="t t-s t-b" text-anchor="middle">1</text>
+<path d="M76 100L493 90" class="ln ln-d" style="stroke-width:.8;opacity:.6"/>
+<circle cx="160" cy="100" r="5" class="c-enl"/>
+<circle cx="640" cy="110" r="5" class="c-enl"/>
+<text x="148" y="92" class="t t-s t-b" text-anchor="middle">2</text>
+<text x="628" y="102" class="t t-s t-b" text-anchor="middle">2</text>
+<path d="M166 100L633 110" class="ln ln-d" style="stroke-width:.8;opacity:.6"/>
+<circle cx="160" cy="190" r="5" class="c-enl"/>
+<circle cx="660" cy="210" r="5" class="c-enl"/>
+<text x="148" y="182" class="t t-s t-b" text-anchor="middle">3</text>
+<text x="648" y="202" class="t t-s t-b" text-anchor="middle">3</text>
+<path d="M166 190L653 210" class="ln ln-d" style="stroke-width:.8;opacity:.6"/>
+<circle cx="70" cy="190" r="5" class="c-enl"/>
+<circle cx="480" cy="190" r="5" class="c-enl"/>
+<text x="58" y="182" class="t t-s t-b" text-anchor="middle">4</text>
+<text x="468" y="182" class="t t-s t-b" text-anchor="middle">4</text>
+<path d="M76 190L473 190" class="ln ln-d" style="stroke-width:.8;opacity:.6"/>
+<text x="115" y="245" class="t t-s t-m" text-anchor="middle">foto 1</text>
+<text x="550" y="252" class="t t-s t-m" text-anchor="middle">foto 2</text>
+<text x="40" y="290" class="t t-mono" text-anchor="start">[ x' ]   [ h11 h12 h13 ] [ x ]</text>
+<text x="40" y="310" class="t t-mono" text-anchor="start">[ y' ] ∝ [ h21 h22 h23 ] [ y ]</text>
+<text x="40" y="330" class="t t-mono" text-anchor="start">[ 1  ]   [ h31 h32  1  ] [ 1 ]</text>
+<text x="400" y="300" class="t t-mono" text-anchor="start">x' = (h11 x + h12 y + h13) / (h31 x + h32 y + 1)</text>
+<text x="400" y="322" class="t t-mono" text-anchor="start">y' = (h21 x + h22 y + h23) / (h31 x + h32 y + 1)</text>
+<text x="40" y="366" class="t t-s" text-anchor="start">Cada par (x, y) → (x', y') da dos ecuaciones lineales en los 8 hᵢⱼ (DLT, Direct Linear Transform):</text>
+<text x="40" y="383" class="t t-s" text-anchor="start">con n ≥ 4 pares se arma A h = b de 2n filas y se resuelven las ecuaciones normales AᵀA h = Aᵀb.</text>
+<text x="40" y="424" class="t t-s t-m" text-anchor="start">Vale para un plano visto desde dos posiciones y para una cámara que solo gira sobre su centro.</text>
+</svg></div><figcaption><b>Cuatro puntos fijan la homografía.</b> Un cuadrado de la foto 1 y la forma que toman sus cuatro esquinas en la foto 2. Debajo, la matriz, las dos ecuaciones y cómo se resuelve el sistema.</figcaption></figure><div class="prose"><p>El problema real es que los emparejamientos no son todos buenos: incluso tras la prueba del cociente quedan falsos, los <b>atípicos</b> (<i>outliers</i>: datos que no siguen el modelo), que arruinan los mínimos cuadrados. <b>RANSAC</b> (<i>RANdom SAmple Consensus</i>; Fischler y Bolles, 1981) los trata así: se repite (1) elegir al azar el mínimo de puntos necesarios, <span class="math">s = 4</span> para una homografía; (2) calcular el modelo con ellos; (3) contar cuántos puntos del conjunto completo concuerdan con ese modelo (son los <b>concordantes</b>, <i>inliers</i>: los que encajan con él), es decir, tienen un <b>error de reproyección</b> (<i>reprojection error</i>: la distancia en píxeles entre donde cae el punto de la foto 1 al aplicarle el modelo y donde está su pareja real en la foto 2) menor que un umbral (3 píxeles es el valor típico); y al final (4) quedarse con el modelo de mayor consenso y <b>reajustarlo con todos sus inliers</b>. ¿Cuántas veces repetir? Si <span class="math">w</span> es la fracción de buenos, <span class="math">w^s</span> es la probabilidad de que una muestra de <span class="math">s</span> puntos sea toda buena; para acertar al menos una vez con probabilidad <span class="math">p</span>:</p><div class="math-display">1 - (1 - w^s)^N \ge p \quad\Longrightarrow\quad N = \left\lceil \frac{\log(1 - p)}{\log(1 - w^s)} \right\rceil</div><p>Con <span class="math">p = 0{,}99</span> y <span class="math">s = 4</span>: si el 70 % de los emparejamientos es bueno, <span class="math">N = 17</span>; si es el 50 %, 72; si es el 30 %, 567. Nótese que <span class="math">N</span> no depende de cuántos puntos hay, sino de la <b>fracción</b> de buenos y del tamaño de la muestra: por eso RANSAC funciona con miles de puntos, y por eso los modelos con muchos parámetros (más puntos por muestra) cuestan más.</p></div><figure class="fig fig-comparacion" id="03-diagrama-6"><div class="lienzo"><svg viewBox="0 0 900 460" style="min-width:760px" role="img" aria-label="A la izquierda, ejemplo con una recta: se eligen dos puntos al azar, se traza la recta y se cuentan los puntos a menos del umbral; la mejor recta tiene el mayor consenso y los puntos lejos son atípicos. A la derecha, una tabla de cuántas iteraciones hacen falta con probabilidad de éxito 0,99: para una homografía, con 4 puntos, 17 iteraciones si el 70 por ciento de los emparejamientos es bueno, 72 si es el 50 por ciento y 567 si es el 30 por ciento." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="a03d6-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker><marker id="a03d6-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="a03d6-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">RANSAC: PROPONER CON POCOS PUNTOS, VOTAR CON TODOS, REPETIR</text>
+<rect x="30" y="50" width="420" height="300" rx="8" class="caja" style="fill:var(--card)"/>
+<path d="M50 300L430 91" class="ln" style="stroke:var(--accent);stroke-width:2"/>
+<path d="M50 232L430 150" class="ln ln-d" style="stroke:var(--warm)"/>
+<circle cx="50" cy="298.721" r="4" class="c-enl"/>
+<circle cx="66.5" cy="293.482" r="4" class="c-enl"/>
+<circle cx="83" cy="280.72" r="4" class="c-enl"/>
+<circle cx="99.5" cy="271.2" r="4" class="c-enl"/>
+<circle cx="116" cy="259.05" r="4" class="c-enl"/>
+<circle cx="132.5" cy="253.558" r="4" class="c-enl"/>
+<circle cx="149" cy="251.11" r="4" class="c-enl"/>
+<circle cx="165.5" cy="238.596" r="4" class="c-enl"/>
+<circle cx="182" cy="232.584" r="4" class="c-enl"/>
+<circle cx="198.5" cy="219.57" r="4" class="c-enl"/>
+<circle cx="215" cy="211.224" r="4" class="c-enl"/>
+<circle cx="231.5" cy="201.102" r="4" class="c-enl"/>
+<circle cx="248" cy="182.77" r="4" class="c-enl"/>
+<circle cx="264.5" cy="186.301" r="4" class="c-enl"/>
+<circle cx="281" cy="175.482" r="4" class="c-enl"/>
+<circle cx="297.5" cy="166.369" r="4" class="c-enl"/>
+<circle cx="314" cy="146.343" r="4" class="c-enl"/>
+<circle cx="330.5" cy="137.006" r="4" class="c-enl"/>
+<circle cx="347" cy="132.202" r="4" class="c-enl"/>
+<circle cx="363.5" cy="125.234" r="4" class="c-enl"/>
+<circle cx="380" cy="120.027" r="4" class="c-enl"/>
+<circle cx="396.5" cy="109.195" r="4" class="c-enl"/>
+<circle cx="413" cy="102.955" r="4" class="c-enl"/>
+<circle cx="429.5" cy="88.0638" r="4" class="c-enl"/>
+<circle cx="104.817" cy="109.448" r="4" class="c-red"/>
+<circle cx="167.223" cy="284.032" r="4" class="c-red"/>
+<circle cx="118.676" cy="225.4" r="4" class="c-red"/>
+<circle cx="292.787" cy="173.099" r="4" class="c-red"/>
+<circle cx="258.143" cy="95.6972" r="4" class="c-red"/>
+<circle cx="72.6484" cy="131.49" r="4" class="c-red"/>
+<circle cx="308.552" cy="186.898" r="4" class="c-red"/>
+<circle cx="169.376" cy="226.39" r="4" class="c-red"/>
+<circle cx="222.21" cy="154.942" r="4" class="c-red"/>
+<circle cx="351.864" cy="254.749" r="4" class="c-red"/>
+<text x="40" y="372" class="t t-s t-m" text-anchor="start">Verde: dentro del umbral de la recta ganadora (consenso). Azul: atípicos.</text>
+<text x="40" y="390" class="t t-s t-m" text-anchor="start">Punteada: otra hipótesis de 2 puntos, con poco consenso.</text>
+<text x="500" y="56" class="t t-b" text-anchor="start">¿Cuántas iteraciones?</text>
+<text x="500" y="82" class="t t-mono" text-anchor="start">N = ⌈ log(1 − p) / log(1 − wˢ) ⌉</text>
+<text x="500" y="106" class="t t-s t-m" text-anchor="start">p: probabilidad de acertar al menos una vez (0,99)</text>
+<text x="500" y="122" class="t t-s t-m" text-anchor="start">w: fracción de buenos (inliers)</text>
+<text x="500" y="138" class="t t-s t-m" text-anchor="start">s: puntos por hipótesis (recta 2, homografía 4)</text>
+<rect x="500" y="170" width="360" height="150" rx="6" class="caja"/>
+<text x="520" y="194" class="t t-s t-b" text-anchor="start">w</text>
+<text x="600" y="194" class="t t-s t-b" text-anchor="start">s = 2 (recta)</text>
+<text x="740" y="194" class="t t-s t-b" text-anchor="start">s = 4 (homografía)</text>
+<text x="520" y="222" class="t t-mono" text-anchor="start">0,9</text>
+<text x="600" y="222" class="t t-mono" text-anchor="start">3</text>
+<text x="740" y="222" class="t t-mono" text-anchor="start">5</text>
+<text x="520" y="250" class="t t-mono" text-anchor="start">0,7</text>
+<text x="600" y="250" class="t t-mono" text-anchor="start">7</text>
+<text x="740" y="250" class="t t-mono" text-anchor="start">17</text>
+<text x="520" y="278" class="t t-mono" text-anchor="start">0,5</text>
+<text x="600" y="278" class="t t-mono" text-anchor="start">17</text>
+<text x="740" y="278" class="t t-mono" text-anchor="start">72</text>
+<text x="520" y="306" class="t t-mono" text-anchor="start">0,3</text>
+<text x="600" y="306" class="t t-mono" text-anchor="start">49</text>
+<text x="740" y="306" class="t t-mono" text-anchor="start">567</text>
+<text x="500" y="350" class="t t-s" text-anchor="start">La cifra depende de w y de s, no del número total de</text>
+<text x="500" y="367" class="t t-s" text-anchor="start">puntos: con 4 puntos y 70 % de buenos bastan 17 intentos.</text>
+<text x="30" y="430" class="t t-s t-m" text-anchor="start">Cada intento: muestrear s puntos, ajustar el modelo, contar el consenso. Al final se reajusta con todos los inliers del mejor consenso.</text>
+</svg></div><figcaption><b>RANSAC.</b> A la izquierda, el ejemplo con una recta: la ganadora reúne 24 puntos y los atípicos quedan lejos. A la derecha, la fórmula de <span class="math">N</span> y la tabla de iteraciones para una recta (<span class="math">s = 2</span>) y para una homografía (<span class="math">s = 4</span>) con <span class="math">p = 0{,}99</span>.</figcaption></figure><div class="lab" id="03-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>RANSAC paso a paso: emparejamientos con atípicos, hipótesis al azar y el consenso que gana</h3></div><p class="hint">Con 30 % de atípicos y umbral de 3 píxeles, RANSAC suele necesitar unas 17 hipótesis (la lectura muestra cuántas lleva y cuántas pedía la fórmula). Avanza una a una: cada hipótesis sale de 4 puntos al azar y los que concuerdan se pintan de verde. Sube los atípicos al 60 %: aparecen muchas más hipótesis malas y la fórmula pide más. Sube el umbral a 12: las hipótesis malas empiezan a «explicar» puntos que no deben y el consenso se infla. Con «Refinar», la homografía final se reajusta con todos los inliers y el error baja.</p><style>
+[id="03-lab-2"] .v32-par{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
+[id="03-lab-2"] .v32-par figure{margin:0;display:grid;gap:4px}
+[id="03-lab-2"] .v32-par figcaption{font:600 .78rem var(--f-display);color:var(--muted)}
+[id="03-lab-2"] .v32-par canvas{width:100%;max-width:640px;height:auto;display:block;border-radius:8px;border:1px solid var(--line);background:var(--paper)}
+[id="03-lab-2"] .v32-px{image-rendering:pixelated}
+[id="03-lab-2"] .v32-chk{display:flex;align-items:center;gap:6px;font:500 .84rem var(--f-display);color:var(--muted)}
+[id="03-lab-2"] .v32-ley{display:flex;flex-wrap:wrap;gap:4px 14px;font:500 .8rem var(--f-display);color:var(--muted)}
+[id="03-lab-2"] .v32-ley i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+@media (max-width:700px){[id="03-lab-2"] .v32-par{grid-template-columns:minmax(0,1fr)}}
+</style>
+<div class="ctls">
+  <label class="ctl">Emparejamientos atípicos (de 40) <output id="v32-fr-o">30 % (12)</output><input id="v32-fr" type="range" min="0" max="60" step="5" value="30"></label>
+  <label class="ctl">Umbral de error (píxeles) <output id="v32-thr-o">3</output><input id="v32-thr" type="range" min="0.5" max="12" step="0.5" value="3"></label>
+</div>
+<div class="btns">
+  <button type="button" id="v32-una" class="primary">Una hipótesis</button>
+  <button type="button" id="v32-rep" aria-pressed="false">Reproducir</button>
+  <button type="button" id="v32-fin">Correr hasta que alcance</button>
+  <button type="button" id="v32-ref">Refinar con todos los inliers</button>
+  <button type="button" id="v32-rei">Reiniciar RANSAC</button>
+  <button type="button" id="v32-nue">Otros datos</button>
+</div>
+<div class="v32-par">
+  <figure style="grid-column:1/-1"><canvas id="v32-cv" width="640" height="240" role="img" aria-label="Dos imágenes de 320 por 240 con 40 emparejamientos unidos por líneas; en verde los que cumplen la hipótesis actual, en cálido los que no, y los cuatro puntos de la muestra resaltados"></canvas><figcaption>Imagen 1 a la izquierda e imagen 2 a la derecha. Cada línea es un emparejamiento. Verde: dentro del umbral de la hipótesis; cálido: fuera. Los círculos grandes son los 4 puntos de la muestra y las marcas «×» de la derecha, dónde cae cada punto con la hipótesis.</figcaption></figure>
+  <figure style="grid-column:1/-1"><canvas id="v32-gr" width="640" height="150" role="img" aria-label="Tamaño del consenso en cada iteración: barras con los inliers de cada hipótesis y una línea con el mejor consenso hasta ahora"></canvas><figcaption>Inliers de cada hipótesis (barras) y el mejor hasta ahora (línea). La raya punteada es el número de inliers verdaderos.</figcaption></figure>
+</div>
+<div class="v32-ley"><span><i style="background:var(--good)"></i>inlier de la hipótesis</span><span><i style="background:var(--warm)"></i>fuera del umbral</span><span><i style="background:var(--accent)"></i>muestra de 4 puntos</span></div>
+<div class="readout" id="v32-out" aria-live="polite"></div>
+<p class="hint">Los datos: 40 emparejamientos entre dos imágenes de 320 × 240; los buenos cumplen una homografía verdadera con un ruido de 1 px, y los atípicos caen en cualquier lugar. Cada hipótesis sale de 4 puntos al azar (lo mínimo para fijar una homografía); el consenso es cuántos de los 40 caen a menos del umbral. Sube los atípicos al 60 % y mira cuántas hipótesis hacen falta; sube el umbral a 12 y mira cómo las hipótesis malas empiezan a «explicar» puntos que no deben. El botón «Refinar» reajusta la homografía con todos los inliers del mejor consenso: es el último paso real de RANSAC.</p></div></section>
+<section><h2>Panoramas: unir fotos con una homografía</h2><div class="analogia"><b>Imagínalo así</b><p>Cuando panoramizas con el teléfono, no mueves de lugar la cámara: la giras. Las fotos sucesivas son vistas del mismo mundo desde el mismo punto, y cada una se relaciona con la anterior por una homografía. Unir es «pegar» una sobre la otra, deformada para que los puntos coincidan, y suavizar la costura.</p></div><div class="prose"><p>La tubería de un panorama junta todo lo del capítulo. Se detectan puntos en las dos fotos (Harris, DoG o FAST), se describen (SIFT u ORB), se emparejan con la prueba del cociente, se estima <span class="math">H</span> con RANSAC y se <b>deforma</b> (<i>warp</i>) la foto 2 con <code>cv2.warpPerspective</code> hasta el marco de la foto 1. En la zona común se <b>mezclan</b> (<i>blending</i>) las dos fotos, con un peso que pasa de 1 a 0 a lo largo del traslape (mezcla lineal, o por bandas de frecuencia si hace falta ocultar un cambio de exposición). Dos condiciones deben cumplirse, y son los casos en que el método falla: la escena es <b>plana o lejana</b>, o la cámara <b>solo gira</b>; y hay <b>textura suficiente</b> (una pared lisa no da puntos) sin patrones repetidos (rejas, tejas), que producen emparejamientos falsos con cociente cercano a 1. Los programas profesionales agregan una compensación de exposición y el <b>ajuste de haces</b> (<i>bundle adjustment</i>: afinar a la vez todas las cámaras y todos los puntos hasta que el error de reproyección total sea el menor posible), que aparece en el <a href="06-reconstruccion-3d.html">capítulo 6</a>.</p></div><figure class="fig fig-flujo" id="03-diagrama-7"><div class="lienzo"><svg viewBox="0 0 900 360" style="min-width:760px" role="img" aria-label="Seis etapas en fila: dos fotos, esquinas o puntos de interés, descriptores, emparejamiento con la prueba del cociente, RANSAC con homografía y la mezcla de la foto deformada con la otra. Debajo de cada etapa, el número típico de elementos: cientos de puntos, 140 emparejamientos tras el cociente, 126 inliers y una matriz H de 3 por 3." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="a03d7-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker><marker id="a03d7-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="a03d7-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">DE DOS FOTOS A UN PANORAMA: LA TUBERÍA COMPLETA DEL CAPÍTULO</text>
+<rect x="22" y="70" width="132" height="100" rx="8" class="c-red"/>
+<text x="88" y="98" class="t t-b" text-anchor="middle">1 Dos fotos</text>
+<text x="88" y="124" class="t t-s" text-anchor="middle">con zona común</text>
+<text x="88" y="140" class="t t-s" text-anchor="middle">(≥ 30 %)</text>
+<path d="M155 120L168 120" class="ln" marker-end="url(#a03d7-m)"/>
+<rect x="169" y="70" width="132" height="100" rx="8" class="c-red"/>
+<text x="235" y="98" class="t t-b" text-anchor="middle">2 Puntos</text>
+<text x="235" y="124" class="t t-s" text-anchor="middle">Harris, DoG o</text>
+<text x="235" y="140" class="t t-s" text-anchor="middle">FAST: cientos</text>
+<path d="M302 120L315 120" class="ln" marker-end="url(#a03d7-m)"/>
+<rect x="316" y="70" width="132" height="100" rx="8" class="c-red"/>
+<text x="382" y="98" class="t t-b" text-anchor="middle">3 Descriptores</text>
+<text x="382" y="124" class="t t-s" text-anchor="middle">SIFT (128 núm.)</text>
+<text x="382" y="140" class="t t-s" text-anchor="middle">ORB (256 bits)</text>
+<path d="M449 120L462 120" class="ln" marker-end="url(#a03d7-m)"/>
+<rect x="463" y="70" width="132" height="100" rx="8" class="c-enl"/>
+<text x="529" y="98" class="t t-b" text-anchor="middle">4 Emparejar</text>
+<text x="529" y="124" class="t t-s" text-anchor="middle">vecino más cercano</text>
+<text x="529" y="140" class="t t-s" text-anchor="middle">+ cociente 0,75</text>
+<path d="M596 120L609 120" class="ln" marker-end="url(#a03d7-m)"/>
+<rect x="610" y="70" width="132" height="100" rx="8" class="c-enl"/>
+<text x="676" y="98" class="t t-b" text-anchor="middle">5 RANSAC</text>
+<text x="676" y="124" class="t t-s" text-anchor="middle">H con 4 puntos,</text>
+<text x="676" y="140" class="t t-s" text-anchor="middle">17+ intentos</text>
+<path d="M743 120L756 120" class="ln" marker-end="url(#a03d7-m)"/>
+<rect x="757" y="70" width="132" height="100" rx="8" class="c-enl"/>
+<text x="823" y="98" class="t t-b" text-anchor="middle">6 Mezclar</text>
+<text x="823" y="124" class="t t-s" text-anchor="middle">warpPerspective</text>
+<text x="823" y="140" class="t t-s" text-anchor="middle">y mezcla suave</text>
+<text x="30" y="220" class="t t-s" text-anchor="start">Cifras de la práctica (mesa.png y mesa2.png): 393 puntos de ORB, 140 emparejamientos tras el cociente y 126 aceptados por RANSAC (90 %).</text>
+<text x="30" y="238" class="t t-s" text-anchor="start">El resultado es una matriz H de 3 × 3: con ella, warpPerspective lleva la foto 2 al marco de la foto 1 y se mezclan en la zona común.</text>
+<text x="30" y="290" class="t t-s t-m" text-anchor="start">Fallan cuando: hay poca textura (una pared lisa), patrones repetidos (rejas, tejas), la escena no es un plano ni la cámara solo gira,</text>
+<text x="30" y="308" class="t t-s t-m" text-anchor="start">o el giro o el cambio de escala son mayores de lo que el descriptor tolera (el parche simple del laboratorio 3 solo aguanta unos 15°).</text>
+</svg></div><figcaption><b>La tubería completa.</b> Seis etapas: dos fotos, puntos, descriptores, emparejamiento con el cociente, RANSAC y mezcla. Con las dos vistas de la mesa de la práctica: 393 puntos de ORB, 140 emparejamientos tras el cociente y 126 aceptados por RANSAC.</figcaption></figure><div class="lab" id="03-lab-3"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Arma un panorama con dos fotos y mira la homografía que las une</h3></div><p class="hint">Dos «fotos» de un mismo mantel tomadas por una cámara que gira 6° entre una y otra. La tubería es la del capítulo: esquinas de Harris, un descriptor por esquina (un parche de 15 × 15 normalizado), prueba del cociente, RANSAC y homografía final con todos los inliers. Con los valores iniciales el panorama sale limpio y la lectura muestra emparejamientos y aceptados. Sube el giro: con unos 15° a 18° casi no sobreviven emparejamientos, porque el parche simple no es invariante al giro (para eso están SIFT y ORB) y el panorama se rompe. Cambia la exposición de la foto 2 y la mezcla de la zona común. Baja el cociente de Lowe a 0,5: casi no quedan emparejamientos; súbelo a 1: pasan todos, también los falsos, y RANSAC tiene más trabajo.</p><style>
+[id="03-lab-3"] .v33-par{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
+[id="03-lab-3"] .v33-par figure{margin:0;display:grid;gap:4px}
+[id="03-lab-3"] .v33-par figcaption{font:600 .78rem var(--f-display);color:var(--muted)}
+[id="03-lab-3"] .v33-par canvas{width:100%;max-width:640px;height:auto;display:block;border-radius:8px;border:1px solid var(--line);background:var(--paper)}
+[id="03-lab-3"] .v33-px{image-rendering:pixelated}
+[id="03-lab-3"] .v33-chk{display:flex;align-items:center;gap:6px;font:500 .84rem var(--f-display);color:var(--muted)}
+[id="03-lab-3"] .v33-ley{display:flex;flex-wrap:wrap;gap:4px 14px;font:500 .8rem var(--f-display);color:var(--muted)}
+[id="03-lab-3"] .v33-ley i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+@media (max-width:700px){[id="03-lab-3"] .v33-par{grid-template-columns:minmax(0,1fr)}}
+</style>
+<div class="ctls">
+  <label class="ctl">Giro de la cámara entre las dos fotos <output id="v33-ang-o">6°</output><input id="v33-ang" type="range" min="0" max="25" step="1" value="6"></label>
+  <label class="ctl">Exposición de la foto 2 <output id="v33-exp-o">1,10</output><input id="v33-exp" type="range" min="0.7" max="1.4" step="0.05" value="1.1"></label>
+  <label class="ctl">Cociente de Lowe <output id="v33-cos-o">0,75</output><input id="v33-cos" type="range" min="0.5" max="1" step="0.05" value="0.75"></label>
+</div>
+<div class="opciones">
+  <label>Mezcla en la zona común
+    <select id="v33-mez"><option value="deg" selected>Degradado (peso al centro de cada foto)</option><option value="prom">Promedio simple</option><option value="b">La foto 2 encima, sin mezcla</option></select>
+  </label>
+</div>
+<div class="btns"><label class="v33-chk"><input type="checkbox" id="v33-ver" checked> Marcar la foto 2 sobre el panorama</label><button type="button" id="v33-otra">Otro mantel</button></div>
+<div class="v33-par">
+  <figure style="grid-column:1/-1"><canvas id="v33-fo" width="640" height="240" role="img" aria-label="Las dos fotos lado a lado, con las esquinas de Harris detectadas y los emparejamientos que sobreviven a la prueba del cociente: en verde los que acepta RANSAC y en cálido los atípicos"></canvas><figcaption>Foto 1 (izquierda) y foto 2 (derecha) con sus esquinas (puntos tenues) y los emparejamientos: verde si RANSAC los acepta, cálido si los descarta</figcaption></figure>
+  <figure style="grid-column:1/-1"><canvas id="v33-pa" width="640" height="300" role="img" aria-label="El panorama: la foto 2 llevada al marco de la foto 1 con la homografía estimada y mezclada en la zona común"></canvas><figcaption>El panorama: la foto 2 llevada al marco de la foto 1 con la homografía estimada</figcaption></figure>
+</div>
+<div class="readout" id="v33-out" aria-live="polite"></div>
+<p class="hint">Las dos «fotos» son vistas de un mismo mantel de parches (con las monedas y la taza de la mesa encima) tomadas con una cámara que solo gira: la imagen de un plano y la de una cámara que gira se relacionan siempre con una homografía. La tubería es la del capítulo: esquinas de Harris, un descriptor por esquina (un parche de 15 × 15 normalizado), prueba del cociente, RANSAC y la homografía final reajustada con todos los inliers. El descriptor de parches no es invariante al giro: a partir de unos 15° casi no sobreviven emparejamientos y el panorama se rompe. Para eso están SIFT y ORB.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Empareja ORB entre dos vistas de la mesa y compara la homografía que encuentra RANSAC con la real</h3></div><p>Necesitas la carpeta <code>vision</code> con el entorno activado y <code>mesa.png</code> creado (capítulo 1). Para que el resultado se pueda comprobar, la segunda vista no es una foto nueva: se obtiene deformando <code>mesa.png</code> con una homografía <b>que tú conoces</b>. Después, ORB y RANSAC tienen que encontrarla sin ayuda. Al final puedes repetirlo con dos fotos tuyas de un mismo lugar con textura (un objeto con letras, una estantería), <b>sin personas</b>.</p><ol class="steps"><li><span>Guarda este script como <code>segunda.py</code>; gira la mesa 4° alrededor de su centro y después la desplaza 12 píxeles a la derecha y 8 hacia abajo:</span></li></ol><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">"""segunda.py: genera mesa2.png, la mesa vista tras un giro conocido de la cámara.</span>
+<span class="ln"></span>
+<span class="ln">Uso: python segunda.py     (necesita mesa.png)</span>
+<span class="ln">"""</span>
+<span class="ln">import cv2</span>
+<span class="ln">import numpy as np</span>
+<span class="ln"></span>
+<span class="ln">a = cv2.imread("mesa.png")</span>
+<span class="ln">if a is None:</span>
+<span class="ln">    raise SystemExit("No encuentro mesa.png. Corre antes: python mesa.py")</span>
+<span class="ln"></span>
+<span class="ln"># Movimiento conocido: giro de 4 grados alrededor del centro y desplazamiento de (12, 8) píxeles</span>
+<span class="ln">H_real = np.vstack([cv2.getRotationMatrix2D((160, 120), 4, 1.0), [0, 0, 1]])</span>
+<span class="ln">H_real[:2, 2] += (12, 8)</span>
+<span class="ln">b = cv2.warpPerspective(a, H_real, (320, 240), borderMode=cv2.BORDER_REPLICATE)</span>
+<span class="ln">cv2.imwrite("mesa2.png", b)</span>
+<span class="ln">print("guardé mesa2.png. La homografía real (mesa.png -&gt; mesa2.png) es:")</span>
+<span class="ln">print(np.round(H_real, 4))</span></code></pre><button type="button" class="copiar copiar-todo">Copiar</button></div><ol class="steps" start="2" style="counter-reset:st 1"><li><span>Guarda este otro como <code>emparejar.py</code>:</span></li></ol><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">"""emparejar.py: ORB, prueba del cociente de Lowe y homografía con RANSAC entre dos fotos.</span>
+<span class="ln"></span>
+<span class="ln">Uso: python emparejar.py                      (mesa.png y mesa2.png)</span>
+<span class="ln">     python emparejar.py foto1.jpg foto2.jpg  (dos fotos tuyas)</span>
+<span class="ln">"""</span>
+<span class="ln">import sys</span>
+<span class="ln"></span>
+<span class="ln">import cv2</span>
+<span class="ln">import numpy as np</span>
+<span class="ln"></span>
+<span class="ln">nombre1, nombre2 = (sys.argv[1], sys.argv[2]) if len(sys.argv) &gt; 2 else ("mesa.png", "mesa2.png")</span>
+<span class="ln">a = cv2.imread(nombre1)</span>
+<span class="ln">b = cv2.imread(nombre2)</span>
+<span class="ln">if a is None or b is None:</span>
+<span class="ln">    sys.exit("No encuentro las dos fotos. Uso: python emparejar.py foto1.jpg foto2.jpg")</span>
+<span class="ln"></span>
+<span class="ln"># 1. Características: puntos de interés y descriptores binarios de 256 bits (32 bytes)</span>
+<span class="ln">orb = cv2.ORB_create(nfeatures=1000)</span>
+<span class="ln">kp1, des1 = orb.detectAndCompute(cv2.cvtColor(a, cv2.COLOR_BGR2GRAY), None)</span>
+<span class="ln">kp2, des2 = orb.detectAndCompute(cv2.cvtColor(b, cv2.COLOR_BGR2GRAY), None)</span>
+<span class="ln">print(f"puntos en la foto 1: {len(kp1)}, en la foto 2: {len(kp2)}")</span>
+<span class="ln"></span>
+<span class="ln"># 2. Emparejar por distancia de Hamming; para cada descriptor, sus 2 vecinos más cercanos</span>
+<span class="ln">bf = cv2.BFMatcher(cv2.NORM_HAMMING)</span>
+<span class="ln">pares = bf.knnMatch(des1, des2, k=2)</span>
+<span class="ln">print("emparejamientos de fuerza bruta:", len(pares))</span>
+<span class="ln"></span>
+<span class="ln"># 3. Prueba del cociente de Lowe: el mejor vecino debe ser claramente mejor que el segundo</span>
+<span class="ln">buenos = [p[0] for p in pares if len(p) == 2 and p[0].distance &lt; 0.75 * p[1].distance]</span>
+<span class="ln">print("tras la prueba del cociente (0,75):", len(buenos))</span>
+<span class="ln"></span>
+<span class="ln"># 4. Homografía con RANSAC: umbral de 3 píxeles de error de reproyección</span>
+<span class="ln">if len(buenos) &gt;= 4:</span>
+<span class="ln">    origen = np.float32([kp1[m.queryIdx].pt for m in buenos]).reshape(-1, 1, 2)</span>
+<span class="ln">    destino = np.float32([kp2[m.trainIdx].pt for m in buenos]).reshape(-1, 1, 2)</span>
+<span class="ln">    H, mascara = cv2.findHomography(origen, destino, cv2.RANSAC, 3.0)</span>
+<span class="ln">    if H is None:</span>
+<span class="ln">        sys.exit("RANSAC no encontró ninguna homografía: prueba con fotos del mismo lugar y con más textura")</span>
+<span class="ln">    n_buenos = int(mascara.sum())</span>
+<span class="ln">    print(f"RANSAC acepta {n_buenos} de {len(buenos)} ({100 * n_buenos / len(buenos):.0f} %)")</span>
+<span class="ln">    print("homografía H (la foto 1 en la foto 2):")</span>
+<span class="ln">    print(np.round(H / H[2, 2], 4))</span>
+<span class="ln">    salida = cv2.drawMatches(a, kp1, b, kp2, buenos, None, matchesMask=mascara.ravel().tolist(),</span>
+<span class="ln">                             matchColor=(0, 200, 0), flags=cv2.DrawMatchesFlags_NOT_DRAW_SINGLE_POINTS)</span>
+<span class="ln">    cv2.imwrite("emparejamientos.png", salida)</span>
+<span class="ln">    print("guardé emparejamientos.png (en verde, los que RANSAC acepta)")</span>
+<span class="ln">else:</span>
+<span class="ln">    print("muy pocos emparejamientos buenos: prueba con fotos del mismo lugar y con más textura")</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 48 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><ol class="steps" start="3" style="counter-reset:st 2"><li><span>Ejecútalos en orden:</span></li></ol><div class="cmds"><div class="cmd-panel" data-so="win mac linux"><div class="cmd-l"><code>python segunda.py</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python emparejar.py</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps" start="4" style="counter-reset:st 3"><li><span>Abre <code>emparejamientos.png</code>: cada línea une un punto de la foto 1 con su pareja en la foto 2; en verde, los que RANSAC acepta. Cambia <code>0.75</code> por <code>0.9</code> y por <code>0.6</code>, y <code>3.0</code> por <code>1.0</code>, y vuelve a ejecutar. Para fotos tuyas: <code>python emparejar.py foto1.jpg foto2.jpg</code>.</span></li></ol><p><b>Qué observar:</b> <code>segunda.py</code> imprime la homografía real, <code>[[0,9976 0,0698 4,019], [-0,0698 0,9976 19,4533], [0 0 1]]</code>: el giro de 4° está en el bloque de arriba a la izquierda y la última columna mezcla los 12 y 8 píxeles con el giro hecho alrededor del centro. <code>emparejar.py</code> encuentra 393 puntos en la foto 1 y 368 en la 2; la prueba del cociente deja 140 emparejamientos y RANSAC acepta 126 (90 %), con una homografía casi idéntica a la real: <code>[[0,9974 0,072 3,95], [-0,0664 0,9978 19,10], [0 0 1]]</code>. (Los números pueden variar un poco con la versión de OpenCV.) Con el cociente en 0,9 pasan 253 emparejamientos y RANSAC acepta 192 (76 %): la proporción baja porque entran los falsos que el cociente ya no filtra. Con 0,6 quedan 73 y acepta 69 (95 %): pocos y casi todos buenos. Con el umbral de RANSAC en 1,0 píxel acepta solo 77 de los 140, porque exige más precisión que la del descriptor. Las dos vistas comparten el ruido (una sale de la otra), así que con fotos reales los números serán menores. Con una pared lisa o con una reja repetida, los emparejamientos se disparan en cualquier dirección y RANSAC acepta pocos. Si la escena no es plana y la cámara se desplaza mucho, la homografía no puede explicar todo: es el límite que lleva al capítulo 4.</p></div><div class="ml"><b>En la práctica</b><p><b>Dónde vive esto hoy.</b> El panorama del teléfono, el estabilizador de video y la realidad aumentada que clava un objeto sobre una página o una mesa usan esta tubería (con variantes aprendidas de la detección y la descripción). El reconocimiento de objetos «de catálogo» (una portada de libro, un cuadro, una etiqueta) empareja características con una base de imágenes y valida con RANSAC. La reconstrucción 3D de ciudades a partir de fotos (capítulo 6), el seguimiento visual de un robot y el escaneo de documentos con el teléfono empiezan por la misma pregunta: ¿qué puntos de esta imagen están en aquella?</p></div></section>
+<section><h2>La idea clave</h2><div class="prose"><p>RANSAC: estimar con subconjuntos al azar y quedarse con el modelo que más datos explica. Antes, una característica útil es un punto que se localiza con precisión en todas las direcciones (una esquina, que Harris mide con <span class="math">R = \det M - k\,\mathrm{tr}(M)^2</span>), que conserva su identidad al cambiar la escala (SIFT, con diferencias de gaussianas) y que se describe con un vector comparable (128 números en SIFT, 256 bits en ORB). Emparejar siempre da un vecino más cercano, también para puntos que no están en la otra foto; la prueba del cociente <span class="math">d_1/d_2 &lt; 0{,}75</span> descarta los ambiguos, y RANSAC, con <span class="math">N = \lceil \log(1 - p) / \log(1 - w^s) \rceil</span> intentos de <span class="math">s = 4</span> puntos, encuentra la homografía que explica a los demás aunque la mitad esté mal.</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>Una ventana sobre un borde recto: ¿cómo son los autovalores de la matriz M y cuánto vale el signo de R?</summary><p>Uno grande y otro casi cero. R = λ₁λ₂ − k(λ₁+λ₂)² es negativo, porque el segundo término domina: Harris descarta los bordes.</p></details><details><summary>¿Por qué Harris no es invariante a la escala?</summary><p>Porque la ventana tiene un tamaño fijo: una esquina de cerca, vista de lejos con la misma ventana, es un borde curvo. SIFT lo resuelve buscando en el espacio de escalas.</p></details><details><summary>¿Cuántos números tiene un descriptor SIFT y de dónde sale esa cifra?</summary><p>128: una rejilla de 4 × 4 celdas con un histograma de 8 orientaciones en cada una (4 · 4 · 8 = 128).</p></details><details><summary>Dos descriptores de 8 bits son 10110010 y 10010011. ¿Cuál es su distancia de Hamming?</summary><p>Difieren en 2 posiciones (el tercer bit y el último), así que la distancia es 2.</p></details><details><summary>Con p = 0,99, s = 4 y w = 0,5, ¿cuántas iteraciones de RANSAC hacen falta?</summary><p>N = ⌈log 0,01 / log(1 − 0,5⁴)⌉ = ⌈−4,605 / −0,0645⌉ = 72. Con w = 0,7 bastan 17.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿Qué es el detector FAST y por qué es tan rápido?<small>Pista: busca «FAST corner detector Rosten Drummond».</small></li><li>¿Qué son SURF (<i>Speeded-Up Robust Features</i>), BRISK (<i>Binary Robust Invariant Scalable Keypoints</i>) y AKAZE (<i>Accelerated-KAZE</i>) y en qué se parecen y se diferencian de SIFT y ORB?<small>Pista: busca «AKAZE BRISK SURF comparison feature detectors».</small></li><li>¿Qué es LO-RANSAC (<i>Locally Optimized RANSAC</i>), MSAC (<i>M-estimator SAmple Consensus</i>) o PROSAC (<i>PROgressive SAmple Consensus</i>) y qué mejora cada variante de RANSAC?<small>Pista: busca «MSAC PROSAC USAC RANSAC variants».</small></li><li>¿En qué se diferencian las proyecciones plana, cilíndrica y esférica de un panorama, y por qué una sola homografía deforma los bordes cuando el panorama pasa de unos 90°?<small>Pista: busca «cylindrical spherical panorama warping image stitching».</small></li><li>¿Qué es SuperPoint y cómo reemplaza a un detector de esquinas con una red aprendida?<small>Pista: busca «SuperPoint SuperGlue learned features».</small></li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://www.cs.ubc.ca/~lowe/papers/ijcv04.pdf" target="_blank" rel="noopener">Lowe, «Distinctive Image Features from Scale-Invariant Keypoints» (IJCV, 2004) <small>el artículo de SIFT, con la prueba del cociente, en inglés</small></a><a class="vid" href="https://en.wikipedia.org/wiki/Corner_detection" target="_blank" rel="noopener">Detección de esquinas <small>Harris, Shi-Tomasi y FAST, en inglés</small></a><a class="vid" href="https://en.wikipedia.org/wiki/Oriented_FAST_and_rotated_BRIEF" target="_blank" rel="noopener">ORB (Oriented FAST and Rotated BRIEF) <small>el descriptor y el artículo de 2011, en inglés</small></a><a class="vid" href="https://en.wikipedia.org/wiki/Random_sample_consensus" target="_blank" rel="noopener">RANSAC <small>el algoritmo, la fórmula de N y sus variantes, en inglés</small></a><a class="vid" href="https://en.wikipedia.org/wiki/Homography_%28computer_vision%29" target="_blank" rel="noopener">Homografía en visión por computador <small>la matriz, el DLT y sus usos, en inglés</small></a><a class="vid" href="https://en.wikipedia.org/wiki/Image_stitching" target="_blank" rel="noopener">Unión de imágenes (<i>image stitching</i>) <small>el flujo completo de un panorama, en inglés</small></a><a class="vid" href="https://szeliski.org/Book/" target="_blank" rel="noopener">Szeliski, <i>Computer Vision: Algorithms and Applications</i> (2.ª ed.), capítulo 7 <small>detección, descripción y alineamiento, en inglés</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function () {
+  const raiz = document.querySelector('[id="03-lab-1"]');
+  const $ = id => raiz.querySelector("#v31-" + id);
+    const ANCHO = 320, ALTO = 240;
+  // ---------- Azar con semilla (mulberry32, el mismo de los demás cursos) ----------
+  function azar(semilla) {
+    let a = semilla >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function normal(rnd) { // Box-Muller
+    const u = Math.max(rnd(), 1e-12), v = rnd();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+  }
+
+  // ---------- La mesa del curso ----------
+  const COLOR = {
+    plateada: [196, 198, 204], dorada: [212, 172, 82],
+    roja: [196, 48, 52], azul: [44, 88, 196], verde: [40, 140, 70],
+    taza: [232, 232, 226], cafe: [78, 50, 34],
+  };
+  // Escena fija (caps. 1, 2, 7 y 8). r en px (= mm). M4 y M5 se tocan: el umbral las une en una sola mancha.
+  const ESCENA = [
+    { id: "M1", tipo: "moneda", color: "plateada", x: 60, y: 55, r: 13 },
+    { id: "M2", tipo: "moneda", color: "dorada", x: 112, y: 48, r: 12 },
+    { id: "M3", tipo: "moneda", color: "plateada", x: 78, y: 112, r: 13 },
+    { id: "M4", tipo: "moneda", color: "plateada", x: 150, y: 178, r: 12 },
+    { id: "M5", tipo: "moneda", color: "dorada", x: 173, y: 182, r: 13 },
+    { id: "M6", tipo: "moneda", color: "plateada", x: 262, y: 200, r: 12 },
+    { id: "roja", tipo: "ficha", color: "roja", x: 245, y: 42, r: 10 },
+    { id: "azul", tipo: "ficha", color: "azul", x: 290, y: 118, r: 10 },
+    { id: "verde", tipo: "ficha", color: "verde", x: 36, y: 196, r: 10 },
+    { id: "taza", tipo: "taza", color: "taza", x: 196, y: 92, r: 36, rIn: 27 },
+  ];
+  // Video de muestra (caps. 9 a 11): 10 s a 15 cuadros/s = 150 cuadros; las monedas y la taza quedan quietas,
+  // las tres fichas se deslizan en línea recta. Línea de conteo vertical en x = 160.
+  const FPS = 15, CUADROS = 150, LINEA_X = 160;
+  const TRAYECTOS = {
+    roja: { x0: -15, y0: 140, x1: 335, y1: 140, t0: 1.0, t1: 8.0 },   // izquierda -> derecha
+    azul: { x0: 335, y0: 152, x1: -15, y1: 152, t0: 1.5, t1: 8.5 },   // derecha -> izquierda
+    verde: { x0: -15, y0: 228, x1: 335, y1: 228, t0: 0.5, t1: 7.0 },  // izquierda -> derecha
+  };
+  function objetosEn(t) { // t en segundos; t = null da la escena fija
+    if (t == null) return ESCENA.map(o => Object.assign({}, o));
+    const out = [];
+    for (const o of ESCENA) {
+      const tr = TRAYECTOS[o.id];
+      if (!tr) { out.push(Object.assign({}, o)); continue; }
+      const u = Math.min(1, Math.max(0, (t - tr.t0) / (tr.t1 - tr.t0)));
+      out.push(Object.assign({}, o, { x: tr.x0 + (tr.x1 - tr.x0) * u, y: tr.y0 + (tr.y1 - tr.y0) * u }));
+    }
+    return out;
+  }
+  // mesa({t, cuadro, luz, fondo, ruido, semilla}) -> {ancho, alto, datos (RGBA), objetos}
+  // fondo: "pano" (paño oscuro, por omisión) o "madera" (clara, con vetas). luz multiplica todo (1 = normal).
+  function mesa(op) {
+    op = op || {};
+    const cuadro = op.cuadro != null ? op.cuadro : null;
+    const t = cuadro != null ? cuadro / FPS : (op.t != null ? op.t : null);
+    const luz = op.luz != null ? op.luz : 1, fondo = op.fondo || "pano";
+    const sigma = op.ruido != null ? op.ruido : 4;
+    const rnd = azar(op.semilla != null ? op.semilla : (cuadro != null ? 1000 + cuadro : 42));
+    const objs = objetosEn(t);
+    const datos = new Uint8ClampedArray(ANCHO * ALTO * 4);
+    for (let y = 0; y < ALTO; y++) for (let x = 0; x < ANCHO; x++) {
+      const px = x + 0.5, py = y + 0.5;
+      const dc = Math.hypot(px - 160, py - 120) / 200;
+      let c;
+      if (fondo === "madera") {
+        const veta = 10 * Math.sin(py * 0.23 + 3 * Math.sin(px * 0.021)) + 6 * Math.sin(py * 0.071);
+        const k = 1 - 0.18 * dc * dc;
+        c = [(186 + veta) * k, (146 + veta * 0.8) * k, (102 + veta * 0.5) * k];
+      } else {
+        const k = 1 + 0.25 * (1 - dc * dc);
+        c = [38 * k, 46 * k, 58 * k];
+      }
+      for (const o of objs) {
+        const d = Math.hypot(px - o.x, py - o.y);
+        const cob = Math.min(1, Math.max(0, o.r - d + 0.5));
+        if (cob <= 0) continue;
+        let col = COLOR[o.color];
+        if (o.tipo === "taza") {
+          const cin = Math.min(1, Math.max(0, o.rIn - d + 0.5));
+          col = col.map((v, i) => v * (1 - cin) + COLOR.cafe[i] * cin);
+        }
+        const sh = 1 - 0.15 * (d / o.r) * (d / o.r);
+        for (let i = 0; i < 3; i++) c[i] = c[i] * (1 - cob) + col[i] * sh * cob;
+      }
+      const j = 4 * (y * ANCHO + x);
+      for (let i = 0; i < 3; i++) datos[j + i] = Math.round(c[i] * luz + sigma * normal(rnd));
+      datos[j + 3] = 255;
+    }
+    return { ancho: ANCHO, alto: ALTO, datos, objetos: objs };
+  }
+
+  // ---------- Color e histogramas ----------
+  function gris(img) {
+    const n = img.ancho * img.alto, g = new Float32Array(n), d = img.datos;
+    for (let i = 0; i < n; i++) g[i] = 0.299 * d[4 * i] + 0.587 * d[4 * i + 1] + 0.114 * d[4 * i + 2];
+    return g;
+  }
+  function aRGBA(g, w, h) { // gris (o binaria 0/1 si max <= 1) -> RGBA para putImageData
+    let mx = 0; for (let i = 0; i < g.length; i++) if (g[i] > mx) mx = g[i];
+    const esc = mx <= 1 ? 255 : 1, out = new Uint8ClampedArray(w * h * 4);
+    for (let i = 0; i < w * h; i++) { const v = g[i] * esc; out[4 * i] = out[4 * i + 1] = out[4 * i + 2] = v; out[4 * i + 3] = 255; }
+    return out;
+  }
+  function rgbAHsv(r, g, b) { // H en grados 0..360, S y V en 0..1 (como el modelo, no la escala 0..179 de OpenCV)
+    r /= 255; g /= 255; b /= 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+    let h = 0;
+    if (d > 0) h = mx === r ? 60 * (((g - b) / d) % 6) : mx === g ? 60 * ((b - r) / d + 2) : 60 * ((r - g) / d + 4);
+    if (h < 0) h += 360;
+    return [h, mx === 0 ? 0 : d / mx, mx];
+  }
+  function histograma(g) { const h = new Uint32Array(256); for (let i = 0; i < g.length; i++) h[Math.min(255, Math.max(0, Math.round(g[i])))]++; return h; }
+  function ecualizar(g) { // ecualización clásica con la función de distribución acumulada
+    const h = histograma(g), n = g.length, cdf = new Float64Array(256);
+    let s = 0; for (let i = 0; i < 256; i++) { s += h[i]; cdf[i] = s; }
+    let c0 = 0; for (let i = 0; i < 256; i++) if (cdf[i] > 0) { c0 = cdf[i]; break; }
+    const out = new Float32Array(n);
+    for (let i = 0; i < n; i++) out[i] = Math.round((cdf[Math.min(255, Math.max(0, Math.round(g[i])))] - c0) / (n - c0) * 255);
+    return out;
+  }
+  function otsu(h) { // devuelve el umbral T: primer plano = gris > T (como cv2.threshold con THRESH_OTSU)
+    let n = 0, suma = 0; for (let i = 0; i < 256; i++) { n += h[i]; suma += i * h[i]; }
+    let w0 = 0, s0 = 0, mejor = -1, T = 0;
+    for (let t = 0; t < 256; t++) {
+      w0 += h[t]; s0 += t * h[t];
+      const w1 = n - w0; if (w0 === 0 || w1 === 0) continue;
+      const m0 = s0 / w0, m1 = (suma - s0) / w1, v = w0 * w1 * (m0 - m1) * (m0 - m1);
+      if (v > mejor) { mejor = v; T = t; }
+    }
+    return T;
+  }
+  function umbral(g, T) { const b = new Uint8Array(g.length); for (let i = 0; i < g.length; i++) b[i] = g[i] > T ? 1 : 0; return b; }
+
+  // ---------- Filtros ----------
+  function convolucion(g, w, h, k, kw, kh) { // correlación con k (kw x kh), bordes repetidos
+    const out = new Float32Array(w * h), rx = kw >> 1, ry = kh >> 1;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let s = 0;
+      for (let j = 0; j < kh; j++) {
+        const yy = Math.min(h - 1, Math.max(0, y + j - ry));
+        for (let i = 0; i < kw; i++) {
+          const xx = Math.min(w - 1, Math.max(0, x + i - rx));
+          s += k[j * kw + i] * g[yy * w + xx];
+        }
+      }
+      out[y * w + x] = s;
+    }
+    return out;
+  }
+  function nucleoGauss(sigma) { // 1D, radio ceil(3 sigma), suma 1
+    const r = Math.max(1, Math.ceil(3 * sigma)), k = new Float32Array(2 * r + 1);
+    let s = 0; for (let i = -r; i <= r; i++) { k[i + r] = Math.exp(-i * i / (2 * sigma * sigma)); s += k[i + r]; }
+    for (let i = 0; i < k.length; i++) k[i] /= s;
+    return k;
+  }
+  function gauss(g, w, h, sigma) { // separable
+    if (sigma <= 0) return Float32Array.from(g);
+    const k = nucleoGauss(sigma);
+    return convolucion(convolucion(g, w, h, k, k.length, 1), w, h, k, 1, k.length);
+  }
+  function mediana(g, w, h, r) {
+    const out = new Float32Array(w * h), v = [];
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      v.length = 0;
+      for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++)
+        v.push(g[Math.min(h - 1, Math.max(0, y + j)) * w + Math.min(w - 1, Math.max(0, x + i))]);
+      v.sort((a, b) => a - b); out[y * w + x] = v[v.length >> 1];
+    }
+    return out;
+  }
+  const SOBEL_X = [-1, 0, 1, -2, 0, 2, -1, 0, 1], SOBEL_Y = [-1, -2, -1, 0, 0, 0, 1, 2, 1];
+  function sobel(g, w, h) {
+    const gx = convolucion(g, w, h, SOBEL_X, 3, 3), gy = convolucion(g, w, h, SOBEL_Y, 3, 3), mag = new Float32Array(w * h);
+    for (let i = 0; i < w * h; i++) mag[i] = Math.hypot(gx[i], gy[i]);
+    return { gx, gy, mag };
+  }
+  // Canny: gauss(sigma) -> Sobel -> supresión de no máximos en 4 direcciones -> histéresis (bajo, alto) sobre |grad| (L2).
+  function canny(g, w, h, sigma, bajo, alto) {
+    const { gx, gy, mag } = sobel(gauss(g, w, h, sigma), w, h);
+    const nms = new Float32Array(w * h);
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+      const i = y * w + x, m = mag[i]; if (m === 0) continue;
+      let a = Math.atan2(gy[i], gx[i]) * 180 / Math.PI; if (a < 0) a += 180;
+      let d1, d2;
+      if (a < 22.5 || a >= 157.5) { d1 = i - 1; d2 = i + 1; }
+      else if (a < 67.5) { d1 = i - w - 1; d2 = i + w + 1; }
+      else if (a < 112.5) { d1 = i - w; d2 = i + w; }
+      else { d1 = i - w + 1; d2 = i + w - 1; }
+      if (m >= mag[d1] && m >= mag[d2]) nms[i] = m;
+    }
+    const bord = new Uint8Array(w * h), pila = [];
+    for (let i = 0; i < w * h; i++) if (nms[i] >= alto) { bord[i] = 1; pila.push(i); }
+    while (pila.length) {
+      const i = pila.pop(), x = i % w, y = (i - x) / w;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+        const j = yy * w + xx; if (!bord[j] && nms[j] >= bajo) { bord[j] = 1; pila.push(j); }
+      }
+    }
+    return bord;
+  }
+
+  // ---------- Fuente de cuadros: la cámara del lector o el video de muestra ----------
+  // En el navegador: const f = fuente(lienzoOculto320x240); f.usarCamara().catch(() => aviso); f.cuadro() -> ImageData-like
+  // La cámara se pide SOLO al pulsar un botón; si falla o el lector no quiere, sigue el video de muestra.
+  // Ninguna imagen sale del equipo: no hay fetch ni envío; el stream se detiene con f.detener().
+  function fuente(lienzo) {
+    let video = null, flujo = null, k = 0;
+    const ctx = lienzo.getContext("2d", { willReadFrequently: true });
+    return {
+      get enVivo() { return !!flujo; },
+      async usarCamara() {
+        flujo = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 }, audio: false });
+        video = document.createElement("video"); video.muted = true; video.playsInline = true;
+        video.srcObject = flujo; await video.play();
+      },
+      detener() { if (flujo) flujo.getTracks().forEach(t => t.stop()); flujo = null; video = null; },
+      cuadro() { // devuelve {ancho, alto, datos}
+        if (flujo && video && video.videoWidth) {
+          const vw = video.videoWidth, vh = video.videoHeight, esc = Math.max(ANCHO / vw, ALTO / vh);
+          const sw = ANCHO / esc, sh = ALTO / esc;
+          ctx.drawImage(video, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, ANCHO, ALTO);
+          const id = ctx.getImageData(0, 0, ANCHO, ALTO);
+          return { ancho: ANCHO, alto: ALTO, datos: id.data };
+        }
+        const img = mesa({ cuadro: k }); k = (k + 1) % CUADROS; return img;
+      },
+      irA(c) { k = ((c % CUADROS) + CUADROS) % CUADROS; },
+    };
+  }
+
+    // ---------- Utilidades de los laboratorios ----------
+  const cssVar = n => getComputedStyle(raiz).getPropertyValue(n).trim() || "#888";
+  function f(x, d) { // coma decimal, punto de miles, signo menos tipográfico
+    if (d === undefined) d = 2;
+    const s = Math.abs(x).toFixed(d).split(".");
+    s[0] = s[0].replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+    return (x < 0 && Number(Math.abs(x).toFixed(d)) !== 0 ? "−" : "") + s.join(",");
+  }
+  function pintar(canvas, datos, w, h) { canvas.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(datos), w, h), 0, 0); }
+  function aviso(t) { $("out").innerHTML = "<span>" + t + "</span>"; }
+  // Mapa de grises (0..255 o binaria 0/1) a RGBA con un color opcional para los 1 de una máscara.
+  function mascaraRGBA(b, w, h, color) {
+    const o = new Uint8ClampedArray(w * h * 4), c = color || [255, 255, 255];
+    for (let i = 0; i < w * h; i++) { const v = b[i] ? 1 : 0; o[4 * i] = v * c[0]; o[4 * i + 1] = v * c[1]; o[4 * i + 2] = v * c[2]; o[4 * i + 3] = 255; }
+    return o;
+  }
+  function colorRGB(css) { // "#rrggbb" o "rgb(r, g, b)" -> [r, g, b]
+    let m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(css);
+    if (m) return [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)];
+    m = /(\d+)[ ,]+(\d+)[ ,]+(\d+)/.exec(css);
+    return m ? [+m[1], +m[2], +m[3]] : [128, 128, 128];
+  }
+  // La fuente de cuadros del curso: la mesa fija, el video de muestra o la cámara del lector (solo al pulsar el botón).
+  // Ninguna imagen sale del equipo: no hay fetch ni envíos. Devuelve {cambioImagen, repintar, estado}.
+  function crearFuente(o) {
+    const pref = o.pref, sel = $(pref + "modo"), bCam = $(pref + "cam"), bPausa = $(pref + "pausa");
+    const oculto = document.createElement("canvas"); oculto.width = ANCHO; oculto.height = ALTO;
+    const fte = fuente(oculto);
+    let enCamara = false, pausa = false, kv = 0, ultimo = null, sucio = true, tUlt = 0, visible = true, nota = "";
+    if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) pausa = true;
+    function etPausa() { bPausa.textContent = pausa ? "Reanudar" : "Pausa"; bPausa.setAttribute("aria-pressed", pausa ? "true" : "false"); }
+    function obtener() {
+      if (enCamara) return { img: fte.cuadro(), camara: true, cuadro: null };
+      if (o.extra && o.extra[sel.value]) return { img: o.extra[sel.value](), camara: false, cuadro: null };
+      if (sel.value === "video") return { img: mesa(Object.assign({}, o.mesaOp(), { cuadro: kv })), camara: false, cuadro: kv };
+      return { img: mesa(o.mesaOp()), camara: false, cuadro: null };
+    }
+    const estado = () => ({ camara: enCamara, modo: enCamara ? "camara" : sel.value, cuadro: ultimo ? ultimo.cuadro : null, nota });
+    function animada() { return enCamara || sel.value === "video"; }
+    function bucle(t) {
+      requestAnimationFrame(bucle);
+      if (document.hidden || !visible) return;
+      if (t - tUlt < 1000 / (o.fps || 15)) return;
+      if (animada() && !pausa) { if (!enCamara && ultimo) kv = (kv + 1) % CUADROS; ultimo = null; sucio = true; }
+      if (sucio) { if (!ultimo) ultimo = obtener(); sucio = false; tUlt = t; o.procesar(ultimo, estado()); }
+    }
+    if (window.IntersectionObserver) new IntersectionObserver(es => { visible = es[0].isIntersecting; }).observe(raiz);
+    sel.addEventListener("change", () => { nota = ""; ultimo = null; sucio = true; bPausa.disabled = !animada(); });
+    bPausa.addEventListener("click", () => { pausa = !pausa; etPausa(); });
+    bCam.addEventListener("click", () => {
+      if (enCamara) { fte.detener(); enCamara = false; bCam.textContent = "Usar mi cámara"; nota = "Cámara detenida: vuelve la fuente de muestra."; ultimo = null; sucio = true; bPausa.disabled = !animada(); return; }
+      if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) { nota = "Este lector no ofrece cámara al navegador: sigue la fuente de muestra."; ultimo = null; sucio = true; return; }
+      bCam.disabled = true;
+      fte.usarCamara().then(() => { enCamara = true; bCam.textContent = "Detener la cámara"; nota = "Cámara en vivo: ningún cuadro sale de tu equipo."; bPausa.disabled = false; })
+        .catch(e => { nota = "No se pudo abrir la cámara (" + ((e && e.name) || "error") + "): sigue la fuente de muestra."; })
+        .then(() => { bCam.disabled = false; ultimo = null; sucio = true; });
+    });
+    window.addEventListener("pagehide", () => fte.detener());
+    etPausa(); bPausa.disabled = !animada();
+    setTimeout(() => requestAnimationFrame(bucle), 0);
+    return { cambioImagen() { ultimo = null; sucio = true; }, repintar() { sucio = true; }, estado };
+  }
+
+    // ---------- Harris (cap. 3): matriz de segundos momentos M = G_sigma * [Ix², IxIy; IxIy, Iy²], R = det(M) - k tr(M)² ----------
+  // Las derivadas son Sobel / 8 (niveles de gris por píxel) sobre la imagen suavizada con sigma 1.
+  function harris(g, w, h, sigmaW, k) {
+    const s = sobel(gauss(g, w, h, 1), w, h), n = w * h;
+    const ixx = new Float32Array(n), ixy = new Float32Array(n), iyy = new Float32Array(n);
+    for (let i = 0; i < n; i++) { const a = s.gx[i] / 8, b = s.gy[i] / 8; ixx[i] = a * a; ixy[i] = a * b; iyy[i] = b * b; }
+    const A = gauss(ixx, w, h, sigmaW), B = gauss(ixy, w, h, sigmaW), C = gauss(iyy, w, h, sigmaW), R = new Float32Array(n);
+    let rmax = 0;
+    for (let i = 0; i < n; i++) { const tr = A[i] + C[i]; R[i] = (A[i] * C[i] - B[i] * B[i]) - k * tr * tr; if (R[i] > rmax) rmax = R[i]; }
+    return { A, B, C, R, rmax };
+  }
+  // Esquinas: R > rel * Rmax y máximo local en una ventana de (2 radio + 1)². Devuelve [{x, y, R}] de mayor a menor R.
+  function esquinas(hr, w, h, rel, radio, margen) {
+    const out = [], R = hr.R, u = rel * hr.rmax; margen = margen || 0;
+    for (let y = margen; y < h - margen; y++) for (let x = margen; x < w - margen; x++) {
+      const v = R[y * w + x]; if (v <= u || v <= 0) continue;
+      let ok = true;
+      for (let j = -radio; j <= radio && ok; j++) for (let i = -radio; i <= radio; i++) {
+        const xx = x + i, yy = y + j; if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+        const o = R[yy * w + xx]; if (o > v || (o === v && (j < 0 || (j === 0 && i < 0)))) { ok = false; break; }
+      }
+      if (ok) out.push({ x, y, R: v });
+    }
+    return out.sort((a, b) => b.R - a.R);
+  }
+
+  const W = ANCHO, H = ALTO, N = W * H;
+  let sel = [162, 172], ultimo = null, hr = null;
+  function tablero() { // 10 x 7 casillas de 25 px, giradas el ángulo elegido, sobre el paño de la mesa
+    const ang = +$("ang").value * Math.PI / 180, cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+    const c = cv.getContext("2d"); c.fillStyle = "rgb(44,52,66)"; c.fillRect(0, 0, W, H);
+    c.translate(160, 120); c.rotate(ang);
+    for (let j = 0; j < 7; j++) for (let i = 0; i < 10; i++) { c.fillStyle = (i + j) % 2 ? "rgb(236,236,230)" : "rgb(26,30,40)"; c.fillRect(-125 + 25 * i, -87.5 + 25 * j, 25, 25); }
+    const id = c.getImageData(0, 0, W, H), d = id.data, rnd = azar(42);
+    for (let i = 0; i < N; i++) for (let k = 0; k < 3; k++) d[4 * i + k] = Math.max(0, Math.min(255, Math.round(d[4 * i + k] + 4 * normal(rnd))));
+    return { ancho: W, alto: H, datos: d, objetos: null };
+  }
+  function procesar(fr, est) {
+    const t0 = performance.now(), sig = +$("sig").value, k = +$("k").value, u = +$("u").value / 100;
+    $("sig-o").textContent = f(sig, 2); $("k-o").textContent = f(k, 2); $("u-o").textContent = f(+$("u").value, 1); $("ang-o").textContent = $("ang").value + "°";
+    ultimo = fr; const img = fr.img, d = img.datos, g = gris(img);
+    hr = harris(g, W, H, sig, k);
+    const es = esquinas(hr, W, H, u, 5, 3);
+    // mapa de R
+    const m = new Uint8ClampedArray(N * 4), cw = colorRGB(cssVar("--warm")), ca = colorRGB(cssVar("--accent")), R = hr.R, rm = Math.max(hr.rmax, 1e-9);
+    for (let i = 0; i < N; i++) {
+      const r = R[i], v = Math.pow(Math.min(1, Math.abs(r) / rm), 0.5), c = r > 0 ? cw : ca;
+      m[4 * i] = c[0] * v; m[4 * i + 1] = c[1] * v; m[4 * i + 2] = c[2] * v; m[4 * i + 3] = 255;
+    }
+    pintar($("res"), m, W, H);
+    const a = new Uint8ClampedArray(N * 4); for (let i = 0; i < N; i++) { a[4 * i] = d[4 * i]; a[4 * i + 1] = d[4 * i + 1]; a[4 * i + 2] = d[4 * i + 2]; a[4 * i + 3] = 255; }
+    pintar($("img"), a, W, H);
+    const c = $("img").getContext("2d"); c.lineWidth = 2; c.strokeStyle = cssVar("--good");
+    for (const e of es) { c.beginPath(); c.arc(e.x + 0.5, e.y + 0.5, 6, 0, 6.2832); c.stroke(); }
+    c.strokeStyle = cssVar("--accent"); c.lineWidth = 1.5; c.strokeRect(sel[0] - 2.5, sel[1] - 2.5, 6, 6);
+    pixel();
+    const origen = est.camara ? "cámara en vivo" : est.modo === "video" ? "cuadro " + est.cuadro + " del video" : est.modo === "tablero" ? "el tablero girado " + $("ang").value + "°" : "la mesa fija";
+    aviso("Fuente: " + origen + (est.nota ? ". " + est.nota : "") + "<br>Ventana σ = " + f(sig, 2) + " · k = " + f(k, 2) + " · umbral " + f(u * 100, 1) + " % del máximo (R máx = " + f(hr.rmax, 0) + ")<br><b>" + es.length + " esquinas</b>" +
+      (est.modo === "mesa" && es.length === 2 ? ": las dos muescas entre M4 y M5, en (" + es.map(e => e.x + ", " + e.y).join(") y (") + ")." : est.modo === "tablero" ? " (el tablero tiene 9 × 6 = 54 cruces interiores)." : ".") + " Cálculo: " + f(performance.now() - t0, 0) + " ms.");
+  }
+  function pixel() {
+    const i = sel[1] * W + sel[0], a = hr.A[i], b = hr.B[i], c = hr.C[i], tr = a + c, dd = Math.sqrt(Math.max(0, (a - c) * (a - c) + 4 * b * b));
+    const l1 = (tr + dd) / 2, l2 = Math.max(0, (tr - dd) / 2), Rv = hr.R[i], k = +$("k").value;
+    const clase = l2 > 0.2 * Math.max(l1, 1e-9) && l1 > 40 ? "esquina (los dos autovalores son grandes)" : l1 > 40 ? "borde (un autovalor grande y otro pequeño)" : "zona plana (los dos son pequeños)";
+    $("pix").innerHTML = "<span>Píxel (" + sel[0] + ", " + sel[1] + ")<br>M = [[" + f(a, 1) + ", " + f(b, 1) + "], [" + f(b, 1) + ", " + f(c, 1) + "]]<br>λ₁ = " + f(l1, 1) + " · λ₂ = " + f(l2, 1) + "<br>R = det − k·tr² = " + f(a * c - b * b, 0) + " − " + f(k, 2) + " · " + f(tr * tr, 0) + " = " + f(Rv, 0) + "<br>Es " + clase + ".</span>";
+    // elipse E(u, v) = [u v] M [u v]^T = 100
+    const e = $("eli").getContext("2d"), w = 200, s = 14; // 14 px de lienzo por píxel de la imagen
+    e.fillStyle = cssVar("--paper"); e.fillRect(0, 0, w, w); e.strokeStyle = cssVar("--line"); e.lineWidth = 1;
+    e.beginPath(); e.moveTo(0, 100); e.lineTo(w, 100); e.moveTo(100, 0); e.lineTo(100, w); e.stroke();
+    e.fillStyle = cssVar("--muted"); e.font = "10px sans-serif"; e.fillText("u", w - 10, 112); e.fillText("v", 104, 10); e.fillText("1 px = 14 px del dibujo", 6, w - 6);
+    const ang = 0.5 * Math.atan2(2 * b, a - c), A1 = l1 > 1e-6 ? Math.sqrt(100 / l1) * s : 1e4, A2 = l2 > 1e-6 ? Math.sqrt(100 / l2) * s : 1e4;
+    e.save(); e.beginPath(); e.rect(0, 0, w, w); e.clip(); e.translate(100, 100); e.rotate(ang);
+    e.strokeStyle = cssVar("--warm"); e.lineWidth = 2.5; e.beginPath(); e.ellipse(0, 0, Math.min(A1, 1e4), Math.min(A2, 1e4), 0, 0, 6.2832); e.stroke(); e.restore();
+  }
+  const fte = crearFuente({ pref: "", mesaOp: () => ({}), extra: { tablero }, procesar });
+  ["sig", "k", "u"].forEach(k => $(k).addEventListener("input", () => fte.repintar()));
+  $("ang").addEventListener("input", () => fte.cambioImagen());
+  $("modo").addEventListener("change", () => { sel = $("modo").value === "tablero" ? [95, 70] : [162, 172]; });
+  function elegir(e) {
+    const cv = e.currentTarget, r = cv.getBoundingClientRect();
+    sel = [Math.max(0, Math.min(W - 1, Math.floor((e.clientX - r.left) / r.width * W))), Math.max(0, Math.min(H - 1, Math.floor((e.clientY - r.top) / r.height * H)))];
+    fte.repintar();
+  }
+  $("img").addEventListener("click", elegir); $("res").addEventListener("click", elegir);
+})();
+</script>
+<script>
+(function () {
+  const raiz = document.querySelector('[id="03-lab-2"]');
+  const $ = id => raiz.querySelector("#v32-" + id);
+    const ANCHO = 320, ALTO = 240;
+  // ---------- Azar con semilla (mulberry32, el mismo de los demás cursos) ----------
+  function azar(semilla) {
+    let a = semilla >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function normal(rnd) { // Box-Muller
+    const u = Math.max(rnd(), 1e-12), v = rnd();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+  }
+
+    // ---------- Utilidades de los laboratorios ----------
+  const cssVar = n => getComputedStyle(raiz).getPropertyValue(n).trim() || "#888";
+  function f(x, d) { // coma decimal, punto de miles, signo menos tipográfico
+    if (d === undefined) d = 2;
+    const s = Math.abs(x).toFixed(d).split(".");
+    s[0] = s[0].replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+    return (x < 0 && Number(Math.abs(x).toFixed(d)) !== 0 ? "−" : "") + s.join(",");
+  }
+  function pintar(canvas, datos, w, h) { canvas.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(datos), w, h), 0, 0); }
+  function aviso(t) { $("out").innerHTML = "<span>" + t + "</span>"; }
+  // Mapa de grises (0..255 o binaria 0/1) a RGBA con un color opcional para los 1 de una máscara.
+  function mascaraRGBA(b, w, h, color) {
+    const o = new Uint8ClampedArray(w * h * 4), c = color || [255, 255, 255];
+    for (let i = 0; i < w * h; i++) { const v = b[i] ? 1 : 0; o[4 * i] = v * c[0]; o[4 * i + 1] = v * c[1]; o[4 * i + 2] = v * c[2]; o[4 * i + 3] = 255; }
+    return o;
+  }
+  function colorRGB(css) { // "#rrggbb" o "rgb(r, g, b)" -> [r, g, b]
+    let m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(css);
+    if (m) return [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)];
+    m = /(\d+)[ ,]+(\d+)[ ,]+(\d+)/.exec(css);
+    return m ? [+m[1], +m[2], +m[3]] : [128, 128, 128];
+  }
+  // La fuente de cuadros del curso: la mesa fija, el video de muestra o la cámara del lector (solo al pulsar el botón).
+  // Ninguna imagen sale del equipo: no hay fetch ni envíos. Devuelve {cambioImagen, repintar, estado}.
+  function crearFuente(o) {
+    const pref = o.pref, sel = $(pref + "modo"), bCam = $(pref + "cam"), bPausa = $(pref + "pausa");
+    const oculto = document.createElement("canvas"); oculto.width = ANCHO; oculto.height = ALTO;
+    const fte = fuente(oculto);
+    let enCamara = false, pausa = false, kv = 0, ultimo = null, sucio = true, tUlt = 0, visible = true, nota = "";
+    if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) pausa = true;
+    function etPausa() { bPausa.textContent = pausa ? "Reanudar" : "Pausa"; bPausa.setAttribute("aria-pressed", pausa ? "true" : "false"); }
+    function obtener() {
+      if (enCamara) return { img: fte.cuadro(), camara: true, cuadro: null };
+      if (o.extra && o.extra[sel.value]) return { img: o.extra[sel.value](), camara: false, cuadro: null };
+      if (sel.value === "video") return { img: mesa(Object.assign({}, o.mesaOp(), { cuadro: kv })), camara: false, cuadro: kv };
+      return { img: mesa(o.mesaOp()), camara: false, cuadro: null };
+    }
+    const estado = () => ({ camara: enCamara, modo: enCamara ? "camara" : sel.value, cuadro: ultimo ? ultimo.cuadro : null, nota });
+    function animada() { return enCamara || sel.value === "video"; }
+    function bucle(t) {
+      requestAnimationFrame(bucle);
+      if (document.hidden || !visible) return;
+      if (t - tUlt < 1000 / (o.fps || 15)) return;
+      if (animada() && !pausa) { if (!enCamara && ultimo) kv = (kv + 1) % CUADROS; ultimo = null; sucio = true; }
+      if (sucio) { if (!ultimo) ultimo = obtener(); sucio = false; tUlt = t; o.procesar(ultimo, estado()); }
+    }
+    if (window.IntersectionObserver) new IntersectionObserver(es => { visible = es[0].isIntersecting; }).observe(raiz);
+    sel.addEventListener("change", () => { nota = ""; ultimo = null; sucio = true; bPausa.disabled = !animada(); });
+    bPausa.addEventListener("click", () => { pausa = !pausa; etPausa(); });
+    bCam.addEventListener("click", () => {
+      if (enCamara) { fte.detener(); enCamara = false; bCam.textContent = "Usar mi cámara"; nota = "Cámara detenida: vuelve la fuente de muestra."; ultimo = null; sucio = true; bPausa.disabled = !animada(); return; }
+      if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) { nota = "Este lector no ofrece cámara al navegador: sigue la fuente de muestra."; ultimo = null; sucio = true; return; }
+      bCam.disabled = true;
+      fte.usarCamara().then(() => { enCamara = true; bCam.textContent = "Detener la cámara"; nota = "Cámara en vivo: ningún cuadro sale de tu equipo."; bPausa.disabled = false; })
+        .catch(e => { nota = "No se pudo abrir la cámara (" + ((e && e.name) || "error") + "): sigue la fuente de muestra."; })
+        .then(() => { bCam.disabled = false; ultimo = null; sucio = true; });
+    });
+    window.addEventListener("pagehide", () => fte.detener());
+    etPausa(); bPausa.disabled = !animada();
+    setTimeout(() => requestAnimationFrame(bucle), 0);
+    return { cambioImagen() { ultimo = null; sucio = true; }, repintar() { sucio = true; }, estado };
+  }
+
+    // ---------- Homografía por mínimos cuadrados (DLT con h33 = 1) y RANSAC (cap. 3) ----------
+  function resolver(M, b) { // Gauss con pivoteo parcial; M es n x n (arreglo de filas); devuelve null si es singular
+    const n = b.length, A = M.map((f, i) => f.concat([b[i]]));
+    for (let c = 0; c < n; c++) {
+      let p = c; for (let r = c + 1; r < n; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r;
+      if (Math.abs(A[p][c]) < 1e-9) return null;
+      const t = A[c]; A[c] = A[p]; A[p] = t;
+      for (let r = c + 1; r < n; r++) { const f = A[r][c] / A[c][c]; for (let j = c; j <= n; j++) A[r][j] -= f * A[c][j]; }
+    }
+    const x = new Array(n).fill(0);
+    for (let i = n - 1; i >= 0; i--) { let s = A[i][n]; for (let j = i + 1; j < n; j++) s -= A[i][j] * x[j]; x[i] = s / A[i][i]; }
+    return x;
+  }
+  // pares: [{a: [x, y], b: [x', y']}]; devuelve H (arreglo de 9, por filas) con b ~ H a, o null
+  function homografia(pares) {
+    const AtA = Array.from({ length: 8 }, () => new Array(8).fill(0)), Atb = new Array(8).fill(0);
+    for (const p of pares) {
+      const x = p.a[0], y = p.a[1], u = p.b[0], v = p.b[1];
+      const f = [[x, y, 1, 0, 0, 0, -u * x, -u * y, u], [0, 0, 0, x, y, 1, -v * x, -v * y, v]];
+      for (const r of f) for (let i = 0; i < 8; i++) { Atb[i] += r[i] * r[8]; for (let j = 0; j < 8; j++) AtA[i][j] += r[i] * r[j]; }
+    }
+    const s = resolver(AtA, Atb);
+    return s ? [s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7], 1] : null;
+  }
+  function aplicarH(H, p) { const w = H[6] * p[0] + H[7] * p[1] + H[8]; return [(H[0] * p[0] + H[1] * p[1] + H[2]) / w, (H[3] * p[0] + H[4] * p[1] + H[5]) / w]; }
+  function errorH(H, p) { const q = aplicarH(H, p.a); return Math.hypot(q[0] - p.b[0], q[1] - p.b[1]); }
+  function invertirH(H) {
+    const [a, b, c, d, e, f, g, h, i] = H;
+    const A = e * i - f * h, B = -(d * i - f * g), C = d * h - e * g, det = a * A + b * B + c * C;
+    return [A / det, -(b * i - c * h) / det, (b * f - c * e) / det, B / det, (a * i - c * g) / det, -(a * f - c * d) / det, C / det, -(a * h - b * g) / det, (a * e - b * d) / det];
+  }
+  function iteracionesRansac(w, s, conf) { return Math.ceil(Math.log(1 - conf) / Math.log(1 - Math.pow(w, s))); } // 17 con w = 0,7, s = 4, conf = 0,99
+
+  const W = ANCHO, H = ALTO, NP = 40, CONF = 0.99, TAM = 4;
+  const aq = 6 * Math.PI / 180, sc = 1.04;
+  const HV = [sc * Math.cos(aq), -sc * Math.sin(aq), 12, sc * Math.sin(aq), sc * Math.cos(aq), -8, 0.0002, -0.00012, 1]; // la homografía verdadera
+  let semD = 42, semR = 42, rnd, datos = [], nOut = 12, it = 0, mejor = null, ultima = null, hist = [], ref = null, timer = null, ls = null;
+  function generar() {
+    const r = azar(semD); nOut = Math.round(NP * (+$("fr").value) / 100);
+    const marca = []; for (let i = 0; i < NP; i++) marca.push(i < nOut);
+    for (let i = NP - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); const t = marca[i]; marca[i] = marca[j]; marca[j] = t; }
+    datos = [];
+    for (let i = 0; i < NP; i++) {
+      let a, b;
+      do {
+        a = [16 + r() * 288, 16 + r() * 208];
+        if (marca[i]) b = [8 + r() * 304, 8 + r() * 224];
+        else { b = aplicarH(HV, a); b = [b[0] + normal(r), b[1] + normal(r)]; }
+      } while (b[0] < 4 || b[0] > 316 || b[1] < 4 || b[1] > 236);
+      datos.push({ a, b, atipico: marca[i] });
+    }
+    $("fr-o").textContent = $("fr").value + " % (" + nOut + ")";
+    const h = homografia(datos); ls = h ? { H: h, n: datos.filter(p => errorH(h, p) < +$("thr").value).length, rms: Math.sqrt(datos.reduce((s, p) => s + errorH(h, p) ** 2, 0) / NP) } : null;
+    reiniciar(true);
+  }
+  function reiniciar(sinSemilla) {
+    detener(); if (!sinSemilla) semR++; rnd = azar(semR); it = 0; mejor = null; ultima = null; hist = []; ref = null; dibujar();
+  }
+  function consenso(Hm, thr) { const s = []; for (let i = 0; i < NP; i++) if (errorH(Hm, datos[i]) < thr) s.push(i); return s; }
+  function nNecesarias() { if (!mejor) return Infinity; const w = mejor.inl.length / NP; return w >= 1 ? 1 : w <= 0 ? Infinity : iteracionesRansac(w, TAM, CONF); }
+  function paso() {
+    const thr = +$("thr").value, idx = [];
+    while (idx.length < TAM) { const i = Math.floor(rnd() * NP); if (!idx.includes(i)) idx.push(i); }
+    it++;
+    const h = homografia(idx.map(i => datos[i]));
+    if (!h || h.some(v => !isFinite(v))) { ultima = { idx, H: null, inl: [] }; hist.push(0); return; }
+    const inl = consenso(h, thr); ultima = { idx, H: h, inl }; hist.push(inl.length);
+    if (!mejor || inl.length > mejor.inl.length) mejor = { idx, H: h, inl, it };
+  }
+  function detener() { if (timer) { clearInterval(timer); timer = null; $("rep").setAttribute("aria-pressed", "false"); $("rep").textContent = "Reproducir"; } }
+  function dibujar() {
+    const cv = $("cv"), c = cv.getContext("2d"), thr = +$("thr").value; $("thr-o").textContent = f(thr, 1);
+    const ink = cssVar("--ink"), mut = cssVar("--muted"), bueno = cssVar("--good"), malo = cssVar("--warm"), acc = cssVar("--accent"), line = cssVar("--line"), card = cssVar("--card"), paper = cssVar("--paper");
+    c.fillStyle = paper; c.fillRect(0, 0, 640, 240); c.fillStyle = card; c.fillRect(0, 0, 318, 240); c.fillRect(322, 0, 318, 240);
+    c.strokeStyle = line; c.lineWidth = 1; c.strokeRect(0.5, 0.5, 318, 239); c.strokeRect(322.5, 0.5, 317, 239);
+    c.fillStyle = mut; c.font = "600 11px sans-serif"; c.fillText("imagen 1", 6, 14); c.fillText("imagen 2", 328, 14);
+    const inl = ultima ? new Set(ultima.inl) : null, mu = ultima ? new Set(ultima.idx) : new Set();
+    datos.forEach((p, i) => {
+      let col = mut, al = 0.45, lw = 1;
+      if (inl) { col = inl.has(i) ? bueno : malo; al = inl.has(i) ? 0.9 : 0.5; }
+      c.strokeStyle = col; c.globalAlpha = al; c.lineWidth = lw; c.beginPath(); c.moveTo(p.a[0], p.a[1]); c.lineTo(322 + p.b[0], p.b[1]); c.stroke(); c.globalAlpha = 1;
+      c.fillStyle = col; c.beginPath(); c.arc(p.a[0], p.a[1], 2.5, 0, 6.2832); c.fill(); c.beginPath(); c.arc(322 + p.b[0], p.b[1], 2.5, 0, 6.2832); c.fill();
+    });
+    if (ultima && ultima.H) {
+      c.lineWidth = 1.5;
+      datos.forEach((p, i) => { const q = aplicarH(ultima.H, p.a); if (!isFinite(q[0]) || !isFinite(q[1]) || Math.abs(q[0]) > 2000 || Math.abs(q[1]) > 2000) return; c.strokeStyle = inl.has(i) ? bueno : malo; c.beginPath(); c.moveTo(322 + q[0] - 3, q[1] - 3); c.lineTo(322 + q[0] + 3, q[1] + 3); c.moveTo(322 + q[0] + 3, q[1] - 3); c.lineTo(322 + q[0] - 3, q[1] + 3); c.stroke(); });
+    }
+    if (ultima) for (const i of ultima.idx) { const p = datos[i]; c.strokeStyle = acc; c.lineWidth = 3; c.beginPath(); c.arc(p.a[0], p.a[1], 7, 0, 6.2832); c.stroke(); c.beginPath(); c.arc(322 + p.b[0], p.b[1], 7, 0, 6.2832); c.stroke(); }
+    // gráfica
+    const g = $("gr").getContext("2d"), gw = 640, gh = 150; g.fillStyle = paper; g.fillRect(0, 0, gw, gh);
+    const nmax = Math.max(20, hist.length), bw = (gw - 60) / nmax, Y = v => gh - 22 - v / NP * (gh - 36);
+    const verd = NP - nOut;
+    g.strokeStyle = mut; g.setLineDash([5, 4]); g.lineWidth = 1; g.beginPath(); g.moveTo(40, Y(verd)); g.lineTo(gw - 10, Y(verd)); g.stroke(); g.setLineDash([]);
+    g.fillStyle = mut; g.font = "11px sans-serif"; g.fillText(String(verd), 12, Y(verd) + 4); g.fillText("0", 24, Y(0) + 4); g.fillText("iteración →", gw - 80, gh - 5);
+    let mj = 0; g.strokeStyle = acc; g.lineWidth = 2; g.beginPath();
+    hist.forEach((v, k) => { g.fillStyle = v === Math.max(...hist.slice(0, k + 1)) && v > 0 ? bueno : mut; g.globalAlpha = 0.8; g.fillRect(44 + k * bw + 1, Y(v), Math.max(1, bw - 2), Y(0) - Y(v)); g.globalAlpha = 1; mj = Math.max(mj, v); const x = 44 + k * bw + bw / 2; if (k === 0) g.moveTo(x, Y(mj)); else g.lineTo(x, Y(mj)); });
+    g.stroke();
+    // lectura
+    const w = (NP - nOut) / NP, Nreal = nOut === NP ? Infinity : iteracionesRansac(w, TAM, CONF);
+    let t = "40 emparejamientos: " + (NP - nOut) + " buenos y " + nOut + " atípicos (w = " + f(w, 2) + "). Una muestra de 4 puntos sale limpia con probabilidad w⁴ = " + f(Math.pow(w, 4), 2) + "; para 99 % de confianza hacen falta N = " + (isFinite(Nreal) ? Nreal : "∞") + " hipótesis.";
+    t += "<br>Iteración " + it + (mejor ? " de N = " + (isFinite(nNecesarias()) ? nNecesarias() : "?") + " (con la w estimada del mejor consenso, " + f(mejor.inl.length / NP, 2) + ")" : "") + ".";
+    if (ultima) t += ultima.H ? " Esta hipótesis: " + ultima.inl.length + " inliers a menos de " + f(thr, 1) + " px." : " Esta muestra es degenerada (puntos casi alineados): no define una homografía.";
+    if (mejor) t += "<br>Mejor consenso: " + mejor.inl.length + " inliers (iteración " + mejor.it + ")" + (it >= nNecesarias() ? ". Ya se hicieron las N hipótesis necesarias: se puede parar." : ".");
+    if (mejor) { const e = errorEsquinas(mejor.H); t += "<br>Con la mejor hipótesis, las 4 esquinas de la imagen caen a " + f(e, 1) + " px de donde dice la homografía verdadera."; }
+    if (ref) t += "<br>Refinada con sus " + ref.n + " inliers: error de las esquinas " + f(errorEsquinas(ref.H), 2) + " px, error medio de los inliers " + f(ref.rms, 2) + " px.";
+    if (ls) t += "<br>Sin RANSAC (mínimos cuadrados con los 40): " + ls.n + " puntos a menos de " + f(thr, 1) + " px, error medio " + f(ls.rms, 1) + " px, esquinas a " + f(errorEsquinas(ls.H), 1) + " px de la verdad.";
+    aviso(t);
+  }
+  function errorEsquinas(h) { let s = 0; for (const p of [[0, 0], [320, 0], [320, 240], [0, 240]]) { const a = aplicarH(h, p), b = aplicarH(HV, p); s += Math.hypot(a[0] - b[0], a[1] - b[1]); } return s / 4; }
+  $("una").addEventListener("click", () => { detener(); paso(); dibujar(); });
+  $("fin").addEventListener("click", () => { detener(); let g = 0; do { paso(); g++; } while (it < nNecesarias() && g < 500); dibujar(); });
+  $("rep").addEventListener("click", () => {
+    if (timer) { detener(); return; }
+    $("rep").setAttribute("aria-pressed", "true"); $("rep").textContent = "Detener";
+    timer = setInterval(() => { paso(); dibujar(); if (it >= nNecesarias() || it >= 500) detener(); }, 220);
+  });
+  $("ref").addEventListener("click", () => {
+    if (!mejor) { paso(); }
+    const pares = mejor.inl.map(i => datos[i]), h = homografia(pares); if (!h) return;
+    ref = { H: h, n: pares.length, rms: Math.sqrt(pares.reduce((s, p) => s + errorH(h, p) ** 2, 0) / pares.length) }; dibujar();
+  });
+  $("rei").addEventListener("click", () => reiniciar(false));
+  $("nue").addEventListener("click", () => { semD++; generar(); });
+  $("fr").addEventListener("input", generar);
+  $("thr").addEventListener("input", () => { if (ls) { ls.n = datos.filter(p => errorH(ls.H, p) < +$("thr").value).length; } if (ultima && ultima.H) ultima.inl = consenso(ultima.H, +$("thr").value); if (mejor) { mejor.inl = consenso(mejor.H, +$("thr").value); } dibujar(); });
+  setTimeout(generar, 0);
+})();
+</script>
+<script>
+(function () {
+  const raiz = document.querySelector('[id="03-lab-3"]');
+  const $ = id => raiz.querySelector("#v33-" + id);
+    const ANCHO = 320, ALTO = 240;
+  // ---------- Azar con semilla (mulberry32, el mismo de los demás cursos) ----------
+  function azar(semilla) {
+    let a = semilla >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function normal(rnd) { // Box-Muller
+    const u = Math.max(rnd(), 1e-12), v = rnd();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+  }
+
+  // ---------- La mesa del curso ----------
+  const COLOR = {
+    plateada: [196, 198, 204], dorada: [212, 172, 82],
+    roja: [196, 48, 52], azul: [44, 88, 196], verde: [40, 140, 70],
+    taza: [232, 232, 226], cafe: [78, 50, 34],
+  };
+  // Escena fija (caps. 1, 2, 7 y 8). r en px (= mm). M4 y M5 se tocan: el umbral las une en una sola mancha.
+  const ESCENA = [
+    { id: "M1", tipo: "moneda", color: "plateada", x: 60, y: 55, r: 13 },
+    { id: "M2", tipo: "moneda", color: "dorada", x: 112, y: 48, r: 12 },
+    { id: "M3", tipo: "moneda", color: "plateada", x: 78, y: 112, r: 13 },
+    { id: "M4", tipo: "moneda", color: "plateada", x: 150, y: 178, r: 12 },
+    { id: "M5", tipo: "moneda", color: "dorada", x: 173, y: 182, r: 13 },
+    { id: "M6", tipo: "moneda", color: "plateada", x: 262, y: 200, r: 12 },
+    { id: "roja", tipo: "ficha", color: "roja", x: 245, y: 42, r: 10 },
+    { id: "azul", tipo: "ficha", color: "azul", x: 290, y: 118, r: 10 },
+    { id: "verde", tipo: "ficha", color: "verde", x: 36, y: 196, r: 10 },
+    { id: "taza", tipo: "taza", color: "taza", x: 196, y: 92, r: 36, rIn: 27 },
+  ];
+  // Video de muestra (caps. 9 a 11): 10 s a 15 cuadros/s = 150 cuadros; las monedas y la taza quedan quietas,
+  // las tres fichas se deslizan en línea recta. Línea de conteo vertical en x = 160.
+  const FPS = 15, CUADROS = 150, LINEA_X = 160;
+  const TRAYECTOS = {
+    roja: { x0: -15, y0: 140, x1: 335, y1: 140, t0: 1.0, t1: 8.0 },   // izquierda -> derecha
+    azul: { x0: 335, y0: 152, x1: -15, y1: 152, t0: 1.5, t1: 8.5 },   // derecha -> izquierda
+    verde: { x0: -15, y0: 228, x1: 335, y1: 228, t0: 0.5, t1: 7.0 },  // izquierda -> derecha
+  };
+  function objetosEn(t) { // t en segundos; t = null da la escena fija
+    if (t == null) return ESCENA.map(o => Object.assign({}, o));
+    const out = [];
+    for (const o of ESCENA) {
+      const tr = TRAYECTOS[o.id];
+      if (!tr) { out.push(Object.assign({}, o)); continue; }
+      const u = Math.min(1, Math.max(0, (t - tr.t0) / (tr.t1 - tr.t0)));
+      out.push(Object.assign({}, o, { x: tr.x0 + (tr.x1 - tr.x0) * u, y: tr.y0 + (tr.y1 - tr.y0) * u }));
+    }
+    return out;
+  }
+  // mesa({t, cuadro, luz, fondo, ruido, semilla}) -> {ancho, alto, datos (RGBA), objetos}
+  // fondo: "pano" (paño oscuro, por omisión) o "madera" (clara, con vetas). luz multiplica todo (1 = normal).
+  function mesa(op) {
+    op = op || {};
+    const cuadro = op.cuadro != null ? op.cuadro : null;
+    const t = cuadro != null ? cuadro / FPS : (op.t != null ? op.t : null);
+    const luz = op.luz != null ? op.luz : 1, fondo = op.fondo || "pano";
+    const sigma = op.ruido != null ? op.ruido : 4;
+    const rnd = azar(op.semilla != null ? op.semilla : (cuadro != null ? 1000 + cuadro : 42));
+    const objs = objetosEn(t);
+    const datos = new Uint8ClampedArray(ANCHO * ALTO * 4);
+    for (let y = 0; y < ALTO; y++) for (let x = 0; x < ANCHO; x++) {
+      const px = x + 0.5, py = y + 0.5;
+      const dc = Math.hypot(px - 160, py - 120) / 200;
+      let c;
+      if (fondo === "madera") {
+        const veta = 10 * Math.sin(py * 0.23 + 3 * Math.sin(px * 0.021)) + 6 * Math.sin(py * 0.071);
+        const k = 1 - 0.18 * dc * dc;
+        c = [(186 + veta) * k, (146 + veta * 0.8) * k, (102 + veta * 0.5) * k];
+      } else {
+        const k = 1 + 0.25 * (1 - dc * dc);
+        c = [38 * k, 46 * k, 58 * k];
+      }
+      for (const o of objs) {
+        const d = Math.hypot(px - o.x, py - o.y);
+        const cob = Math.min(1, Math.max(0, o.r - d + 0.5));
+        if (cob <= 0) continue;
+        let col = COLOR[o.color];
+        if (o.tipo === "taza") {
+          const cin = Math.min(1, Math.max(0, o.rIn - d + 0.5));
+          col = col.map((v, i) => v * (1 - cin) + COLOR.cafe[i] * cin);
+        }
+        const sh = 1 - 0.15 * (d / o.r) * (d / o.r);
+        for (let i = 0; i < 3; i++) c[i] = c[i] * (1 - cob) + col[i] * sh * cob;
+      }
+      const j = 4 * (y * ANCHO + x);
+      for (let i = 0; i < 3; i++) datos[j + i] = Math.round(c[i] * luz + sigma * normal(rnd));
+      datos[j + 3] = 255;
+    }
+    return { ancho: ANCHO, alto: ALTO, datos, objetos: objs };
+  }
+
+  // ---------- Color e histogramas ----------
+  function gris(img) {
+    const n = img.ancho * img.alto, g = new Float32Array(n), d = img.datos;
+    for (let i = 0; i < n; i++) g[i] = 0.299 * d[4 * i] + 0.587 * d[4 * i + 1] + 0.114 * d[4 * i + 2];
+    return g;
+  }
+  function aRGBA(g, w, h) { // gris (o binaria 0/1 si max <= 1) -> RGBA para putImageData
+    let mx = 0; for (let i = 0; i < g.length; i++) if (g[i] > mx) mx = g[i];
+    const esc = mx <= 1 ? 255 : 1, out = new Uint8ClampedArray(w * h * 4);
+    for (let i = 0; i < w * h; i++) { const v = g[i] * esc; out[4 * i] = out[4 * i + 1] = out[4 * i + 2] = v; out[4 * i + 3] = 255; }
+    return out;
+  }
+  function rgbAHsv(r, g, b) { // H en grados 0..360, S y V en 0..1 (como el modelo, no la escala 0..179 de OpenCV)
+    r /= 255; g /= 255; b /= 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+    let h = 0;
+    if (d > 0) h = mx === r ? 60 * (((g - b) / d) % 6) : mx === g ? 60 * ((b - r) / d + 2) : 60 * ((r - g) / d + 4);
+    if (h < 0) h += 360;
+    return [h, mx === 0 ? 0 : d / mx, mx];
+  }
+  function histograma(g) { const h = new Uint32Array(256); for (let i = 0; i < g.length; i++) h[Math.min(255, Math.max(0, Math.round(g[i])))]++; return h; }
+  function ecualizar(g) { // ecualización clásica con la función de distribución acumulada
+    const h = histograma(g), n = g.length, cdf = new Float64Array(256);
+    let s = 0; for (let i = 0; i < 256; i++) { s += h[i]; cdf[i] = s; }
+    let c0 = 0; for (let i = 0; i < 256; i++) if (cdf[i] > 0) { c0 = cdf[i]; break; }
+    const out = new Float32Array(n);
+    for (let i = 0; i < n; i++) out[i] = Math.round((cdf[Math.min(255, Math.max(0, Math.round(g[i])))] - c0) / (n - c0) * 255);
+    return out;
+  }
+  function otsu(h) { // devuelve el umbral T: primer plano = gris > T (como cv2.threshold con THRESH_OTSU)
+    let n = 0, suma = 0; for (let i = 0; i < 256; i++) { n += h[i]; suma += i * h[i]; }
+    let w0 = 0, s0 = 0, mejor = -1, T = 0;
+    for (let t = 0; t < 256; t++) {
+      w0 += h[t]; s0 += t * h[t];
+      const w1 = n - w0; if (w0 === 0 || w1 === 0) continue;
+      const m0 = s0 / w0, m1 = (suma - s0) / w1, v = w0 * w1 * (m0 - m1) * (m0 - m1);
+      if (v > mejor) { mejor = v; T = t; }
+    }
+    return T;
+  }
+  function umbral(g, T) { const b = new Uint8Array(g.length); for (let i = 0; i < g.length; i++) b[i] = g[i] > T ? 1 : 0; return b; }
+
+  // ---------- Filtros ----------
+  function convolucion(g, w, h, k, kw, kh) { // correlación con k (kw x kh), bordes repetidos
+    const out = new Float32Array(w * h), rx = kw >> 1, ry = kh >> 1;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let s = 0;
+      for (let j = 0; j < kh; j++) {
+        const yy = Math.min(h - 1, Math.max(0, y + j - ry));
+        for (let i = 0; i < kw; i++) {
+          const xx = Math.min(w - 1, Math.max(0, x + i - rx));
+          s += k[j * kw + i] * g[yy * w + xx];
+        }
+      }
+      out[y * w + x] = s;
+    }
+    return out;
+  }
+  function nucleoGauss(sigma) { // 1D, radio ceil(3 sigma), suma 1
+    const r = Math.max(1, Math.ceil(3 * sigma)), k = new Float32Array(2 * r + 1);
+    let s = 0; for (let i = -r; i <= r; i++) { k[i + r] = Math.exp(-i * i / (2 * sigma * sigma)); s += k[i + r]; }
+    for (let i = 0; i < k.length; i++) k[i] /= s;
+    return k;
+  }
+  function gauss(g, w, h, sigma) { // separable
+    if (sigma <= 0) return Float32Array.from(g);
+    const k = nucleoGauss(sigma);
+    return convolucion(convolucion(g, w, h, k, k.length, 1), w, h, k, 1, k.length);
+  }
+  function mediana(g, w, h, r) {
+    const out = new Float32Array(w * h), v = [];
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      v.length = 0;
+      for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++)
+        v.push(g[Math.min(h - 1, Math.max(0, y + j)) * w + Math.min(w - 1, Math.max(0, x + i))]);
+      v.sort((a, b) => a - b); out[y * w + x] = v[v.length >> 1];
+    }
+    return out;
+  }
+  const SOBEL_X = [-1, 0, 1, -2, 0, 2, -1, 0, 1], SOBEL_Y = [-1, -2, -1, 0, 0, 0, 1, 2, 1];
+  function sobel(g, w, h) {
+    const gx = convolucion(g, w, h, SOBEL_X, 3, 3), gy = convolucion(g, w, h, SOBEL_Y, 3, 3), mag = new Float32Array(w * h);
+    for (let i = 0; i < w * h; i++) mag[i] = Math.hypot(gx[i], gy[i]);
+    return { gx, gy, mag };
+  }
+  // Canny: gauss(sigma) -> Sobel -> supresión de no máximos en 4 direcciones -> histéresis (bajo, alto) sobre |grad| (L2).
+  function canny(g, w, h, sigma, bajo, alto) {
+    const { gx, gy, mag } = sobel(gauss(g, w, h, sigma), w, h);
+    const nms = new Float32Array(w * h);
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+      const i = y * w + x, m = mag[i]; if (m === 0) continue;
+      let a = Math.atan2(gy[i], gx[i]) * 180 / Math.PI; if (a < 0) a += 180;
+      let d1, d2;
+      if (a < 22.5 || a >= 157.5) { d1 = i - 1; d2 = i + 1; }
+      else if (a < 67.5) { d1 = i - w - 1; d2 = i + w + 1; }
+      else if (a < 112.5) { d1 = i - w; d2 = i + w; }
+      else { d1 = i - w + 1; d2 = i + w - 1; }
+      if (m >= mag[d1] && m >= mag[d2]) nms[i] = m;
+    }
+    const bord = new Uint8Array(w * h), pila = [];
+    for (let i = 0; i < w * h; i++) if (nms[i] >= alto) { bord[i] = 1; pila.push(i); }
+    while (pila.length) {
+      const i = pila.pop(), x = i % w, y = (i - x) / w;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+        const j = yy * w + xx; if (!bord[j] && nms[j] >= bajo) { bord[j] = 1; pila.push(j); }
+      }
+    }
+    return bord;
+  }
+
+    // ---------- Utilidades de los laboratorios ----------
+  const cssVar = n => getComputedStyle(raiz).getPropertyValue(n).trim() || "#888";
+  function f(x, d) { // coma decimal, punto de miles, signo menos tipográfico
+    if (d === undefined) d = 2;
+    const s = Math.abs(x).toFixed(d).split(".");
+    s[0] = s[0].replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+    return (x < 0 && Number(Math.abs(x).toFixed(d)) !== 0 ? "−" : "") + s.join(",");
+  }
+  function pintar(canvas, datos, w, h) { canvas.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(datos), w, h), 0, 0); }
+  function aviso(t) { $("out").innerHTML = "<span>" + t + "</span>"; }
+  // Mapa de grises (0..255 o binaria 0/1) a RGBA con un color opcional para los 1 de una máscara.
+  function mascaraRGBA(b, w, h, color) {
+    const o = new Uint8ClampedArray(w * h * 4), c = color || [255, 255, 255];
+    for (let i = 0; i < w * h; i++) { const v = b[i] ? 1 : 0; o[4 * i] = v * c[0]; o[4 * i + 1] = v * c[1]; o[4 * i + 2] = v * c[2]; o[4 * i + 3] = 255; }
+    return o;
+  }
+  function colorRGB(css) { // "#rrggbb" o "rgb(r, g, b)" -> [r, g, b]
+    let m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(css);
+    if (m) return [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)];
+    m = /(\d+)[ ,]+(\d+)[ ,]+(\d+)/.exec(css);
+    return m ? [+m[1], +m[2], +m[3]] : [128, 128, 128];
+  }
+  // La fuente de cuadros del curso: la mesa fija, el video de muestra o la cámara del lector (solo al pulsar el botón).
+  // Ninguna imagen sale del equipo: no hay fetch ni envíos. Devuelve {cambioImagen, repintar, estado}.
+  function crearFuente(o) {
+    const pref = o.pref, sel = $(pref + "modo"), bCam = $(pref + "cam"), bPausa = $(pref + "pausa");
+    const oculto = document.createElement("canvas"); oculto.width = ANCHO; oculto.height = ALTO;
+    const fte = fuente(oculto);
+    let enCamara = false, pausa = false, kv = 0, ultimo = null, sucio = true, tUlt = 0, visible = true, nota = "";
+    if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) pausa = true;
+    function etPausa() { bPausa.textContent = pausa ? "Reanudar" : "Pausa"; bPausa.setAttribute("aria-pressed", pausa ? "true" : "false"); }
+    function obtener() {
+      if (enCamara) return { img: fte.cuadro(), camara: true, cuadro: null };
+      if (o.extra && o.extra[sel.value]) return { img: o.extra[sel.value](), camara: false, cuadro: null };
+      if (sel.value === "video") return { img: mesa(Object.assign({}, o.mesaOp(), { cuadro: kv })), camara: false, cuadro: kv };
+      return { img: mesa(o.mesaOp()), camara: false, cuadro: null };
+    }
+    const estado = () => ({ camara: enCamara, modo: enCamara ? "camara" : sel.value, cuadro: ultimo ? ultimo.cuadro : null, nota });
+    function animada() { return enCamara || sel.value === "video"; }
+    function bucle(t) {
+      requestAnimationFrame(bucle);
+      if (document.hidden || !visible) return;
+      if (t - tUlt < 1000 / (o.fps || 15)) return;
+      if (animada() && !pausa) { if (!enCamara && ultimo) kv = (kv + 1) % CUADROS; ultimo = null; sucio = true; }
+      if (sucio) { if (!ultimo) ultimo = obtener(); sucio = false; tUlt = t; o.procesar(ultimo, estado()); }
+    }
+    if (window.IntersectionObserver) new IntersectionObserver(es => { visible = es[0].isIntersecting; }).observe(raiz);
+    sel.addEventListener("change", () => { nota = ""; ultimo = null; sucio = true; bPausa.disabled = !animada(); });
+    bPausa.addEventListener("click", () => { pausa = !pausa; etPausa(); });
+    bCam.addEventListener("click", () => {
+      if (enCamara) { fte.detener(); enCamara = false; bCam.textContent = "Usar mi cámara"; nota = "Cámara detenida: vuelve la fuente de muestra."; ultimo = null; sucio = true; bPausa.disabled = !animada(); return; }
+      if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) { nota = "Este lector no ofrece cámara al navegador: sigue la fuente de muestra."; ultimo = null; sucio = true; return; }
+      bCam.disabled = true;
+      fte.usarCamara().then(() => { enCamara = true; bCam.textContent = "Detener la cámara"; nota = "Cámara en vivo: ningún cuadro sale de tu equipo."; bPausa.disabled = false; })
+        .catch(e => { nota = "No se pudo abrir la cámara (" + ((e && e.name) || "error") + "): sigue la fuente de muestra."; })
+        .then(() => { bCam.disabled = false; ultimo = null; sucio = true; });
+    });
+    window.addEventListener("pagehide", () => fte.detener());
+    etPausa(); bPausa.disabled = !animada();
+    setTimeout(() => requestAnimationFrame(bucle), 0);
+    return { cambioImagen() { ultimo = null; sucio = true; }, repintar() { sucio = true; }, estado };
+  }
+
+    // ---------- Harris (cap. 3): matriz de segundos momentos M = G_sigma * [Ix², IxIy; IxIy, Iy²], R = det(M) - k tr(M)² ----------
+  // Las derivadas son Sobel / 8 (niveles de gris por píxel) sobre la imagen suavizada con sigma 1.
+  function harris(g, w, h, sigmaW, k) {
+    const s = sobel(gauss(g, w, h, 1), w, h), n = w * h;
+    const ixx = new Float32Array(n), ixy = new Float32Array(n), iyy = new Float32Array(n);
+    for (let i = 0; i < n; i++) { const a = s.gx[i] / 8, b = s.gy[i] / 8; ixx[i] = a * a; ixy[i] = a * b; iyy[i] = b * b; }
+    const A = gauss(ixx, w, h, sigmaW), B = gauss(ixy, w, h, sigmaW), C = gauss(iyy, w, h, sigmaW), R = new Float32Array(n);
+    let rmax = 0;
+    for (let i = 0; i < n; i++) { const tr = A[i] + C[i]; R[i] = (A[i] * C[i] - B[i] * B[i]) - k * tr * tr; if (R[i] > rmax) rmax = R[i]; }
+    return { A, B, C, R, rmax };
+  }
+  // Esquinas: R > rel * Rmax y máximo local en una ventana de (2 radio + 1)². Devuelve [{x, y, R}] de mayor a menor R.
+  function esquinas(hr, w, h, rel, radio, margen) {
+    const out = [], R = hr.R, u = rel * hr.rmax; margen = margen || 0;
+    for (let y = margen; y < h - margen; y++) for (let x = margen; x < w - margen; x++) {
+      const v = R[y * w + x]; if (v <= u || v <= 0) continue;
+      let ok = true;
+      for (let j = -radio; j <= radio && ok; j++) for (let i = -radio; i <= radio; i++) {
+        const xx = x + i, yy = y + j; if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+        const o = R[yy * w + xx]; if (o > v || (o === v && (j < 0 || (j === 0 && i < 0)))) { ok = false; break; }
+      }
+      if (ok) out.push({ x, y, R: v });
+    }
+    return out.sort((a, b) => b.R - a.R);
+  }
+
+    // ---------- Homografía por mínimos cuadrados (DLT con h33 = 1) y RANSAC (cap. 3) ----------
+  function resolver(M, b) { // Gauss con pivoteo parcial; M es n x n (arreglo de filas); devuelve null si es singular
+    const n = b.length, A = M.map((f, i) => f.concat([b[i]]));
+    for (let c = 0; c < n; c++) {
+      let p = c; for (let r = c + 1; r < n; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r;
+      if (Math.abs(A[p][c]) < 1e-9) return null;
+      const t = A[c]; A[c] = A[p]; A[p] = t;
+      for (let r = c + 1; r < n; r++) { const f = A[r][c] / A[c][c]; for (let j = c; j <= n; j++) A[r][j] -= f * A[c][j]; }
+    }
+    const x = new Array(n).fill(0);
+    for (let i = n - 1; i >= 0; i--) { let s = A[i][n]; for (let j = i + 1; j < n; j++) s -= A[i][j] * x[j]; x[i] = s / A[i][i]; }
+    return x;
+  }
+  // pares: [{a: [x, y], b: [x', y']}]; devuelve H (arreglo de 9, por filas) con b ~ H a, o null
+  function homografia(pares) {
+    const AtA = Array.from({ length: 8 }, () => new Array(8).fill(0)), Atb = new Array(8).fill(0);
+    for (const p of pares) {
+      const x = p.a[0], y = p.a[1], u = p.b[0], v = p.b[1];
+      const f = [[x, y, 1, 0, 0, 0, -u * x, -u * y, u], [0, 0, 0, x, y, 1, -v * x, -v * y, v]];
+      for (const r of f) for (let i = 0; i < 8; i++) { Atb[i] += r[i] * r[8]; for (let j = 0; j < 8; j++) AtA[i][j] += r[i] * r[j]; }
+    }
+    const s = resolver(AtA, Atb);
+    return s ? [s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7], 1] : null;
+  }
+  function aplicarH(H, p) { const w = H[6] * p[0] + H[7] * p[1] + H[8]; return [(H[0] * p[0] + H[1] * p[1] + H[2]) / w, (H[3] * p[0] + H[4] * p[1] + H[5]) / w]; }
+  function errorH(H, p) { const q = aplicarH(H, p.a); return Math.hypot(q[0] - p.b[0], q[1] - p.b[1]); }
+  function invertirH(H) {
+    const [a, b, c, d, e, f, g, h, i] = H;
+    const A = e * i - f * h, B = -(d * i - f * g), C = d * h - e * g, det = a * A + b * B + c * C;
+    return [A / det, -(b * i - c * h) / det, (b * f - c * e) / det, B / det, (a * i - c * g) / det, -(a * f - c * d) / det, C / det, -(a * h - b * g) / det, (a * e - b * d) / det];
+  }
+  function iteracionesRansac(w, s, conf) { return Math.ceil(Math.log(1 - conf) / Math.log(1 - Math.pow(w, s))); } // 17 con w = 0,7, s = 4, conf = 0,99
+
+  const W = ANCHO, H = ALTO, N = W * H, WW = 480;
+  let semilla = 42, mundo = null;
+  function crearMundo() { // el mantel de parches con los objetos de la mesa encima (desplazados 80 px)
+    const r = azar(semilla), cv = document.createElement("canvas"); cv.width = WW; cv.height = H; const c = cv.getContext("2d");
+    const col = () => "rgb(" + [0, 0, 0].map(() => Math.round(60 + 150 * r())).join(",") + ")";
+    for (let j = 0; j < 6; j++) for (let i = 0; i < 12; i++) {
+      c.fillStyle = col(); c.fillRect(i * 40, j * 40, 40, 40);
+      for (let k = 0; k < 2; k++) { c.fillStyle = col(); c.fillRect(i * 40 + 4 + r() * 18, j * 40 + 4 + r() * 18, 8 + r() * 14, 8 + r() * 14); }
+      if (r() < 0.4) { c.strokeStyle = col(); c.lineWidth = 2; c.beginPath(); c.moveTo(i * 40 + r() * 40, j * 40); c.lineTo(i * 40 + r() * 40, j * 40 + 40); c.stroke(); }
+    }
+    for (const o of ESCENA) {
+      const cc = COLOR[o.color], x = o.x + 80;
+      c.fillStyle = "rgb(" + cc.join(",") + ")"; c.beginPath(); c.arc(x, o.y, o.r, 0, 6.2832); c.fill();
+      if (o.tipo === "taza") { c.fillStyle = "rgb(" + COLOR.cafe.join(",") + ")"; c.beginPath(); c.arc(x, o.y, o.rIn, 0, 6.2832); c.fill(); }
+    }
+    mundo = c.getImageData(0, 0, WW, H).data;
+  }
+  function muestrear(d, w, h, x, y, gan, ruido, rnd) { // bilinear; devuelve [r, g, b] o null fuera
+    if (x < 0 || y < 0 || x > w - 1 || y > h - 1) return null;
+    const x0 = Math.floor(x), y0 = Math.floor(y), x1 = Math.min(w - 1, x0 + 1), y1 = Math.min(h - 1, y0 + 1), fx = x - x0, fy = y - y0, o = [0, 0, 0];
+    for (let k = 0; k < 3; k++) {
+      const v = (d[4 * (y0 * w + x0) + k] * (1 - fx) + d[4 * (y0 * w + x1) + k] * fx) * (1 - fy) + (d[4 * (y1 * w + x0) + k] * (1 - fx) + d[4 * (y1 * w + x1) + k] * fx) * fy;
+      o[k] = Math.max(0, Math.min(255, v * gan + (ruido ? ruido * normal(rnd) : 0)));
+    }
+    return o;
+  }
+  function foto(esB, ang, gan) { // foto 1: ventana x en [0, 320]; foto 2: la cámara gira ang alrededor de su centro y mira el mundo en torno a (320, 120)
+    const out = new Uint8ClampedArray(N * 4), rnd = azar(esB ? 7 : 3), c = Math.cos(ang), s = Math.sin(ang);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const xm = esB ? c * (x - 160) - s * (y - 120) + 320 : x, ym = esB ? s * (x - 160) + c * (y - 120) + 120 : y;
+      const p = muestrear(mundo, WW, H, xm, ym, gan, 3, rnd) || [28 + 3 * normal(rnd), 28 + 3 * normal(rnd), 32 + 3 * normal(rnd)];
+      const j = 4 * (y * W + x); out[j] = p[0]; out[j + 1] = p[1]; out[j + 2] = p[2]; out[j + 3] = 255;
+    }
+    return { ancho: W, alto: H, datos: out };
+  }
+  const MP = 7; // medio lado del parche
+  function describir(img) {
+    const g = gris(img), gs = gauss(g, W, H, 1), hr = harris(g, W, H, 1.5, 0.04), es = esquinas(hr, W, H, 0.01, 6, MP + 5).slice(0, 300), ds = [];
+    for (const e of es) {
+      const v = new Float32Array((2 * MP + 1) * (2 * MP + 1)); let m = 0, k = 0;
+      for (let j = -MP; j <= MP; j++) for (let i = -MP; i <= MP; i++) { v[k] = gs[(e.y + j) * W + e.x + i]; m += v[k++]; }
+      m /= v.length; let n = 0; for (let i = 0; i < v.length; i++) { v[i] -= m; n += v[i] * v[i]; }
+      n = Math.sqrt(n); if (n < 1e-3) continue; for (let i = 0; i < v.length; i++) v[i] /= n;
+      ds.push({ x: e.x, y: e.y, v });
+    }
+    return ds;
+  }
+  function emparejar(dB, dA, cociente) { // de cada esquina de la foto 2 a su mejor candidata en la foto 1, con la prueba del cociente
+    const out = [];
+    for (const b of dB) {
+      let m1 = 2, m2 = 2, ia = -1;
+      for (let k = 0; k < dA.length; k++) {
+        let dot = 0; const va = dA[k].v, vb = b.v; for (let i = 0; i < vb.length; i++) dot += va[i] * vb[i];
+        const dist = Math.sqrt(Math.max(0, 2 - 2 * dot));
+        if (dist < m1) { m2 = m1; m1 = dist; ia = k; } else if (dist < m2) m2 = dist;
+      }
+      if (ia >= 0 && m2 > 0 && m1 / m2 < cociente) out.push({ a: [b.x, b.y], b: [dA[ia].x, dA[ia].y], d: m1 });
+    }
+    return out;
+  }
+  function ransac(pares, thr, rnd) {
+    let mejor = null, it = 0, nec = 500;
+    while (it < nec && it < 500 && pares.length >= 4) {
+      const idx = []; while (idx.length < 4) { const i = Math.floor(rnd() * pares.length); if (!idx.includes(i)) idx.push(i); }
+      it++; const h = homografia(idx.map(i => pares[i])); if (!h) continue;
+      const inl = []; for (let i = 0; i < pares.length; i++) if (errorH(h, pares[i]) < thr) inl.push(i);
+      if (!mejor || inl.length > mejor.inl.length) { mejor = { H: h, inl }; const w = inl.length / pares.length; nec = w >= 1 ? 1 : Math.max(10, iteracionesRansac(w, 4, 0.99)); }
+    }
+    if (mejor && mejor.inl.length >= 4) { const h2 = homografia(mejor.inl.map(i => pares[i])); if (h2) { const inl = []; for (let i = 0; i < pares.length; i++) if (errorH(h2, pares[i]) < thr) inl.push(i); if (inl.length >= mejor.inl.length) mejor = { H: h2, inl }; } }
+    return { mejor, it };
+  }
+  function procesar() {
+    const t0 = performance.now(), ang = +$("ang").value * Math.PI / 180, gan = +$("exp").value, cos = +$("cos").value;
+    $("ang-o").textContent = $("ang").value + "°"; $("exp-o").textContent = f(gan, 2); $("cos-o").textContent = f(cos, 2);
+    if (!mundo) crearMundo();
+    const A = foto(false, 0, 1), B = foto(true, ang, gan), dA = describir(A), dB = describir(B);
+    const pares = emparejar(dB, dA, cos), rs = ransac(pares, 3, azar(42)), ok = rs.mejor && rs.mejor.inl.length >= 8;
+    const cs = Math.cos(ang), sn = Math.sin(ang), HV = [cs, -sn, 320 - 160 * cs + 120 * sn, sn, cs, 120 - 160 * sn - 120 * cs, 0, 0, 1];
+    // fotos y emparejamientos
+    const fo = $("fo"), c = fo.getContext("2d"); c.putImageData(new ImageData(new Uint8ClampedArray(A.datos), W, H), 0, 0);
+    const tmp = document.createElement("canvas"); tmp.width = W; tmp.height = H; tmp.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(B.datos), W, H), 0, 0);
+    c.drawImage(tmp, 320, 0);
+    const bueno = cssVar("--good"), malo = cssVar("--warm"), acc = cssVar("--accent");
+    c.fillStyle = "rgba(255,255,255,.55)"; for (const e of dA) c.fillRect(e.x - 1, e.y - 1, 3, 3); for (const e of dB) c.fillRect(320 + e.x - 1, e.y - 1, 3, 3);
+    const inl = ok ? new Set(rs.mejor.inl) : new Set();
+    pares.forEach((p, i) => { c.strokeStyle = inl.has(i) ? bueno : malo; c.lineWidth = inl.has(i) ? 1.5 : 1; c.globalAlpha = inl.has(i) ? 0.95 : 0.7; c.beginPath(); c.moveTo(320 + p.a[0], p.a[1]); c.lineTo(p.b[0], p.b[1]); c.stroke(); });
+    c.globalAlpha = 1; c.strokeStyle = cssVar("--line"); c.lineWidth = 2; c.beginPath(); c.moveTo(320, 0); c.lineTo(320, 240); c.stroke();
+    // panorama
+    const pa = $("pa"), p2 = pa.getContext("2d"); p2.fillStyle = cssVar("--paper"); p2.fillRect(0, 0, 640, 300);
+    let msg = "";
+    if (!ok) msg = "No hay emparejamientos suficientes (" + pares.length + ", y RANSAC no encuentra una homografía con 8 o más inliers): no se puede armar el panorama. Prueba con un giro menor o un cociente más alto.";
+    else {
+      const Hm = rs.mejor.H, Hi = invertirH(Hm), cB = [[0, 0], [W, 0], [W, H], [0, H]].map(p => aplicarH(Hm, p));
+      let x0 = 0, y0 = 0, x1 = W, y1 = H; for (const q of cB) { x0 = Math.min(x0, q[0]); y0 = Math.min(y0, q[1]); x1 = Math.max(x1, q[0]); y1 = Math.max(y1, q[1]); }
+      const pw = Math.ceil(x1 - x0), ph = Math.ceil(y1 - y0);
+      if (!(pw > 0 && ph > 0 && pw < 1200 && ph < 900)) msg = "La homografía estimada es absurda (el panorama saldría de " + f(pw, 0) + " × " + f(ph, 0) + " píxeles): RANSAC se equivocó.";
+      else {
+        const esc = Math.min(1, 620 / pw, 280 / ph), cw = Math.max(1, Math.round(pw * esc)), ch = Math.max(1, Math.round(ph * esc));
+        const o = new Uint8ClampedArray(cw * ch * 4), mez = $("mez").value, ox = (640 - cw) / 2, oy = (300 - ch) / 2;
+        const peso = (x, y) => Math.min(x + 1, W - x, y + 1, H - y);
+        for (let Y = 0; Y < ch; Y++) for (let X = 0; X < cw; X++) {
+          const px = X / esc + x0, py = Y / esc + y0, j = 4 * (Y * cw + X);
+          const pa1 = (px >= 0 && py >= 0 && px <= W - 1 && py <= H - 1) ? muestrear(A.datos, W, H, px, py, 1, 0, null) : null;
+          const q = aplicarH(Hi, [px, py]); const pb = (q[0] >= 0 && q[1] >= 0 && q[0] <= W - 1 && q[1] <= H - 1) ? muestrear(B.datos, W, H, q[0], q[1], 1, 0, null) : null;
+          let col = null;
+          if (pa1 && pb) {
+            if (mez === "prom") col = [0, 1, 2].map(k => (pa1[k] + pb[k]) / 2);
+            else if (mez === "b") col = pb;
+            else { const wa = peso(px, py), wb = peso(q[0], q[1]); col = [0, 1, 2].map(k => (pa1[k] * wa + pb[k] * wb) / (wa + wb)); }
+          } else col = pa1 || pb;
+          if (col) { o[j] = col[0]; o[j + 1] = col[1]; o[j + 2] = col[2]; o[j + 3] = 255; } else { o[j + 3] = 0; }
+        }
+        const t2 = document.createElement("canvas"); t2.width = cw; t2.height = ch; t2.getContext("2d").putImageData(new ImageData(o, cw, ch), 0, 0);
+        p2.drawImage(t2, ox, oy);
+        if ($("ver").checked) { p2.strokeStyle = acc; p2.lineWidth = 2; p2.beginPath(); cB.forEach((q, k) => { const X = ox + (q[0] - x0) * esc, Y = oy + (q[1] - y0) * esc; if (k === 0) p2.moveTo(X, Y); else p2.lineTo(X, Y); }); p2.closePath(); p2.stroke(); p2.strokeStyle = bueno; p2.strokeRect(ox - x0 * esc, oy - y0 * esc, W * esc, H * esc); }
+        let e = 0; for (const p of [[0, 0], [W, 0], [W, H], [0, H]]) { const a = aplicarH(Hm, p), b = aplicarH(HV, p); e += Math.hypot(a[0] - b[0], a[1] - b[1]); } e /= 4;
+        const n = Hm[8] || 1;
+        msg = "Homografía estimada (foto 2 → foto 1): [[" + [0, 1, 2].map(k => f(Hm[k] / n, 3)).join(", ") + "], [" + [3, 4, 5].map(k => f(Hm[k] / n, 3)).join(", ") + "], [" + [6, 7, 8].map(k => f(Hm[k] / n, 5)).join(", ") + "]]" +
+          "<br>Las esquinas de la foto 2 caen a " + f(e, 2) + " px de donde dice la homografía verdadera · el panorama mide " + pw + " × " + ph + " px" + (esc < 1 ? " (mostrado al " + f(esc * 100, 0) + " %)" : "");
+      }
+    }
+    aviso("Esquinas: " + dA.length + " en la foto 1 y " + dB.length + " en la foto 2 · tras la prueba del cociente (" + f(cos, 2) + "): " + pares.length + " emparejamientos · RANSAC acepta " + (rs.mejor ? rs.mejor.inl.length : 0) + " (" + (pares.length ? f(100 * (rs.mejor ? rs.mejor.inl.length : 0) / pares.length, 0) : "0") + " %) tras " + rs.it + " hipótesis<br>" + msg + "<br>Cálculo: " + f(performance.now() - t0, 0) + " ms.");
+  }
+  let espera = null; const pedir = () => { clearTimeout(espera); espera = setTimeout(procesar, 120); };
+  ["ang", "exp", "cos"].forEach(k => $(k).addEventListener("input", pedir)); $("mez").addEventListener("change", pedir); $("ver").addEventListener("change", pedir);
+  $("otra").addEventListener("click", () => { semilla++; mundo = null; pedir(); });
+  setTimeout(procesar, 0);
+})();
+</script>
+</body>
+</html>

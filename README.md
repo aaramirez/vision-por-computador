@@ -4,7 +4,7 @@ Cómo una computadora interpreta imágenes: filtros y bordes, características y
 
 **Ver en línea:** https://aaramirez.github.io/vision-por-computador/
 
-Este repositorio solo tiene el sitio generado. El curso está en preparación: la tabla de contenido ya está publicada para revisión.
+Este repositorio solo tiene el sitio generado. Curso completo: 11 capítulos con laboratorios interactivos, diagramas y prácticas. Una app con la cámara recorre el curso en el navegador sobre la mesa del curso (o con el video de muestra): histogramas, filtros y Canny, Otsu y el conteo de monedas, Harris y RANSAC, la calibración, el estéreo, la reconstrucción 3D, el *watershed*, un detector con su curva de precisión, el flujo óptico y el seguimiento que cuenta lo que cruza una línea. Las prácticas usan OpenCV en tu computador (y YOLO y MobileSAM en las de modelos), sin Docker y sin cuentas; ninguna imagen sale del equipo.
 
 | # | Capítulo |
 |---|---|

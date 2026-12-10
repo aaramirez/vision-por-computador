@@ -1,0 +1,1916 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Segmentación · Visión por computador · Visión por computador</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Cómo una computadora interpreta imágenes: filtros y bordes, características y correspondencias, geometría de cámaras y calibración, estéreo y reconstrucción 3D, flujo óptico, seguimiento, segmentación y detección de objetos, con una app que usa la cámara del lector.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous" referrerpolicy="no-referrer">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="segmentacion">
+<header class="topbar"><a class="brand" href="index.html">Visión por <b>computador</b></a><span class="eyebrow">Curso visual e interactivo · Computación</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 07 DE 11</span><h1>Segmentación</h1><p class="lede">La app del curso ya sabe contar lo que se separa con un umbral, y ya sabe dónde falla: Otsu junta las monedas M4 y M5 porque se tocan, deja fuera las tres fichas porque son más oscuras que el umbral y convierte la taza en un anillo blanco con un hueco. Este capítulo le agrega a la app una capacidad nueva: decidir qué píxeles pertenecen a cada objeto, aunque se toquen, se parezcan al fondo o tengan partes de colores distintos. Se recorre en orden de inteligencia creciente: crecer una región desde una semilla, inundar un relieve con el *watershed* para separar M4 de M5, cortar un grafo con GrabCut, y, al final, los modelos que aprenden a segmentar, de U-Net a SAM (*Segment Anything Model*), con la medida que sirve para comparar a todos: IoU y Dice.</p></header>
+<p class="aviso-curado" role="note">El material de Computación está en proceso de curado: puede tener errores.</p>
+<section><h2>Qué es segmentar: semántica, por instancias y panóptica</h2><div class="analogia"><b>Imagínalo así</b><p>Un libro para colorear. Cada región tiene un contorno y tú decides de qué color pintarla. Si pintas todas las monedas del mismo color, haces un mapa de clases. Si le das a cada moneda un color propio, haces un mapa de objetos. Y si además pintas el fondo, no queda ningún trozo de la página sin dueño.</p></div><div class="prose"><p><b>Segmentar</b> (<i>segmentation</i>) es asignar una etiqueta a cada píxel de una imagen. El resultado se llama <b>máscara</b> (<i>mask</i>): una imagen del mismo tamaño que la original en la que, en lugar de colores, cada píxel guarda un número, el de la región o la clase a la que pertenece. Los capítulos <a href="01-imagenes-como-datos.html">1</a> y <a href="02-filtros-bordes-y-regiones.html">2</a> ya produjeron máscaras sin decirlo: el umbral de Otsu da una máscara de dos valores, y las componentes conexas la convierten en una máscara de regiones numeradas. Lo que sigue es lo mismo con herramientas más finas.</p><p>La palabra «segmentar» cubre tres tareas distintas, y conviene separarlas porque se evalúan y se resuelven de manera diferente. Con la mesa del curso (seis monedas, tres fichas y una taza):</p><ul><li>La <b>segmentación semántica</b> (<i>semantic segmentation</i>) le da a cada píxel una <b>clase</b>: moneda, ficha, taza o fondo. No distingue objetos de la misma clase: las seis monedas son una sola «mancha» de clase moneda, y M4 y M5, que se tocan, forman una sola mancha continua.</li><li>La <b>segmentación por instancias</b> (<i>instance segmentation</i>) le da a cada objeto su propia máscara. Hay diez máscaras, una por objeto, y M4 y M5 son dos máscaras distintas aunque se toquen. El fondo no se etiqueta: no es un «objeto».</li><li>La <b>segmentación panóptica</b> (<i>panoptic segmentation</i>, propuesta por Kirillov y otros en 2018 y presentada en la conferencia CVPR, <i>Conference on Computer Vision and Pattern Recognition</i>, en 2019) combina las dos: todo píxel tiene clase, y los píxeles de los objetos contables (las <i>cosas</i>, <i>things</i>: monedas, fichas, taza) tienen además un número de instancia, mientras que el fondo y lo que no se cuenta (el paño, el cielo, el pasto; la <i>materia</i>, <i>stuff</i>) solo lleva clase.</li></ul></div><figure class="fig fig-comparacion" id="07-diagrama-1"><div class="lienzo"><svg viewBox="0 0 840 372" style="min-width:800px" role="img" aria-label="Tres formas de segmentar la mesa del curso. Segmentación semántica: cada píxel recibe una clase, moneda, ficha, taza o fondo, y las seis monedas comparten la misma clase. Segmentación por instancias: cada uno de los diez objetos recibe su propia máscara numerada del 1 al 10 y el paño no se etiqueta. Segmentación panóptica: todo píxel tiene una clase y los objetos, además, tienen número de instancia." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="a07d1-fl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">TRES FORMAS DE SEGMENTAR LA MISMA MESA</text>
+<rect x="20" y="40" width="249.6" height="187.2" class="caja" style="stroke-width:1.2"/>
+<circle cx="66.8" cy="82.9" r="10.14" class="c-tra" style="stroke-width:1.6"/>
+<circle cx="107.36" cy="77.44" r="9.36" class="c-tra" style="stroke-width:1.6"/>
+<circle cx="80.84" cy="127.36" r="10.14" class="c-tra" style="stroke-width:1.6"/>
+<circle cx="137" cy="178.84" r="9.36" class="c-tra" style="stroke-width:1.6"/>
+<circle cx="154.94" cy="181.96" r="10.14" class="c-tra" style="stroke-width:1.6"/>
+<circle cx="224.36" cy="196" r="9.36" class="c-tra" style="stroke-width:1.6"/>
+<circle cx="211.1" cy="72.76" r="7.8" class="c-fis" style="stroke-width:1.6"/>
+<circle cx="246.2" cy="132.04" r="7.8" class="c-fis" style="stroke-width:1.6"/>
+<circle cx="48.08" cy="192.88" r="7.8" class="c-fis" style="stroke-width:1.6"/>
+<circle cx="172.88" cy="111.76" r="28.08" class="c-enl" style="stroke-width:2"/>
+<circle cx="172.88" cy="111.76" r="21.06" class="caja" style="stroke-width:1;opacity:.85"/>
+<rect x="292" y="40" width="249.6" height="187.2" class="caja" style="stroke-width:1.2"/>
+<circle cx="338.8" cy="82.9" r="10.14" class="c-apl" style="stroke-width:1.6"/>
+<text x="338.8" y="86.9" class="t t-b t-s" text-anchor="middle">1</text>
+<circle cx="379.36" cy="77.44" r="9.36" class="c-tra" style="stroke-width:1.6"/>
+<text x="379.36" y="81.44" class="t t-b t-s" text-anchor="middle">2</text>
+<circle cx="352.84" cy="127.36" r="10.14" class="c-red" style="stroke-width:1.6"/>
+<text x="352.84" y="131.36" class="t t-b t-s" text-anchor="middle">3</text>
+<circle cx="409" cy="178.84" r="9.36" class="c-fis" style="stroke-width:1.6"/>
+<text x="409" y="182.84" class="t t-b t-s" text-anchor="middle">4</text>
+<circle cx="426.94" cy="181.96" r="10.14" class="c-enl" style="stroke-width:1.6"/>
+<text x="426.94" y="185.96" class="t t-b t-s" text-anchor="middle">5</text>
+<circle cx="496.36" cy="196" r="9.36" class="c-apl" style="stroke-width:1.6"/>
+<text x="496.36" y="200" class="t t-b t-s" text-anchor="middle">6</text>
+<circle cx="483.1" cy="72.76" r="7.8" class="c-tra" style="stroke-width:1.6"/>
+<text x="483.1" y="76.76" class="t t-b t-s" text-anchor="middle">7</text>
+<circle cx="518.2" cy="132.04" r="7.8" class="c-red" style="stroke-width:1.6"/>
+<text x="518.2" y="136.04" class="t t-b t-s" text-anchor="middle">8</text>
+<circle cx="320.08" cy="192.88" r="7.8" class="c-fis" style="stroke-width:1.6"/>
+<text x="320.08" y="196.88" class="t t-b t-s" text-anchor="middle">9</text>
+<circle cx="444.88" cy="111.76" r="28.08" class="c-enl" style="stroke-width:2"/>
+<circle cx="444.88" cy="111.76" r="21.06" class="caja" style="stroke-width:1;opacity:.85"/>
+<text x="444.88" y="115.76" class="t t-b t-s" text-anchor="middle">10</text>
+<rect x="564" y="40" width="249.6" height="187.2" class="d-inet" style="stroke-width:1.2"/>
+<circle cx="610.8" cy="82.9" r="10.14" class="c-tra" style="stroke-width:1.6"/>
+<text x="610.8" y="86.9" class="t t-b t-s" text-anchor="middle">1</text>
+<circle cx="651.36" cy="77.44" r="9.36" class="c-tra" style="stroke-width:1.6"/>
+<text x="651.36" y="81.44" class="t t-b t-s" text-anchor="middle">2</text>
+<circle cx="624.84" cy="127.36" r="10.14" class="c-tra" style="stroke-width:1.6"/>
+<text x="624.84" y="131.36" class="t t-b t-s" text-anchor="middle">3</text>
+<circle cx="681" cy="178.84" r="9.36" class="c-tra" style="stroke-width:1.6"/>
+<text x="681" y="182.84" class="t t-b t-s" text-anchor="middle">4</text>
+<circle cx="698.94" cy="181.96" r="10.14" class="c-tra" style="stroke-width:1.6"/>
+<text x="698.94" y="185.96" class="t t-b t-s" text-anchor="middle">5</text>
+<circle cx="768.36" cy="196" r="9.36" class="c-tra" style="stroke-width:1.6"/>
+<text x="768.36" y="200" class="t t-b t-s" text-anchor="middle">6</text>
+<circle cx="755.1" cy="72.76" r="7.8" class="c-fis" style="stroke-width:1.6"/>
+<text x="755.1" y="76.76" class="t t-b t-s" text-anchor="middle">7</text>
+<circle cx="790.2" cy="132.04" r="7.8" class="c-fis" style="stroke-width:1.6"/>
+<text x="790.2" y="136.04" class="t t-b t-s" text-anchor="middle">8</text>
+<circle cx="592.08" cy="192.88" r="7.8" class="c-fis" style="stroke-width:1.6"/>
+<text x="592.08" y="196.88" class="t t-b t-s" text-anchor="middle">9</text>
+<circle cx="716.88" cy="111.76" r="28.08" class="c-enl" style="stroke-width:2"/>
+<circle cx="716.88" cy="111.76" r="21.06" class="caja" style="stroke-width:1;opacity:.85"/>
+<text x="716.88" y="115.76" class="t t-b t-s" text-anchor="middle">10</text>
+<text x="20" y="248" class="t t-b" text-anchor="start">Semántica</text>
+<text x="20" y="266" class="t t-s t-m" text-anchor="start">Cada píxel recibe una clase.</text>
+<text x="20" y="281" class="t t-s t-m" text-anchor="start">Las seis monedas son «moneda»:</text>
+<text x="20" y="296" class="t t-s t-m" text-anchor="start">M4 y M5 forman una sola mancha.</text>
+<text x="292" y="248" class="t t-b" text-anchor="start">Por instancias</text>
+<text x="292" y="266" class="t t-s t-m" text-anchor="start">Cada objeto recibe su propia</text>
+<text x="292" y="281" class="t t-s t-m" text-anchor="start">máscara, numerada del 1 al 10.</text>
+<text x="292" y="296" class="t t-s t-m" text-anchor="start">El paño no se etiqueta.</text>
+<text x="564" y="248" class="t t-b" text-anchor="start">Panóptica</text>
+<text x="564" y="266" class="t t-s t-m" text-anchor="start">Todo píxel tiene clase; los objetos,</text>
+<text x="564" y="281" class="t t-s t-m" text-anchor="start">además, un número de instancia.</text>
+<text x="564" y="296" class="t t-s t-m" text-anchor="start">El paño es «fondo» y no se cuenta.</text>
+<text x="20" y="334" class="t t-s t-b" text-anchor="start">Clases:</text>
+<rect x="78" y="323" width="14" height="14" class="c-tra"/>
+<text x="98" y="334" class="t t-s" text-anchor="start">moneda (6)</text>
+<rect x="228" y="323" width="14" height="14" class="c-fis"/>
+<text x="248" y="334" class="t t-s" text-anchor="start">ficha (3)</text>
+<rect x="378" y="323" width="14" height="14" class="c-enl"/>
+<text x="398" y="334" class="t t-s" text-anchor="start">taza (1)</text>
+<rect x="528" y="323" width="14" height="14" class="d-inet"/>
+<text x="548" y="334" class="t t-s" text-anchor="start">paño (fondo)</text>
+<text x="20" y="358" class="t t-s t-m" text-anchor="start">Objetos numerados: 1 a 6 monedas M1 a M6 (M4 = 4, M5 = 5), 7 ficha roja, 8 azul, 9 verde, 10 taza.</text>
+</svg></div><figcaption><b>Tres formas de segmentar la mesa del curso.</b> A la izquierda, la segmentación semántica: cada píxel recibe una clase (moneda en morado, ficha en ámbar, taza en verde), y las seis monedas comparten color. En el centro, por instancias: los diez objetos se numeran del 1 al 10 y cada uno tiene su máscara; M4 y M5 son el 4 y el 5. A la derecha, la panóptica: las clases de la primera y los números de la segunda, con el paño como «fondo» sin número. Debajo, la leyenda de clases.</figcaption></figure><div class="prose"><p>¿Y la detección del capítulo <a href="08-deteccion-de-objetos.html">8</a>? Responde otra pregunta: una <b>caja</b> por objeto, no una máscara. Una caja dice dónde está algo; una máscara dice qué píxeles son ese algo. La diferencia pesa cuando la forma importa: para medir el área de una hoja enferma, recortar un producto de una foto o saber cuánto del campo de un tractor es cultivo, una caja no alcanza.</p><p>Hay un motivo más profundo para que segmentar sea difícil: la imagen no sabe de objetos, sabe de píxeles. La taza lo muestra. Es un solo objeto para ti, pero para el umbral son dos regiones (el borde blanco y el café oscuro de adentro); la mitad de sus píxeles se parecen al paño. Ningún método que mire solo el brillo de un píxel puede acertar con ella. Los métodos de este capítulo se ordenan por cuánto saben del mundo, desde casi nada (un criterio de color) hasta mucho (millones de máscaras vistas durante el entrenamiento).</p></div></section>
+<section><h2>Métodos clásicos: crecimiento de regiones, watershed y k-means en color</h2><div class="analogia"><b>Imagínalo así</b><p>Echar una gota de tinta en un papel secante. La tinta se extiende por las fibras que se parecen a las del punto donde cayó y se detiene donde el papel cambia. Si el cambio es suave, la mancha se desborda; si hay un borde claro, se detiene sola. Esa es la idea del crecimiento de regiones.</p></div><div class="prose"><p><b>Crecimiento de regiones</b> (<i>region growing</i>). Se elige un píxel <b>semilla</b> y se le suman los vecinos cuyo color se parece al de la semilla; luego los vecinos de esos, y así hasta que ningún vecino cumple el criterio. El criterio es una <b>tolerancia</b> <span class="math">\tau</span>: se acepta el vecino <span class="math">\mathbf{z}</span> si <span class="math">\lVert \mathbf{z} - \mathbf{z}_0 \rVert \le \tau</span>, con <span class="math">\mathbf{z}_0</span> el color de la semilla y la norma en el espacio RGB (rojo, verde y azul). Es lo que hace la «varita mágica» de los editores de fotos. En el <a href="#lab-07-lab-3">laboratorio 3</a> lo puedes mover: sobre la moneda M1, la región pasa de unos 200 px con tolerancia 20 a 538 con tolerancia 150 (la moneda verdadera ocupa 540 px y el IoU llega a 0,996), porque el sombreado oscurece el borde de la moneda y una tolerancia baja la deja a medias. Sobre la ficha verde, que es más oscura y menos distinta del paño, la tolerancia 80 da 395 px y la 100 da unos 69.300 (según el píxel donde hagas clic): la región se desborda al paño y se come casi toda la imagen. El método tiene dos vicios opuestos, quedarse corto (tolerancia baja) y desbordarse (tolerancia alta), y entre ambos hay una ventana estrecha y distinta para cada objeto.</p><p><b>Watershed</b> (<i>watershed</i>, «línea divisoria de aguas»). Es la solución clásica al problema de M4 y M5. La idea viene de la geografía: una imagen en gris se mira como un <b>relieve</b> donde el brillo (o el gradiente) es la altura. Si se perfora cada valle, se deja subir el agua y se levanta una presa donde las aguas de dos valles estarían a punto de juntarse, esas presas son las fronteras entre regiones. Se debe a Beucher y Lantuéjoul (1979), y su algoritmo de inundación por prioridad, a Vincent y Soille (1991).</p><p>Para monedas que se tocan, el relieve más útil sale de la <b>transformada de distancia</b> (<i>distance transform</i>): a cada píxel del objeto se le asigna su distancia al píxel de fondo más cercano. Una moneda redonda es una montaña de distancia con la cima en el centro; dos monedas que se tocan son dos montañas unidas por un cuello bajo. Para M4 (radio 12 px) y M5 (radio 13 px), a 23,3 px de distancia entre centros, el cuello mide 5 px de distancia al borde y las cimas, 12 y 13. Con el signo cambiado, <span class="math">-d</span>, las cimas son valles y el cuello es una cresta: justo la presa.</p></div><figure class="fig fig-esquema" id="07-diagrama-2"><div class="lienzo"><svg viewBox="0 0 900 420" style="min-width:860px" role="img" aria-label="Watershed sobre las monedas M4 y M5 que se tocan. Un perfil del paisaje, que es menos la distancia al borde de la mancha, a lo largo de la fila 180: dos valles profundos, uno por moneda, con un marcador en cada fondo, separados por una cresta baja de 5 píxeles, el cuello donde las monedas se tocan. El agua sube desde cada marcador. Cuando las dos aguas llegarían a tocarse en la cresta se levanta una línea de cuenca, que es la frontera entre M4 y M5. A la derecha, los cuatro pasos del algoritmo." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="a07d2-fl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">WATERSHED: INUNDAR DESDE LOS MARCADORES Y LEVANTAR UNA PRESA DONDE SE ENCUENTRAN</text>
+<path d="M40 90L58 90L76 90L94 116L112 142L130 165.4L148 188.8L166 209.6L184 222.6L202 209.6L220 191.4L238 173.2L256 160.2L274 155L292 155L310 160.2L328 173.2L346 191.4L364 212.2L382 230.4L400 230.4L418 212.2L436 191.4L454 168L472 142L490 116L508 90L526 90L544 90L544 263.4 L40 263.4 Z" class="d-inet" style="stroke-width:0"/>
+<path d="M130 155L130 165.4L148 188.8L166 209.6L184 222.6L202 209.6L220 191.4L238 173.2L256 160.2L274 155L274 155 Z" class="c-red" style="stroke-width:0;opacity:.75"/>
+<path d="M292 155L292 155L310 160.2L328 173.2L346 191.4L364 212.2L382 230.4L400 230.4L418 212.2L436 191.4L454 168L472 142L472 155 Z" class="c-red" style="stroke-width:0;opacity:.75"/>
+<path d="M40 90L58 90L76 90L94 116L112 142L130 165.4L148 188.8L166 209.6L184 222.6L202 209.6L220 191.4L238 173.2L256 160.2L274 155L292 155L310 160.2L328 173.2L346 191.4L364 212.2L382 230.4L400 230.4L418 212.2L436 191.4L454 168L472 142L490 116L508 90L526 90L544 90" class="ln" style="stroke:var(--ink);stroke-width:2"/>
+<path d="M40 155L544 155" class="ln ln-d" style="stroke:var(--accent)"/>
+<text x="186" y="176" class="t t-s t-b" text-anchor="middle">nivel del agua</text>
+<text x="186" y="191" class="t t-s t-b" text-anchor="middle">−5 px</text>
+<circle cx="184" cy="214.6" r="5" class="c-fis" style="stroke-width:2"/>
+<text x="184" y="246.6" class="t t-s t-b" text-anchor="middle">marcador M4</text>
+<circle cx="382" cy="222.4" r="5" class="c-fis" style="stroke-width:2"/>
+<text x="382" y="254.4" class="t t-s t-b" text-anchor="middle">marcador M5</text>
+<path d="M283 103L283 161" class="ln" style="stroke:var(--warm);stroke-width:4"/>
+<text x="283" y="95" class="t t-s t-b" text-anchor="middle">línea de cuenca</text>
+<text x="283" y="79" class="t t-s t-m" text-anchor="middle">(la presa)</text>
+<text x="40" y="64" class="t t-s t-m" text-anchor="start">−distancia al borde (valles = centros de las monedas)</text>
+<path d="M40 271.4L544 271.4" class="ln"/>
+<path d="M40 267.4L40 275.4" class="ln"/>
+<text x="40" y="289.4" class="t t-s t-m" text-anchor="middle">134</text>
+<path d="M184 267.4L184 275.4" class="ln"/>
+<text x="184" y="289.4" class="t t-s t-m" text-anchor="middle">150</text>
+<path d="M292 267.4L292 275.4" class="ln"/>
+<text x="292" y="289.4" class="t t-s t-m" text-anchor="middle">162</text>
+<path d="M382 267.4L382 275.4" class="ln"/>
+<text x="382" y="289.4" class="t t-s t-m" text-anchor="middle">172</text>
+<path d="M544 267.4L544 275.4" class="ln"/>
+<text x="544" y="289.4" class="t t-s t-m" text-anchor="middle">190</text>
+<text x="292" y="307.4" class="t t-s t-m" text-anchor="middle">x (px), a lo largo de la fila 180</text>
+<text x="600" y="58" class="t t-b" text-anchor="start">Los cuatro pasos</text>
+<rect x="600" y="76" width="270" height="66" rx="6" class="caja"/>
+<circle cx="620" cy="96" r="11" class="c-red" style="stroke-width:1.6"/>
+<text x="620" y="100" class="t t-b" text-anchor="middle">1</text>
+<text x="640" y="100" class="t t-b" text-anchor="start">Máscara</text>
+<text x="614" y="120" class="t t-s t-m" text-anchor="start">Otsu, apertura y relleno de agujeros.</text>
+<rect x="600" y="154" width="270" height="66" rx="6" class="caja"/>
+<circle cx="620" cy="174" r="11" class="c-red" style="stroke-width:1.6"/>
+<text x="620" y="178" class="t t-b" text-anchor="middle">2</text>
+<text x="640" y="178" class="t t-b" text-anchor="start">Marcadores</text>
+<text x="614" y="198" class="t t-s t-m" text-anchor="start">Los píxeles a más de 7 px del borde:</text>
+<text x="614" y="213" class="t t-s t-m" text-anchor="start">uno por moneda.</text>
+<rect x="600" y="232" width="270" height="66" rx="6" class="caja"/>
+<circle cx="620" cy="252" r="11" class="c-red" style="stroke-width:1.6"/>
+<text x="620" y="256" class="t t-b" text-anchor="middle">3</text>
+<text x="640" y="256" class="t t-b" text-anchor="start">Inundar</text>
+<text x="614" y="276" class="t t-s t-m" text-anchor="start">Desde cada marcador, el agua sube y</text>
+<text x="614" y="291" class="t t-s t-m" text-anchor="start">reparte los píxeles por orden de altura.</text>
+<rect x="600" y="310" width="270" height="66" rx="6" class="caja"/>
+<circle cx="620" cy="330" r="11" class="c-red" style="stroke-width:1.6"/>
+<text x="620" y="334" class="t t-b" text-anchor="middle">4</text>
+<text x="640" y="334" class="t t-b" text-anchor="start">Presas</text>
+<text x="614" y="354" class="t t-s t-m" text-anchor="start">Donde dos aguas se tocan queda una</text>
+<text x="614" y="369" class="t t-s t-m" text-anchor="start">línea de 1 px: la frontera.</text>
+<text x="20" y="402" class="t t-s t-m" text-anchor="start">Cifras: cada moneda tiene 12 o 13 px de radio y el cuello mide 5 px, de modo que cualquier distancia mínima entre 7 y 11 px separa M4 de M5.</text>
+</svg></div><figcaption><b>Watershed sobre M4 y M5.</b> Un perfil del paisaje (menos la distancia al borde) a lo largo de la fila 180: dos valles, uno por moneda, con un marcador (círculo ámbar) en cada fondo, y una cresta baja de 5 px entre ellos, el cuello donde las monedas se tocan. El agua sube desde cada marcador hasta el nivel de la línea punteada; la presa (línea roja) se levanta en la cresta. A la derecha, los cuatro pasos: máscara, marcadores, inundar y presas.</figcaption></figure><div class="prose"><p>Los <b>marcadores</b> son la pieza que decide. Un marcador es una pequeña semilla de objeto: un grupo de píxeles que tú (o un criterio) aseguras que pertenecen a una región. El algoritmo ordena los píxeles por altura y, de menor a mayor, le asigna a cada uno la etiqueta de sus vecinos ya etiquetados; si un píxel toca dos etiquetas distintas, queda como línea de cuenca. Sin marcadores, cada mínimo local del relieve crea una región y la imagen se <b>sobresegmenta</b> (<i>over-segmentation</i>) en cientos de trozos; con ellos, hay exactamente una región por marcador. En el curso, los marcadores salen de un criterio simple: los píxeles a más de <span class="math">\delta</span> px del borde de la mancha. Con <span class="math">\delta \le 5</span> px, M4 y M5 comparten un marcador y quedan juntas; de 7 a 11 px, cada moneda tiene el suyo y se separan; con 12 o más, las monedas de 12 px de radio ya no alcanzan y desaparecen. La taza exige un truco previo: su café oscuro es un hueco dentro de la mancha, así que se rellena antes de medir distancias.</p></div><div class="lab" id="07-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3><i>Watershed</i> sobre monedas que se tocan: mueve los marcadores y mira cómo se separan</h3></div><p class="hint">La mesa del curso, con Otsu y una apertura, tiene 6 regiones porque M4 y M5 se tocan. El <i>watershed</i> parte esa mancha en dos. Empieza con los valores iniciales: marcadores automáticos a más de 7 px del borde, 7 marcadores y 7 regiones; M4 y M5 aparecen con colores distintos, separadas por una línea blanca. Baja la distancia a 4: las dos monedas comparten marcador y vuelven a ser una región. Súbela a 12: las monedas de radio 12 desaparecen. Cambia a «Los pongo yo» y haz clic para poner un marcador en cada objeto; con dos marcadores en la misma moneda la partes en dos. Compara los dos paisajes: con la distancia (centros = valles) y con el gradiente de la imagen (bordes = crestas, como hace OpenCV). La lectura da el IoU de cada objeto con la escena verdadera.</p><style>
+[id="07-lab-1"] .v71-par{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
+[id="07-lab-1"] .v71-par figure{margin:0;display:grid;gap:4px}
+[id="07-lab-1"] .v71-par figcaption{font:600 .78rem var(--f-display);color:var(--muted)}
+[id="07-lab-1"] .v71-par canvas{width:100%;max-width:640px;height:auto;display:block;border-radius:8px;border:1px solid var(--line);background:var(--paper);image-rendering:pixelated}
+[id="07-lab-1"] #v71-img{touch-action:none}
+[id="07-lab-1"] .v71-chk{display:flex;align-items:center;gap:6px;font:500 .84rem var(--f-display);color:var(--muted)}
+@media (max-width:700px){[id="07-lab-1"] .v71-par{grid-template-columns:minmax(0,1fr)}}
+</style>
+<div class="opciones">
+  <label>Fuente de cuadros
+    <select id="v71-modo"><option value="mesa" selected>La mesa fija (la de mesa.py)</option><option value="video">Video de muestra</option></select>
+  </label>
+  <label>Marcadores
+    <select id="v71-marc"><option value="auto" selected>Automáticos (lejos del borde de la mancha)</option><option value="manual">Los pongo yo (clic en la imagen)</option></select>
+  </label>
+  <label>Paisaje que se inunda
+    <select id="v71-pais"><option value="dist" selected>Menos la distancia al borde (centros = valles)</option><option value="grad">Gradiente de la imagen (bordes = crestas)</option></select>
+  </label>
+</div>
+<div class="ctls">
+  <label class="ctl">Distancia mínima al borde para ser marcador (px) <output id="v71-d-o">7,0</output><input id="v71-d" type="range" min="1" max="16" step="0.5" value="7"></label>
+</div>
+<div class="btns">
+  <label class="v71-chk"><input type="checkbox" id="v71-lin" checked> Mostrar las líneas de cuenca</label>
+  <button type="button" id="v71-cam">Usar mi cámara</button>
+  <button type="button" id="v71-pausa" aria-pressed="false">Pausa</button>
+  <button type="button" id="v71-sem">Marcadores propios: empezar con los automáticos</button>
+  <button type="button" id="v71-lim">Quitar mis marcadores</button>
+</div>
+<div class="v71-par">
+  <figure><canvas id="v71-img" width="320" height="240" role="img" aria-label="La mesa con cada región del watershed pintada de un color, las líneas de cuenca en blanco y los marcadores como puntos"></canvas><figcaption>El resultado: una región por marcador, y una línea blanca donde se encuentran dos cuencas. En el modo manual, haz clic para poner o quitar un marcador.</figcaption></figure>
+  <figure><canvas id="v71-mapa" width="320" height="240" role="img" aria-label="El paisaje que se inunda: la distancia al borde de cada mancha, más clara cuanto más lejos del borde, con los marcadores resaltados"></canvas><figcaption id="v71-cap2">El paisaje: más claro, más lejos del borde. Resaltado, lo que supera la distancia mínima.</figcaption></figure>
+</div>
+<div class="readout" id="v71-out" aria-live="polite"></div>
+<p class="hint">Con los valores iniciales (distancia 7 px) hay 7 marcadores y el watershed separa M4 de M5, que Otsu une. Baja la distancia hasta 4: M4 y M5 comparten un marcador y se quedan juntas. Súbela a 12 o más: las monedas, que miden 12 o 13 px de radio, ya no alcanzan y desaparecen. En el modo manual, pon dos marcadores en la misma moneda y verás cómo se parte en dos. Las fichas no aparecen aquí porque son más oscuras que el umbral (el capítulo 2 las encuentra con el color).</p></div><div class="prose"><p><b>k-means en color</b> (<i>k-means clustering</i>). Aquí se olvida el espacio y se agrupan los píxeles solo por su color. El algoritmo parte de <span class="math">k</span> colores centrales al azar, asigna cada píxel al central más cercano, mueve cada central al promedio de los píxeles que le tocaron y repite hasta que nada cambia. Es la clasificación de caramelos por color en <span class="math">k</span> montones. Sobre la mesa, con <span class="math">k = 4</span> (OpenCV, semilla 42), salen cuatro grupos: paño (unos 69.000 px, un gris azulado), blanco y plata (unos 3.600 px, que junta el borde de la taza con las monedas plateadas), café (unos 2.500 px) y dorado (unos 1.300 px); los tamaños exactos cambian con la versión de OpenCV. El método separa colores, no objetos: las cuatro monedas plateadas y el borde de la taza son el mismo montón. Hace falta un segundo paso, las componentes conexas del capítulo 2, para volver a objetos, y aun así dos monedas del mismo color que se tocan seguirían siendo una sola región. Se usa mucho para reducir una imagen a unos pocos colores y como primer paso de métodos más elaborados.</p></div></section>
+<section><h2>Cortes de grafos y GrabCut</h2><div class="analogia"><b>Imagínalo así</b><p>Recortar con tijeras una figura impresa en una revista. Empiezas con un corte holgado alrededor, y todo lo de afuera sobra. Luego te vas acercando: lo que adentro se parece al fondo se quita, lo que se parece a la figura se queda. Y el corte final no hace zigzag por el interior de un color parejo: prefiere ir por donde el color cambia de golpe, el borde.</p></div><div class="prose"><p><b>GrabCut</b> (Rother, Kolmogorov y Blake, 2004) formaliza ese recortable. El lector solo dibuja un <b>rectángulo</b> (<i>bounding box</i>) alrededor del objeto. Todo lo de afuera es fondo seguro; lo de adentro es «probablemente objeto». Con eso, el algoritmo aprende cómo se ven el objeto y el fondo y decide, píxel por píxel, de qué lado queda cada uno. Se plantea como la minimización de una energía sobre las etiquetas <span class="math">\alpha_p \in \{\text{fondo}, \text{objeto}\}</span> de cada píxel <span class="math">p</span>:</p><div class="math-display">E(\alpha) = \sum_p D_p(\alpha_p) + \gamma \sum_{(p,q)} [\alpha_p \neq \alpha_q]\, e^{-\beta \lVert \mathbf{z}_p - \mathbf{z}_q \rVert^2}</div><p>El primer término, el de <b>dato</b> (<i>data term</i>), cuesta caro etiquetar un píxel con una etiqueta que no se parece a su color: <span class="math">D_p(\alpha) = -\log p(\mathbf{z}_p \mid \alpha)</span>, donde <span class="math">p(\mathbf{z} \mid \alpha)</span> es la densidad del color <span class="math">\mathbf{z}</span> bajo un <b>modelo de mezcla de gaussianas</b> (<i>Gaussian mixture model</i>, GMM) con 5 componentes, uno para el objeto y otro para el fondo. Es una forma de decir «qué tan raro sería ver este color entre los píxeles del objeto». El segundo, el de <b>suavidad</b> (<i>smoothness term</i>), cobra por cada par de vecinos con etiquetas distintas, pero cobra casi nada si sus colores son muy diferentes: cortar por un borde sale barato y cortar por el interior de una región uniforme, caro. En el artículo <span class="math">\gamma = 50</span> y <span class="math">\beta = 1/\big(2\,\langle \lVert \mathbf{z}_p - \mathbf{z}_q \rVert^2 \rangle\big)</span>, con el promedio tomado sobre todos los pares de vecinos de la imagen.</p><p>Minimizar esa energía es un problema de <b>corte mínimo</b> (<i>minimum cut</i>). Se construye un grafo con un nodo por píxel, más dos nodos especiales: la <b>fuente</b> (objeto) y el <b>sumidero</b> (fondo). Cada píxel se une a la fuente y al sumidero con aristas cuyo peso es su costo de dato, y a sus vecinos con aristas cuyo peso es el costo de suavidad. Cortar el grafo en dos mitades, una con la fuente y otra con el sumidero, equivale a etiquetar cada píxel, y el costo del corte es exactamente <span class="math">E</span>. Por el teorema del <b>flujo máximo y corte mínimo</b> (<i>max-flow min-cut</i>, Ford y Fulkerson, 1956), el corte más barato tiene el mismo valor que el flujo máximo que se puede empujar de la fuente al sumidero, y existen algoritmos eficientes para hallarlo. Es como intentar hacer pasar agua por una red de tuberías: la capacidad que se agota primero es el cuello de botella, y esas tuberías saturadas son el corte.</p></div><figure class="fig fig-flujo" id="07-diagrama-3"><div class="lienzo"><svg viewBox="0 0 920 520" style="min-width:880px" role="img" aria-label="GrabCut paso a paso. Uno: el lector dibuja un rectángulo; lo de afuera es fondo seguro y lo de adentro es objeto probable. Dos: se ajustan dos mezclas de cinco gaussianas de color, una para el objeto y otra para el fondo. Tres: se arma un grafo con un nodo por píxel, enlaces a la fuente y al sumidero con el costo menos logaritmo de la probabilidad y enlaces entre vecinos con peso gamma por exponencial de menos beta por la diferencia de color al cuadrado. Cuatro: el corte mínimo, igual al flujo máximo, separa objeto y fondo. Cinco: cada píxel queda de un lado y se vuelve a ajustar de la etapa dos a la cinco entre tres y cinco veces." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="a07d3-fl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">GRABCUT: ETIQUETAR, APRENDER LOS COLORES, CORTAR UN GRAFO Y REPETIR</text>
+<rect x="20" y="44" width="168" height="120" rx="6" class="c-fis"/>
+<circle cx="38" cy="64" r="11" class="caja" style="stroke-width:1.4"/>
+<text x="38" y="68" class="t t-b" text-anchor="middle">1</text>
+<text x="56" y="68" class="t t-b t-s" text-anchor="start">Rectángulo</text>
+<text x="30" y="94" class="t t-s" text-anchor="start">Tú: «está adentro».</text>
+<text x="30" y="110" class="t t-s" text-anchor="start">Afuera: fondo seguro.</text>
+<text x="30" y="126" class="t t-s" text-anchor="start">Adentro: objeto probable.</text>
+<path d="M189 104L197 104" class="ln" marker-end="url(#a07d3-fl)"/>
+<rect x="198" y="44" width="168" height="120" rx="6" class="c-tra"/>
+<circle cx="216" cy="64" r="11" class="caja" style="stroke-width:1.4"/>
+<text x="216" y="68" class="t t-b" text-anchor="middle">2</text>
+<text x="234" y="68" class="t t-b t-s" text-anchor="start">Mezclas de color</text>
+<text x="208" y="94" class="t t-s" text-anchor="start">Cinco gaussianas de</text>
+<text x="208" y="110" class="t t-s" text-anchor="start">color para el objeto y</text>
+<text x="208" y="126" class="t t-s" text-anchor="start">cinco para el fondo.</text>
+<path d="M367 104L375 104" class="ln" marker-end="url(#a07d3-fl)"/>
+<rect x="376" y="44" width="168" height="120" rx="6" class="c-red"/>
+<circle cx="394" cy="64" r="11" class="caja" style="stroke-width:1.4"/>
+<text x="394" y="68" class="t t-b" text-anchor="middle">3</text>
+<text x="412" y="68" class="t t-b t-s" text-anchor="start">Grafo de píxeles</text>
+<text x="386" y="94" class="t t-s" text-anchor="start">Un nodo por píxel.</text>
+<text x="386" y="110" class="t t-s" text-anchor="start">Etiqueta: costo −log p.</text>
+<text x="386" y="126" class="t t-s" text-anchor="start">Vecinos: según el color.</text>
+<path d="M545 104L553 104" class="ln" marker-end="url(#a07d3-fl)"/>
+<rect x="554" y="44" width="168" height="120" rx="6" class="c-enl"/>
+<circle cx="572" cy="64" r="11" class="caja" style="stroke-width:1.4"/>
+<text x="572" y="68" class="t t-b" text-anchor="middle">4</text>
+<text x="590" y="68" class="t t-b t-s" text-anchor="start">Corte mínimo</text>
+<text x="564" y="94" class="t t-s" text-anchor="start">El corte más barato</text>
+<text x="564" y="110" class="t t-s" text-anchor="start">entre objeto y fondo:</text>
+<text x="564" y="126" class="t t-s" text-anchor="start">el flujo máximo.</text>
+<path d="M723 104L731 104" class="ln" marker-end="url(#a07d3-fl)"/>
+<rect x="732" y="44" width="168" height="120" rx="6" class="c-apl"/>
+<circle cx="750" cy="64" r="11" class="caja" style="stroke-width:1.4"/>
+<text x="750" y="68" class="t t-b" text-anchor="middle">5</text>
+<text x="768" y="68" class="t t-b t-s" text-anchor="start">Nuevas etiquetas</text>
+<text x="742" y="94" class="t t-s" text-anchor="start">Cada píxel cae de un</text>
+<text x="742" y="110" class="t t-s" text-anchor="start">lado. Se repite desde 2</text>
+<text x="742" y="126" class="t t-s" text-anchor="start">de 3 a 5 veces.</text>
+<path d="M816 166 C816 196 282 196 282 168" class="ln ln-d" marker-end="url(#a07d3-fl)"/>
+<text x="549" y="214" class="t t-s t-m" text-anchor="middle">repetir con las etiquetas nuevas</text>
+<text x="20" y="244" class="t t-b t-s" text-anchor="start">El grafo de una imagen de 3 × 3 píxeles</text>
+<circle cx="146" cy="272" r="15" class="c-enl" style="stroke-width:2"/>
+<text x="146" y="277" class="t t-b" text-anchor="middle">S</text>
+<text x="168" y="276" class="t t-s t-m" text-anchor="start">fuente: «objeto»</text>
+<path d="M90 316L146 316" class="ln"/>
+<path d="M90 316L90 360" class="ln"/>
+<path d="M146 316L202 316" class="ln"/>
+<path d="M146 316L146 360" class="ln"/>
+<path d="M202 316L202 360" class="ln"/>
+<path d="M90 360L146 360" class="ln"/>
+<path d="M90 360L90 404" class="ln"/>
+<path d="M146 360L202 360" class="ln"/>
+<path d="M146 360L146 404" class="ln"/>
+<path d="M202 360L202 404" class="ln"/>
+<path d="M90 404L146 404" class="ln"/>
+<path d="M146 404L202 404" class="ln"/>
+<path d="M146 287L90 309" class="ln ln-d" style="stroke-width:.8;opacity:.6"/>
+<path d="M90 323L146 460" class="ln ln-d" style="stroke-width:.8;opacity:.6"/>
+<path d="M146 287L146 309" class="ln ln-d" style="stroke-width:.8;opacity:.6"/>
+<path d="M146 323L146 460" class="ln ln-d" style="stroke-width:.8;opacity:.6"/>
+<path d="M146 287L202 309" class="ln ln-d" style="stroke-width:.8;opacity:.6"/>
+<path d="M202 323L146 460" class="ln ln-d" style="stroke-width:.8;opacity:.6"/>
+<path d="M146 287L90 353" class="ln ln-d" style="stroke-width:.8;opacity:.6"/>
+<path d="M90 367L146 460" class="ln ln-d" style="stroke-width:.8;opacity:.6"/>
+<path d="M146 287L146 353" class="ln ln-d" style="stroke-width:.8;opacity:.6"/>
+<path d="M146 367L146 460" class="ln ln-d" style="stroke-width:.8;opacity:.6"/>
+<path d="M146 287L202 353" class="ln ln-d" style="stroke-width:.8;opacity:.6"/>
+<path d="M202 367L146 460" class="ln ln-d" style="stroke-width:.8;opacity:.6"/>
+<path d="M146 287L90 397" class="ln ln-d" style="stroke-width:.8;opacity:.6"/>
+<path d="M90 411L146 460" class="ln ln-d" style="stroke-width:.8;opacity:.6"/>
+<path d="M146 287L146 397" class="ln ln-d" style="stroke-width:.8;opacity:.6"/>
+<path d="M146 411L146 460" class="ln ln-d" style="stroke-width:.8;opacity:.6"/>
+<path d="M146 287L202 397" class="ln ln-d" style="stroke-width:.8;opacity:.6"/>
+<path d="M202 411L146 460" class="ln ln-d" style="stroke-width:.8;opacity:.6"/>
+<circle cx="90" cy="316" r="8" class="c-fis" style="stroke-width:1.4"/>
+<circle cx="146" cy="316" r="8" class="c-fis" style="stroke-width:1.4"/>
+<circle cx="202" cy="316" r="8" class="c-fis" style="stroke-width:1.4"/>
+<circle cx="90" cy="360" r="8" class="c-fis" style="stroke-width:1.4"/>
+<circle cx="146" cy="360" r="8" class="c-red" style="stroke-width:1.4"/>
+<circle cx="202" cy="360" r="8" class="c-red" style="stroke-width:1.4"/>
+<circle cx="90" cy="404" r="8" class="c-red" style="stroke-width:1.4"/>
+<circle cx="146" cy="404" r="8" class="c-red" style="stroke-width:1.4"/>
+<circle cx="202" cy="404" r="8" class="c-red" style="stroke-width:1.4"/>
+<circle cx="146" cy="470" r="15" class="c-red" style="stroke-width:2"/>
+<text x="146" y="475" class="t t-b" text-anchor="middle">T</text>
+<text x="168" y="474" class="t t-s t-m" text-anchor="start">sumidero: «fondo»</text>
+<path d="M56 394 C100 374 186 374 252 352" class="ln" style="stroke:var(--warm);stroke-width:3;stroke-dasharray:6 4"/>
+<text x="260" y="346" class="t t-s t-b" text-anchor="start">el corte</text>
+<text x="470" y="244" class="t t-b t-s" text-anchor="start">Lo que se minimiza</text>
+<rect x="470" y="256" width="430" height="168" rx="6" class="caja"/>
+<text x="484" y="284" class="t t-mono t-s" text-anchor="start">E = Σ D(etiqueta, color) + γ Σ [distintas] e^(−β‖Δz‖²)</text>
+<text x="484" y="312" class="t t-s" text-anchor="start">D = −log p(color | mezcla de la etiqueta): qué tan raro</text>
+<text x="484" y="330" class="t t-s" text-anchor="start">es ese color en el objeto o en el fondo.</text>
+<text x="484" y="356" class="t t-s" text-anchor="start">El segundo término castiga cortar entre vecinos parecidos</text>
+<text x="484" y="374" class="t t-s" text-anchor="start">y casi no castiga cortar donde el color cambia de golpe.</text>
+<text x="484" y="404" class="t t-s t-m" text-anchor="start">Artículo: γ = 50 y β = 1 / (2 · promedio de ‖Δz‖²).</text>
+</svg></div><figcaption><b>GrabCut en cinco pasos.</b> ① El lector dibuja un rectángulo. ② Se ajustan dos mezclas de cinco gaussianas de color, una al objeto y otra al fondo. ③ Se arma el grafo: un nodo por píxel, aristas a la fuente y al sumidero con el costo <span class="math">-\log p</span> y aristas entre vecinos con el costo de suavidad. ④ El corte mínimo, igual al flujo máximo, separa objeto y fondo. ⑤ Con las nuevas etiquetas se vuelven a ajustar las mezclas, de tres a cinco veces. Abajo a la izquierda, el grafo de una imagen de 3 × 3 píxeles con su corte; abajo a la derecha, la energía que se minimiza.</figcaption></figure><div class="prose"><p>Como la etiqueta cambia, los modelos de color cambian, y el corte cambia, GrabCut <b>itera</b>: ajusta las mezclas con las etiquetas actuales, corta el grafo, vuelve a ajustar. Casi siempre converge en 3 a 5 vueltas. En el laboratorio, con el rectángulo sobre la taza (<span class="math">150 \le x \le 242</span>, <span class="math">46 \le y \le 138</span>), 3 vueltas dan un recorte de 4.110 px frente a los 4.060 del círculo verdadero, con un IoU de 0,987. Con la ficha roja, 0,958. Y cuando el rectángulo corta la taza por dentro (el botón «Rectángulo que corta la taza»), lo que quedó afuera es fondo seguro y nunca se recupera: el recorte baja a 2.344 px y el IoU a 0,577. Ese es el primer defecto de GrabCut: su rectángulo manda. El segundo es que solo mira colores, de modo que dos objetos parecidos dentro del rectángulo salen juntos. Para esos casos, el lector puede agregar <b>trazos</b> de objeto seguro y de fondo seguro y volver a cortar, que es lo que hacen las herramientas de «seleccionar sujeto» de los editores.</p></div><div class="lab" id="07-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>GrabCut: marca un rectángulo y unos trazos y mira el recorte que resulta</h3></div><p class="hint">La mesa del curso sobre la que arrastras un rectángulo (o usas un botón). Pulsa «Recortar»: GrabCut ajusta las mezclas de color, arma el grafo de 76.800 píxeles y lo corta con flujo máximo; a la derecha, lo que quedó como objeto. Con el rectángulo sobre la taza, el IoU es 0,987; con el rectángulo que la corta, 0,577: añade un trazo verde sobre la parte que falta y recorta otra vez. Cambia el número de vueltas y mira cuánto mejora la segunda y cuánto casi nada la quinta. La lectura da el IoU y el Dice contra el objeto verdadero más cercano.</p><style>
+[id="07-lab-2"] .v72-par{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
+[id="07-lab-2"] .v72-par figure{margin:0;display:grid;gap:4px}
+[id="07-lab-2"] .v72-par figcaption{font:600 .78rem var(--f-display);color:var(--muted)}
+[id="07-lab-2"] .v72-par canvas{width:100%;max-width:640px;height:auto;display:block;border-radius:8px;border:1px solid var(--line);background:var(--paper);image-rendering:pixelated}
+[id="07-lab-2"] #v72-img{touch-action:none;cursor:crosshair}
+@media (max-width:700px){[id="07-lab-2"] .v72-par{grid-template-columns:minmax(0,1fr)}}
+</style>
+<div class="opciones">
+  <label>Fuente de cuadros
+    <select id="v72-modo"><option value="mesa" selected>La mesa fija (la de mesa.py)</option><option value="video">Video de muestra</option></select>
+  </label>
+  <label>Herramienta (arrastra sobre la imagen)
+    <select id="v72-herr"><option value="rect" selected>Rectángulo: lo de afuera es fondo seguro</option><option value="obj">Trazo verde: esto es objeto seguro</option><option value="fon">Trazo rojo: esto es fondo seguro</option></select>
+  </label>
+</div>
+<div class="ctls">
+  <label class="ctl">Vueltas de GrabCut <output id="v72-it-o">3</output><input id="v72-it" type="range" min="1" max="5" step="1" value="3"></label>
+</div>
+<div class="btns">
+  <button type="button" class="primary" id="v72-cortar">Recortar</button>
+  <button type="button" id="v72-borrar">Empezar de nuevo</button>
+  <button type="button" id="v72-p1">Rectángulo sobre la taza</button>
+  <button type="button" id="v72-p2">Rectángulo sobre la ficha roja</button>
+  <button type="button" id="v72-p3">Rectángulo que corta la taza</button>
+  <button type="button" id="v72-cam">Usar mi cámara</button>
+  <button type="button" id="v72-pausa" aria-pressed="false">Pausa</button>
+</div>
+<div class="v72-par">
+  <figure><canvas id="v72-img" width="320" height="240" role="img" aria-label="La mesa con el rectángulo y los trazos del lector y el contorno del recorte de GrabCut"></canvas><figcaption>Tu rectángulo (amarillo), tus trazos (verde y rojo) y el contorno del recorte (blanco).</figcaption></figure>
+  <figure><canvas id="v72-res" width="320" height="240" role="img" aria-label="El recorte: solo los píxeles que GrabCut dejó como objeto, sobre un tablero gris"></canvas><figcaption>El recorte que devuelve GrabCut.</figcaption></figure>
+</div>
+<div class="readout" id="v72-out" aria-live="polite"></div>
+<p class="hint">Arrastra un rectángulo que contenga todo el objeto y pulsa «Recortar»: GrabCut aprende los colores del fondo de lo que quedó afuera y del objeto de lo que quedó adentro, y corta la imagen en dos con un grafo (unas 3 vueltas toman cerca de un segundo). Prueba el botón «Rectángulo que corta la taza»: lo que queda fuera del rectángulo es fondo seguro y nunca se recupera; después añade un trazo verde sobre la parte que falta y recorta otra vez. Con la moneda M4 en un rectángulo que incluya a M5, mira cuál de las dos se queda: GrabCut solo mira colores.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Separa M4 de M5 con <i>watershed</i> y recorta la taza con GrabCut en OpenCV</h3></div><p>Usas el entorno de la carpeta <code>vision</code> del capítulo 1, con <code>opencv-python</code> y <code>numpy</code> instalados y el <code>mesa.py</code> que ya tienes. No instala nada nuevo y no toca archivos fuera de esa carpeta.</p><ol class="steps"><li><span>En la carpeta <code>vision</code> (con el entorno virtual activado), genera la mesa y guarda el script de abajo como <code>segmentar.py</code>:</span></li></ol><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>cd $HOME\vision</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>.venv\Scripts\Activate.ps1</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python mesa.py</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>cd ~/vision</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>source .venv/bin/activate</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python mesa.py</code><button type="button" class="copiar">Copiar</button></div></div></div><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">"""segmentar.py: watershed y GrabCut sobre mesa.png (capítulo 7)."""</span>
+<span class="ln">import cv2</span>
+<span class="ln">import numpy as np</span>
+<span class="ln"></span>
+<span class="ln">from mesa import ESCENA  # la escena de mesa.py: (id, color, x, y, r)</span>
+<span class="ln"></span>
+<span class="ln">UMBRAL_DIST = 7        # distancia mínima al borde (px) para que un píxel sea marcador</span>
+<span class="ln">CAJA_TAZA = (150, 46, 92, 92)   # x, y, ancho, alto del rectángulo de GrabCut</span>
+<span class="ln"></span>
+<span class="ln">img = cv2.imread("mesa.png")</span>
+<span class="ln">gris = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)</span>
+<span class="ln"></span>
+<span class="ln">def verdad(oid):</span>
+<span class="ln">    """Máscara verdadera de un objeto de la escena: el disco de su radio."""</span>
+<span class="ln">    _, _, x, y, r = next(o for o in ESCENA if o[0] == oid)</span>
+<span class="ln">    m = np.zeros(gris.shape, np.uint8)</span>
+<span class="ln">    cv2.circle(m, (x, y), r, 255, -1)</span>
+<span class="ln">    return m &gt; 0</span>
+<span class="ln"></span>
+<span class="ln">def iou_dice(a, b):</span>
+<span class="ln">    inter = np.logical_and(a, b).sum()</span>
+<span class="ln">    union = np.logical_or(a, b).sum()</span>
+<span class="ln">    return inter / union, 2 * inter / (a.sum() + b.sum())</span>
+<span class="ln"></span>
+<span class="ln"># 1. Otsu y apertura: M4 y M5 quedan unidas</span>
+<span class="ln">T, binaria = cv2.threshold(gris, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)</span>
+<span class="ln">binaria = cv2.morphologyEx(binaria, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))</span>
+<span class="ln">n, _ = cv2.connectedComponents(binaria)</span>
+<span class="ln">print(f"Otsu = {T:.0f}: {n - 1} regiones (M4 y M5 cuentan como una)")</span>
+<span class="ln"></span>
+<span class="ln"># 2. Marcadores: rellenar el café de la taza y quedarse con lo que está lejos del borde</span>
+<span class="ln">contornos, _ = cv2.findContours(binaria, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)</span>
+<span class="ln">llena = np.zeros_like(binaria)</span>
+<span class="ln">cv2.drawContours(llena, contornos, -1, 255, cv2.FILLED)</span>
+<span class="ln">dist = cv2.distanceTransform(llena, cv2.DIST_L2, 5)</span>
+<span class="ln">_, seguro = cv2.threshold(dist, UMBRAL_DIST, 255, cv2.THRESH_BINARY)</span>
+<span class="ln">seguro = seguro.astype(np.uint8)</span>
+<span class="ln">k, marcadores = cv2.connectedComponents(seguro)</span>
+<span class="ln">print(f"Marcadores con distancia &gt; {UMBRAL_DIST} px: {k - 1}")</span>
+<span class="ln"></span>
+<span class="ln">marcadores = marcadores + 1                              # 1 = fondo seguro; 2, 3... = objetos</span>
+<span class="ln">fondo_seguro = cv2.dilate(llena, np.ones((3, 3), np.uint8), iterations=3)</span>
+<span class="ln">marcadores[fondo_seguro == 0] = 1</span>
+<span class="ln">marcadores[(fondo_seguro &gt; 0) &amp; (seguro == 0)] = 0       # 0 = «todavía no sé»: lo decide el watershed</span>
+<span class="ln"></span>
+<span class="ln"># 3. Watershed: inunda desde los marcadores sobre el gradiente de la imagen en color</span>
+<span class="ln">marcadores = cv2.watershed(img, marcadores)             # deja -1 en las líneas de cuenca</span>
+<span class="ln">etiquetas = [e for e in np.unique(marcadores) if e &gt;= 2]</span>
+<span class="ln">print(f"Watershed: {len(etiquetas)} objetos")</span>
+<span class="ln">salida = img.copy()</span>
+<span class="ln">salida[marcadores == -1] = (0, 0, 255)</span>
+<span class="ln">for e in etiquetas:</span>
+<span class="ln">    ys, xs = np.nonzero(marcadores == e)</span>
+<span class="ln">    print(f"  región {e}: área {len(xs):4d} px, centro ({xs.mean():.0f}, {ys.mean():.0f})")</span>
+<span class="ln">cv2.imwrite("watershed.png", cv2.resize(salida, None, fx=3, fy=3, interpolation=cv2.INTER_NEAREST))</span>
+<span class="ln"></span>
+<span class="ln">print("IoU y Dice de cada región contra la escena verdadera:")</span>
+<span class="ln">for oid in ("M1", "M2", "M3", "M4", "M5", "M6", "taza"):</span>
+<span class="ln">    gt = verdad(oid)</span>
+<span class="ln">    centro = np.argwhere(gt).mean(axis=0).astype(int)    # (fila, columna)</span>
+<span class="ln">    et = marcadores[centro[0], centro[1]]</span>
+<span class="ln">    iou, dice = iou_dice(marcadores == et, gt)</span>
+<span class="ln">    print(f"  {oid:5s} IoU {iou:.3f}  Dice {dice:.3f}")</span>
+<span class="ln"></span>
+<span class="ln"># 4. GrabCut: un rectángulo alrededor de la taza</span>
+<span class="ln">mascara = np.zeros(gris.shape, np.uint8)</span>
+<span class="ln">fondo_gmm = np.zeros((1, 65), np.float64)</span>
+<span class="ln">objeto_gmm = np.zeros((1, 65), np.float64)</span>
+<span class="ln">cv2.grabCut(img, mascara, CAJA_TAZA, fondo_gmm, objeto_gmm, 5, cv2.GC_INIT_WITH_RECT)</span>
+<span class="ln">recorte = (mascara == cv2.GC_FGD) | (mascara == cv2.GC_PR_FGD)</span>
+<span class="ln">iou, dice = iou_dice(recorte, verdad("taza"))</span>
+<span class="ln">print(f"GrabCut sobre la taza: área {recorte.sum()} px, IoU {iou:.3f}, Dice {dice:.3f}")</span>
+<span class="ln">vista = img.copy()</span>
+<span class="ln">vista[~recorte] = vista[~recorte] // 4</span>
+<span class="ln">x, y, w, h = CAJA_TAZA</span>
+<span class="ln">cv2.rectangle(vista, (x, y), (x + w, y + h), (0, 255, 255), 1)</span>
+<span class="ln">cv2.imwrite("grabcut.png", cv2.resize(vista, None, fx=3, fy=3, interpolation=cv2.INTER_NEAREST))</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 77 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><ol class="steps" start="2" style="counter-reset:st 1"><li><span>Ejecútalo y abre <code>watershed.png</code> y <code>grabcut.png</code>:</span></li></ol><div class="cmds"><div class="cmd-panel" data-so="win mac linux"><p class="cmd-nota">Windows, macOS y Linux</p><div class="cmd-l"><code>python segmentar.py</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps" start="3" style="counter-reset:st 2"><li><span>Cambia <code>UMBRAL_DIST</code> a 4 y vuelve a ejecutar; luego a 13. Cambia <code>CAJA_TAZA</code> por <code>(166, 62, 60, 60)</code>, que corta la taza por dentro.</span></li></ol><p><b>Qué observar:</b> con 7 salen «Otsu = 118: 6 regiones» y, después, 7 marcadores y 7 regiones de <i>watershed</i>: M4 (área 408 px, centro 149, 177) y M5 (487 px, centro 172, 182) separadas, con un IoU de 0,90 cada una (las monedas más pequeñas del conjunto salen entre 0,90 y 0,92 y la taza en 0,97). Con 4, los marcadores se juntan (6 en total) y M4 y M5 vuelven a ser una sola región de 907 px, con un IoU de 0,45 para M4; con 13 sobrevive un solo marcador, el de la taza, y las monedas desaparecen. GrabCut recorta la taza con 4.101 px, IoU 0,975, y con el rectángulo que la corta, 2.334 px y IoU 0,58: lo de afuera es fondo seguro. En OpenCV, <i>watershed</i> trabaja sobre el gradiente de la imagen en color, no sobre la distancia: por eso las regiones salen un poco más chicas que las del laboratorio (IoU de 0,90 frente a 0,98).</p></div></section>
+<section><h2>Segmentación con redes: codificador-decodificador y U-Net</h2><div class="prose"><p>Los métodos anteriores no aprenden nada de las imágenes: tienen una regla y la aplican. La alternativa es aprender de ejemplos, con redes convolucionales (que se explican en <a href="https://aaramirez.github.io/aprendizaje-profundo/06-redes-convolucionales.html" target="_blank" rel="noopener">Aprendizaje profundo</a>; aquí solo hace falta saber que una capa convolucional aplica el mismo filtro aprendido en toda la imagen y que el <i>pooling</i> reduce el tamaño a la mitad). El primer paso fue el de Long, Shelhamer y Darrell (2015): una <b>red totalmente convolucional</b> (<i>fully convolutional network</i>, FCN) que, en vez de decir una clase para toda la imagen, produce un mapa de clases, uno por cada píxel (o, mejor dicho, por cada trozo de la imagen).</p><p>El problema de la red que solo contrae es que, para ver contexto, hay que reducir la imagen; y al reducirla, se pierde el detalle fino que se necesita para trazar bien el borde. La arquitectura <b>codificador-decodificador</b> (<i>encoder-decoder</i>) lo resuelve en dos mitades: un <b>codificador</b> que reduce la imagen paso a paso y acumula contexto (qué hay), y un <b>decodificador</b> que la vuelve a agrandar hasta el tamaño original (dónde, con precisión). La <b>U-Net</b> (Ronneberger, Fischer y Brox, 2015) agrega la idea que la hizo famosa: <b>conexiones de salto</b> (<i>skip connections</i>) que copian las características del codificador, en cada nivel, y las pegan en el decodificador del mismo nivel. El codificador sabe «hay algo redondo»; el decodificador sabe «dónde acaba»; el puente le pasa al segundo el detalle fino que el primero ya había calculado y luego descartado. Sale en forma de «U».</p></div><figure class="fig fig-esquema" id="07-diagrama-4"><div class="lienzo"><svg viewBox="0 0 980 440" style="min-width:940px" role="img" aria-label="Arquitectura U-Net. Un camino que contrae: cuatro bloques de dos convoluciones de 3 por 3 y un max pooling de 2 por 2 que reduce a la mitad el tamaño y duplica los canales, de 64 a 512, hasta un cuello de botella de 1024 canales a un dieciseisavo del tamaño. Un camino que expande: cuatro bloques con una convolución transpuesta de 2 por 2 que duplica el tamaño y reduce los canales a la mitad. En cada nivel, un puente copia las características del camino que contrae y las concatena con las del camino que expande. Al final, una convolución de 1 por 1 da una máscara por clase del tamaño de la imagen." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="a07d4-fl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">U-NET: CONTRAER PARA ENTENDER, EXPANDIR PARA LOCALIZAR, Y PUENTES PARA NO PERDER EL DETALLE</text>
+<rect x="100" y="125" width="38" height="170" rx="6" class="c-red"/>
+<text x="119" y="214" class="t t-s t-b" text-anchor="middle">64</text>
+<text x="119" y="313" class="t t-s t-m" text-anchor="middle">H × W</text>
+<rect x="190" y="143" width="38" height="134" rx="6" class="c-red"/>
+<text x="209" y="214" class="t t-s t-b" text-anchor="middle">128</text>
+<text x="209" y="295" class="t t-s t-m" text-anchor="middle">H/2 × W/2</text>
+<rect x="280" y="160" width="38" height="100" rx="6" class="c-red"/>
+<text x="299" y="214" class="t t-s t-b" text-anchor="middle">256</text>
+<text x="299" y="278" class="t t-s t-m" text-anchor="middle">H/4 × W/4</text>
+<rect x="370" y="175" width="38" height="70" rx="6" class="c-red"/>
+<text x="389" y="214" class="t t-s t-b" text-anchor="middle">512</text>
+<text x="389" y="263" class="t t-s t-m" text-anchor="middle">H/8 × W/8</text>
+<rect x="460" y="190" width="38" height="40" rx="6" class="c-tra"/>
+<text x="479" y="214" class="t t-s t-b" text-anchor="middle">1024</text>
+<text x="479" y="248" class="t t-s t-m" text-anchor="middle">H/16 × W/16</text>
+<text x="479" y="266" class="t t-s t-b" text-anchor="middle">cuello de botella</text>
+<rect x="550" y="175" width="38" height="70" rx="6" class="c-enl"/>
+<text x="569" y="214" class="t t-s t-b" text-anchor="middle">512</text>
+<text x="569" y="263" class="t t-s t-m" text-anchor="middle">H/8 × W/8</text>
+<rect x="640" y="160" width="38" height="100" rx="6" class="c-enl"/>
+<text x="659" y="214" class="t t-s t-b" text-anchor="middle">256</text>
+<text x="659" y="278" class="t t-s t-m" text-anchor="middle">H/4 × W/4</text>
+<rect x="730" y="143" width="38" height="134" rx="6" class="c-enl"/>
+<text x="749" y="214" class="t t-s t-b" text-anchor="middle">128</text>
+<text x="749" y="295" class="t t-s t-m" text-anchor="middle">H/2 × W/2</text>
+<rect x="820" y="125" width="38" height="170" rx="6" class="c-enl"/>
+<text x="839" y="214" class="t t-s t-b" text-anchor="middle">64</text>
+<text x="839" y="313" class="t t-s t-m" text-anchor="middle">H × W</text>
+<path d="M141 210L186 210" class="ln" marker-end="url(#a07d4-fl)"/>
+<path d="M231 210L276 210" class="ln" marker-end="url(#a07d4-fl)"/>
+<path d="M321 210L366 210" class="ln" marker-end="url(#a07d4-fl)"/>
+<path d="M411 210L456 210" class="ln" marker-end="url(#a07d4-fl)"/>
+<text x="166" y="204" class="t t-s t-m" text-anchor="middle">pool</text>
+<path d="M501 210L546 210" class="ln" marker-end="url(#a07d4-fl)"/>
+<path d="M591 210L636 210" class="ln" marker-end="url(#a07d4-fl)"/>
+<path d="M681 210L726 210" class="ln" marker-end="url(#a07d4-fl)"/>
+<path d="M771 210L816 210" class="ln" marker-end="url(#a07d4-fl)"/>
+<text x="526" y="204" class="t t-s t-m" text-anchor="middle">sube</text>
+<path d="M141 133L816 133" class="ln ln-d" style="stroke:var(--accent);stroke-width:1.6" marker-end="url(#a07d4-fl)"/>
+<path d="M231 151L726 151" class="ln ln-d" style="stroke:var(--accent);stroke-width:1.6" marker-end="url(#a07d4-fl)"/>
+<path d="M321 168L636 168" class="ln ln-d" style="stroke:var(--accent);stroke-width:1.6" marker-end="url(#a07d4-fl)"/>
+<path d="M411 183L546 183" class="ln ln-d" style="stroke:var(--accent);stroke-width:1.6" marker-end="url(#a07d4-fl)"/>
+<text x="480" y="102" class="t t-s t-b" text-anchor="middle">puentes: copiar y concatenar</text>
+<text x="480" y="118" class="t t-s t-m" text-anchor="middle">(el detalle fino salta el cuello de botella)</text>
+<rect x="14" y="160" width="62" height="100" rx="6" class="caja"/>
+<text x="45" y="204" class="t t-s" text-anchor="middle">imagen</text>
+<text x="45" y="220" class="t t-s t-m" text-anchor="middle">H×W×3</text>
+<path d="M77 210L98 210" class="ln" marker-end="url(#a07d4-fl)"/>
+<path d="M860 210L896 210" class="ln" marker-end="url(#a07d4-fl)"/>
+<text x="878" y="204" class="t t-s t-m" text-anchor="middle">1×1</text>
+<rect x="900" y="160" width="66" height="100" rx="6" class="caja"/>
+<text x="933" y="198" class="t t-s" text-anchor="middle">máscara</text>
+<text x="933" y="214" class="t t-s t-m" text-anchor="middle">H×W×K</text>
+<text x="933" y="230" class="t t-s t-m" text-anchor="middle">una por clase</text>
+<text x="20" y="346" class="t t-s" text-anchor="start">Camino que contrae (azul): dos convoluciones 3 × 3 y max pooling 2 × 2 («pool»); mitad de tamaño, doble de canales.</text>
+<text x="20" y="366" class="t t-s" text-anchor="start">Camino que expande (verde): convolución transpuesta 2 × 2 («sube»), concatenar el puente y dos convoluciones 3 × 3; doble de tamaño, mitad de canales.</text>
+<text x="20" y="392" class="t t-s t-m" text-anchor="start">En el artículo (2015), con convoluciones sin relleno, entran 572 × 572 y salen 388 × 388. El nombre viene de la forma de la «U».</text>
+</svg></div><figcaption><b>La U-Net.</b> A la izquierda, cuatro bloques que contraen (azul): cada uno aplica dos convoluciones de 3 × 3 y un <i>max pooling</i> de 2 × 2, así que el tamaño se reduce a la mitad y los canales se duplican, de 64 a 512. En el centro, el cuello de botella de 1024 canales a 1/16 del tamaño por lado (1/256 del área). A la derecha, cuatro bloques que expanden (verde), con una convolución transpuesta de 2 × 2 que duplica el tamaño. Las flechas punteadas son los puentes: copian los rasgos de cada nivel del codificador y los concatenan en el mismo nivel del decodificador. Al final, una convolución de 1 × 1 da una máscara por clase.</figcaption></figure><div class="prose"><p>Se entrena con ejemplos en los que cada píxel ya trae su etiqueta, y la pérdida es la entropía cruzada calculada píxel por píxel. El artículo original de la U-Net resolvía un problema que te sonará: células que se tocan en una imagen de microscopio. La solución fue un <b>mapa de pesos</b> en la pérdida que subía mucho el costo de equivocarse en las líneas delgadas de fondo entre dos células vecinas, que es la misma situación de M4 y M5. Los autores la entrenaron con muy pocas imágenes, apoyándose en deformaciones elásticas y otras alteraciones de las imágenes, y superaron al mejor método anterior en el reto ISBI (<i>International Symposium on Biomedical Imaging</i>) de estructuras neuronales; con la misma red ganaron además el reto ISBI de seguimiento de células de 2015. Desde entonces, «U-Net» es el nombre de una familia: la mayoría de los modelos de segmentación médica y satelital, y el núcleo del que predice el ruido en los modelos de difusión, son variantes de la misma forma.</p></div></section>
+<section><h2>Mask R-CNN y la segmentación por instancias</h2><div class="prose"><p>Una red de segmentación semántica no sabe contar: dos monedas pegadas salen como una mancha. Para separar instancias hace falta, primero, <b>detectar</b> los objetos (el tema del <a href="08-deteccion-de-objetos.html">capítulo 8</a>). <b>Mask R-CNN</b> (He, Gkioxari, Dollár y Girshick, 2017) toma el detector de dos etapas Faster R-CNN y le añade, en paralelo a la clase y la caja, una tercera cabeza que predice la máscara de cada objeto. La cadena es: una red convolucional produce un mapa de rasgos; una red propone cajas candidatas (la RPN, <i>Region Proposal Network</i>, del capítulo 8); para cada caja se recorta su trozo del mapa de rasgos con una operación llamada <b>RoIAlign</b>; y sobre ese recorte, tres cabezas contestan «qué es», «dónde exactamente» y «qué píxeles». Mask R-CNN sigue la idea de «detectar, luego segmentar dentro de la caja».</p><p>El aporte que dio nombre a la mejora es <b>RoIAlign</b>. El método anterior, RoIPool, redondeaba las coordenadas de la caja a números enteros del mapa de rasgos; un error de medio píxel en un mapa reducido son varios píxeles en la imagen, aceptable para una caja y desastroso para una máscara. RoIAlign no redondea: calcula el valor en posiciones fraccionarias por interpolación bilineal, como el remuestreo del capítulo 1. La cabeza de máscara predice una máscara de 28 × 28 por cada clase y usa una sigmoide por píxel, de modo que la máscara no compite con la clase: primero se decide qué es, luego se toma la máscara de esa clase. En el artículo, el conjunto corre a unos 5 cuadros por segundo.</p></div><figure class="fig fig-flujo" id="07-diagrama-5"><div class="lienzo"><svg viewBox="0 0 940 440" style="min-width:900px" role="img" aria-label="Dos formas de segmentar por instancias. Arriba, Mask R-CNN: la imagen pasa por una red convolucional, una red de propuestas de regiones sugiere cajas, RoIAlign recorta una ventana de rasgos de cada caja y tres cabezas predicen la clase, la caja y una máscara de 28 por 28 por clase. Abajo, SAM: un codificador de imagen pesado, un Transformer de visión, corre una sola vez por imagen y produce una incrustación; una indicación, como un clic o una caja, pasa por un codificador de indicaciones liviano; un decodificador de máscaras liviano combina ambos y devuelve hasta tres máscaras posibles con un puntaje de calidad cada una." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="a07d5-fl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">DOS RUTAS A LA MÁSCARA DE UN OBJETO: MASK R-CNN (DETECTA Y SEGMENTA) Y SAM (SEGMENTA LO QUE SEÑALAS)</text>
+<text x="20" y="52" class="t t-b" text-anchor="start">Mask R-CNN (He y otros, 2017)</text>
+<rect x="20" y="64" width="100" height="86" rx="6" class="caja"/>
+<text x="70" y="86" class="t t-b t-s" text-anchor="middle">Imagen</text>
+<text x="70" y="104" class="t t-s t-m" text-anchor="middle">H × W × 3</text>
+<rect x="150" y="64" width="130" height="86" rx="6" class="c-red"/>
+<text x="215" y="86" class="t t-b t-s" text-anchor="middle">Red convolucional</text>
+<text x="215" y="104" class="t t-s t-m" text-anchor="middle">extrae un mapa</text>
+<text x="215" y="119" class="t t-s t-m" text-anchor="middle">de rasgos</text>
+<rect x="310" y="64" width="130" height="86" rx="6" class="c-tra"/>
+<text x="375" y="86" class="t t-b t-s" text-anchor="middle">RPN</text>
+<text x="375" y="104" class="t t-s t-m" text-anchor="middle">propone cajas con</text>
+<text x="375" y="119" class="t t-s t-m" text-anchor="middle">posible objeto</text>
+<rect x="470" y="64" width="140" height="86" rx="6" class="c-fis"/>
+<text x="540" y="86" class="t t-b t-s" text-anchor="middle">RoIAlign</text>
+<text x="540" y="104" class="t t-s t-m" text-anchor="middle">recorta los rasgos</text>
+<text x="540" y="119" class="t t-s t-m" text-anchor="middle">de cada caja</text>
+<path d="M122 107L147 107" class="ln" marker-end="url(#a07d5-fl)"/>
+<path d="M282 107L307 107" class="ln" marker-end="url(#a07d5-fl)"/>
+<path d="M442 107L467 107" class="ln" marker-end="url(#a07d5-fl)"/>
+<rect x="660" y="52" width="250" height="32" rx="6" class="c-enl"/>
+<text x="672" y="72" class="t t-b t-s" text-anchor="start">Clase</text>
+<text x="740" y="72" class="t t-s t-m" text-anchor="start">«moneda», «taza»…</text>
+<path d="M612 107L658 68" class="ln" marker-end="url(#a07d5-fl)"/>
+<rect x="660" y="88" width="250" height="32" rx="6" class="c-enl"/>
+<text x="672" y="108" class="t t-b t-s" text-anchor="start">Caja</text>
+<text x="740" y="108" class="t t-s t-m" text-anchor="start">x, y, ancho, alto</text>
+<path d="M612 107L658 104" class="ln" marker-end="url(#a07d5-fl)"/>
+<rect x="660" y="124" width="250" height="32" rx="6" class="c-enl"/>
+<text x="672" y="144" class="t t-b t-s" text-anchor="start">Máscara</text>
+<text x="740" y="144" class="t t-s t-m" text-anchor="start">28 × 28 por clase</text>
+<path d="M612 107L658 140" class="ln" marker-end="url(#a07d5-fl)"/>
+<text x="20" y="192" class="t t-b" text-anchor="start">SAM (Kirillov y otros, 2023)</text>
+<rect x="20" y="206" width="100" height="100" rx="6" class="caja"/>
+<text x="70" y="228" class="t t-b t-s" text-anchor="middle">Imagen</text>
+<text x="70" y="246" class="t t-s t-m" text-anchor="middle">H × W × 3</text>
+<rect x="150" y="206" width="160" height="100" rx="6" class="c-tra"/>
+<text x="230" y="228" class="t t-b t-s" text-anchor="middle">Codificador de imagen</text>
+<text x="230" y="246" class="t t-s t-m" text-anchor="middle">Transformer de visión</text>
+<text x="230" y="261" class="t t-s t-m" text-anchor="middle">pesado: una vez por</text>
+<text x="230" y="276" class="t t-s t-m" text-anchor="middle">imagen</text>
+<rect x="150" y="318" width="160" height="70" rx="6" class="c-fis"/>
+<text x="230" y="340" class="t t-b t-s" text-anchor="middle">Indicación</text>
+<text x="230" y="358" class="t t-s t-m" text-anchor="middle">un clic, varios o</text>
+<text x="230" y="373" class="t t-s t-m" text-anchor="middle">una caja</text>
+<rect x="340" y="318" width="130" height="70" rx="6" class="c-fis"/>
+<text x="405" y="340" class="t t-b t-s" text-anchor="middle">Codificador</text>
+<text x="405" y="358" class="t t-s t-m" text-anchor="middle">de indicaciones</text>
+<text x="405" y="373" class="t t-s t-m" text-anchor="middle">(liviano)</text>
+<rect x="500" y="226" width="170" height="120" rx="6" class="c-red"/>
+<text x="585" y="248" class="t t-b t-s" text-anchor="middle">Decodificador de máscaras</text>
+<text x="585" y="266" class="t t-s t-m" text-anchor="middle">liviano: milisegundos</text>
+<text x="585" y="281" class="t t-s t-m" text-anchor="middle">por cada clic nuevo</text>
+<path d="M122 256L148 256" class="ln" marker-end="url(#a07d5-fl)"/>
+<path d="M312 256L498 266" class="ln" marker-end="url(#a07d5-fl)"/>
+<text x="405" y="254" class="t t-s t-m" text-anchor="middle">incrustación</text>
+<path d="M310 353L338 353" class="ln" marker-end="url(#a07d5-fl)"/>
+<path d="M470 353L498 316" class="ln" marker-end="url(#a07d5-fl)"/>
+<rect x="700" y="226" width="210" height="120" rx="6" class="c-enl"/>
+<text x="805" y="252" class="t t-b t-s" text-anchor="middle">Hasta 3 máscaras</text>
+<text x="805" y="272" class="t t-s t-m" text-anchor="middle">(todo, parte, subparte)</text>
+<text x="805" y="287" class="t t-s t-m" text-anchor="middle">y un puntaje de calidad</text>
+<text x="805" y="302" class="t t-s t-m" text-anchor="middle">para cada una</text>
+<path d="M672 286L698 286" class="ln" marker-end="url(#a07d5-fl)"/>
+<text x="20" y="428" class="t t-s t-m" text-anchor="start">Mask R-CNN decide qué objetos hay (con clases fijas); SAM no pone nombre: segmenta lo que le indicas.</text>
+</svg></div><figcaption><b>Dos rutas a la máscara de un objeto.</b> Arriba, Mask R-CNN: la imagen pasa por una red convolucional; una RPN propone cajas; RoIAlign recorta los rasgos de cada caja; tres cabezas dan la clase, la caja y una máscara de 28 × 28 por clase. Abajo, SAM: un codificador de imagen pesado (un Transformer de visión) corre una sola vez por imagen y produce una incrustación; una indicación (un clic, varios o una caja) pasa por un codificador liviano; un decodificador de máscaras liviano combina ambos y devuelve hasta tres máscaras posibles con un puntaje de calidad cada una.</figcaption></figure></section>
+<section><h2>Modelos que segmentan cualquier cosa: SAM y las indicaciones con un clic</h2><div class="prose"><p>Las redes anteriores aprenden un conjunto cerrado de clases: una U-Net entrenada con células solo segmenta células, y Mask R-CNN solo conoce las 80 clases de COCO (el conjunto de imágenes anotadas que se explica en el capítulo 8). <b>SAM</b> (<i>Segment Anything Model</i>, de Kirillov y otros, Meta, 2023) invierte la pregunta: no decide qué hay, segmenta lo que se le señala. Cambia la tarea a <b>segmentación con indicaciones</b> (<i>promptable segmentation</i>): el usuario da una <b>indicación</b> (<i>prompt</i>): un clic, varios clics positivos y negativos, una caja o una máscara tosca, y el modelo devuelve la máscara del objeto que se quiso señalar, sea cual sea.</p><p>Para lograrlo hicieron falta dos cosas: una arquitectura barata en cada clic y una cantidad enorme de datos. La arquitectura tiene tres piezas (figura anterior). El <b>codificador de imagen</b> es un Transformer de visión (<i>Vision Transformer</i>, ViT, del capítulo de atención de <a href="https://aaramirez.github.io/modelos-de-ia/03-atencion-y-transformer.html" target="_blank" rel="noopener">Modelos de IA</a>) grande, que corre <b>una sola vez</b> por imagen, es lo caro, y produce una incrustación. El <b>codificador de indicaciones</b> convierte clics o cajas en vectores. El <b>decodificador de máscaras</b>, pequeño, combina ambos y responde en milisegundos, de manera que cada clic nuevo cuesta casi nada: es lo que hace posible la interacción en vivo. En los datos, SA-1B (el conjunto que se armó para SAM) reúne unos 11 millones de imágenes y más de mil millones de máscaras, construidas en un ciclo en que el modelo propone, personas corrigen y el modelo se reentrena.</p><p>Un clic es ambiguo: apuntar al borde de la taza puede significar un tramo del borde (subparte), el borde blanco (parte) o la taza entera (todo). SAM no escoge: devuelve <b>hasta tres máscaras</b> (subparte, parte y todo) con un puntaje de calidad para cada una, y es la persona quien elige. Pasa lo mismo con la mesa del curso. En la práctica de este capítulo, con MobileSAM (una versión destilada de SAM de 40 MB), un clic sobre el borde blanco de la taza devuelve 1.891 px, solo el anillo; un clic sobre el café, 2.302 px; y los dos clics en una sola indicación, 4.080 px, la taza entera (el círculo verdadero mide unos 4.060). Un clic sobre M4 devuelve 987 px, las dos monedas M4 y M5 juntas (unos 980 px sumando sus áreas): para el modelo, dos monedas pegadas pueden ser «un objeto». Con la indicación que falta, un clic negativo sobre M5, quedaría la moneda sola. Es lo mismo que le pasa al método clásico del laboratorio, y por eso conviene tener los dos a mano.</p><p><b>SAM 2</b> (Ravi y otros, 2024) extiende la misma idea al <b>video</b>: con una memoria que arrastra la máscara de un cuadro al siguiente, un clic en un cuadro sigue al objeto durante todo el clip. Es un adelanto de lo que hace el <a href="10-seguimiento.html">capítulo 10</a> con cajas, hecho aquí con máscaras.</p></div><div class="lab" id="07-lab-3"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Un clic sobre la imagen y la máscara que devuelve un método de crecimiento de regiones</h3></div><p class="hint">SAM necesita un modelo de decenas de megabytes que no se descarga en un laboratorio, así que este usa el método clásico que hace lo mismo en miniatura: del píxel donde haces clic crece una región con los píxeles de color parecido. Tiene la interfaz de SAM: clics positivos (+) y negativos (−), y varios por objeto. Con un clic en el borde blanco de la taza, la máscara es solo el anillo; con dos clics positivos, uno en el borde y otro en el café, se completa la taza y el IoU sube a 0,88. La tolerancia hace de «qué tan amplio es el objeto»: sube a 100 y la ficha verde se desborda al paño. Un clic negativo resta la región que crece desde él. La lectura da el IoU contra el objeto verdadero del primer clic.</p><style>
+[id="07-lab-3"] .v73-par{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
+[id="07-lab-3"] .v73-par figure{margin:0;display:grid;gap:4px}
+[id="07-lab-3"] .v73-par figcaption{font:600 .78rem var(--f-display);color:var(--muted)}
+[id="07-lab-3"] .v73-par canvas{width:100%;max-width:640px;height:auto;display:block;border-radius:8px;border:1px solid var(--line);background:var(--paper);image-rendering:pixelated}
+[id="07-lab-3"] #v73-img{cursor:crosshair;touch-action:manipulation}
+@media (max-width:700px){[id="07-lab-3"] .v73-par{grid-template-columns:minmax(0,1fr)}}
+</style>
+<div class="opciones">
+  <label>Fuente de cuadros
+    <select id="v73-modo"><option value="mesa" selected>La mesa fija (la de mesa.py)</option><option value="video">Video de muestra</option></select>
+  </label>
+  <label>Qué hace tu próximo clic
+    <select id="v73-signo"><option value="1" selected>Clic positivo (+): «esto es parte del objeto»</option><option value="-1">Clic negativo (−): «esto no lo es»</option></select>
+  </label>
+</div>
+<div class="ctls">
+  <label class="ctl">Tolerancia de color (distancia RGB al color del clic) <output id="v73-tol-o">60</output><input id="v73-tol" type="range" min="5" max="300" step="5" value="60"></label>
+</div>
+<div class="btns">
+  <button type="button" id="v73-borrar">Borrar los clics</button>
+  <button type="button" id="v73-p1">Un clic en el borde de la taza</button>
+  <button type="button" id="v73-p2">Borde y café de la taza</button>
+  <button type="button" id="v73-p3">Un clic en la moneda M4</button>
+  <button type="button" id="v73-cam">Usar mi cámara</button>
+  <button type="button" id="v73-pausa" aria-pressed="false">Pausa</button>
+</div>
+<div class="v73-par">
+  <figure><canvas id="v73-img" width="320" height="240" role="img" aria-label="La mesa con la máscara del clic pintada de color y cada clic marcado con un más o un menos"></canvas><figcaption>Haz clic sobre un objeto: crece una región con los píxeles de color parecido.</figcaption></figure>
+  <figure><canvas id="v73-res" width="320" height="240" role="img" aria-label="La máscara resultante, en blanco sobre negro"></canvas><figcaption>La máscara: la unión de los clics positivos menos los negativos.</figcaption></figure>
+</div>
+<div class="readout" id="v73-out" aria-live="polite"></div>
+<p class="hint">Este laboratorio hace con crecimiento de regiones lo que SAM hace con una red: «un clic y la máscara». No es SAM: aquí no hay ningún modelo, solo una comparación de colores con el píxel del clic, y por eso un clic sobre el borde blanco de la taza devuelve solo el borde, no la taza. Con dos clics positivos (borde y café) la máscara se completa, como en SAM. Sube la tolerancia a 100: la ficha verde se desborda hacia todo el paño (pasa de 395 px a casi toda la imagen), mientras la moneda M1 sigue completa hasta 200; hacia 150, M4 se junta con M5. El modelo real, MobileSAM, está en la práctica de este capítulo.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Un clic y una máscara con MobileSAM, un modelo real que corre en tu CPU (el procesador del equipo)</h3></div><p>Instala <code>ultralytics</code> en el mismo entorno de la carpeta <code>vision</code>. Aviso honesto: arrastra PyTorch, y el entorno pasa a ocupar más de 1 GB en disco (en Windows, con la versión para CPU; en Linux, sin una GPU (tarjeta gráfica) de NVIDIA, instala antes la versión para CPU del primer paso, que evita varios GB de bibliotecas de CUDA, la plataforma de cálculo de NVIDIA). La primera ejecución descarga <code>mobile_sam.pt</code> (unos 40 MB) desde los lanzamientos de Ultralytics en GitHub; después todo corre en tu equipo y <b>la imagen no sale de él</b>. Ultralytics se distribuye con licencia AGPL-3.0 (<i>Affero General Public License</i>): para aprender es gratis, pero un producto cerrado necesita su licencia comercial. No hace falta cuenta ni GPU.</p><ol class="steps"><li><span>Instala, desde la carpeta <code>vision</code> y con el entorno activado (en Linux sin GPU de NVIDIA, usa la pestaña de Linux, que antes instala PyTorch para CPU):</span></li></ol><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win mac">Windows y macOS</button><button type="button" role="tab" data-so="linux">Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win mac"><div class="cmd-l"><code>pip install ultralytics</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="linux"><div class="cmd-l"><code>pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>pip install ultralytics</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps" start="2" style="counter-reset:st 1"><li><span>Guarda esto como <code>clic.py</code>:</span></li></ol><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">"""clic.py: segmentar lo que está bajo uno o más clics con MobileSAM, un modelo tipo SAM pequeño (capítulo 7).</span>
+<span class="ln"></span>
+<span class="ln">Uso:  python clic.py [imagen] [x,y ...]</span>
+<span class="ln">      (clics en píxeles de la imagen; por omisión, el borde de la taza de mesa.png)</span>
+<span class="ln">"""</span>
+<span class="ln">import sys</span>
+<span class="ln"></span>
+<span class="ln">import cv2</span>
+<span class="ln">import numpy as np</span>
+<span class="ln">from ultralytics import SAM</span>
+<span class="ln"></span>
+<span class="ln">imagen = sys.argv[1] if len(sys.argv) &gt; 1 else "mesa.png"</span>
+<span class="ln">puntos = [[int(v) for v in a.split(",")] for a in sys.argv[2:]] or [[165, 92]]</span>
+<span class="ln"></span>
+<span class="ln">modelo = SAM("mobile_sam.pt")        # la primera vez descarga el modelo (unos 40 MB)</span>
+<span class="ln"># Todos los clics van en UNA indicación y todos son positivos (etiqueta 1: «esto es parte del objeto»).</span>
+<span class="ln">resultado = modelo.predict(imagen, points=[puntos], labels=[[1] * len(puntos)], verbose=False)[0]</span>
+<span class="ln"></span>
+<span class="ln">mascara = resultado.masks.data[0].cpu().numpy() &gt; 0.5     # alto x ancho, booleano</span>
+<span class="ln">ys, xs = np.nonzero(mascara)</span>
+<span class="ln">print(f"{imagen}: clics {puntos} -&gt; máscara de {mascara.sum()} px, caja ({xs.min()}, {ys.min()}) - ({xs.max()}, {ys.max()})")</span>
+<span class="ln"></span>
+<span class="ln">vista = cv2.imread(imagen)</span>
+<span class="ln">vista[mascara] = (0.5 * vista[mascara] + 0.5 * np.array([0, 255, 255])).astype(np.uint8)</span>
+<span class="ln">for x, y in puntos:</span>
+<span class="ln">    cv2.circle(vista, (x, y), 2, (0, 0, 255), -1)</span>
+<span class="ln">cv2.imwrite("clic.png", cv2.resize(vista, None, fx=3, fy=3, interpolation=cv2.INTER_NEAREST))</span>
+<span class="ln">print("Guardado clic.png")</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 28 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><ol class="steps" start="3" style="counter-reset:st 2"><li><span>Ejecútalo con un clic y con dos, y abre <code>clic.png</code> cada vez. Después prueba un clic sobre M4 y otro sobre una moneda aislada (M1):</span></li></ol><div class="cmds"><div class="cmd-panel" data-so="win mac linux"><p class="cmd-nota">Windows, macOS y Linux</p><div class="cmd-l"><code>python clic.py mesa.png 165,92</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python clic.py mesa.png 165,92 196,92</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python clic.py mesa.png 150,178</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python clic.py mesa.png 60,55</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps" start="4" style="counter-reset:st 3"><li><span>Repite con una foto tuya, sin personas, de objetos de tu casa (por ejemplo <code>python clic.py foto.jpg 400,300</code>).</span></li></ol><p><b>Qué observar:</b> con ultralytics 8.4.233, un clic en el borde de la taza da una máscara de 1.891 px (solo el anillo); con el clic en el borde y en el café, 4.080 px, la taza entera. Sobre M1, 543 px (la moneda mide unos 530); sobre M4, 987 px: el modelo juntó M4 con M5, que se tocan. Las cifras pueden variar un poco con otras versiones. Compárala con tu laboratorio de crecimiento de regiones: el modelo adivina «qué objeto quisiste señalar» sin ajustar ninguna tolerancia, pero no es infalible, y un clic ambiguo da un resultado ambiguo.</p></div></section>
+<section><h2>Medir: IoU y el coeficiente de Dice</h2><div class="prose"><p>Para saber si un método segmenta bien, hay que compararlo con la máscara que haría una persona, la <b>verdad de referencia</b> (<i>ground truth</i>). La <b>exactitud por píxel</b> (<i>pixel accuracy</i>), la fracción de píxeles bien etiquetados, engaña cuando el fondo domina. En la mesa del curso, los diez objetos cubren unos 7.962 px de los 76.800 (10,4 %): un «segmentador» que declare todo paño acierta casi el 90 % de los píxeles y no encontró nada. Hace falta una medida que ignore el fondo y mire el objeto.</p><p>La <b>intersección sobre la unión</b> (<i>Intersection over Union</i>, <b>IoU</b>, también llamada <b>índice de Jaccard</b>) compara la máscara predicha <span class="math">B</span> con la verdadera <span class="math">A</span> así:</p><div class="math-display">\mathrm{IoU}(A, B) = \frac{|A \cap B|}{|A \cup B|}</div><p>Es 1 si las máscaras coinciden y 0 si no se tocan. El <b>coeficiente de Dice</b> (<i>Dice coefficient</i>, o <b>puntaje F1</b> si se mira como precisión y exhaustividad de los píxeles) le da más peso a lo que coincide:</p><div class="math-display">\mathrm{Dice}(A, B) = \frac{2\,|A \cap B|}{|A| + |B|}</div><p>Miden lo mismo con otra escala, y una se calcula de la otra. Con <span class="math">I = |A \cap B|</span>, la unión es <span class="math">|A \cup B| = |A| + |B| - I</span>, de modo que <span class="math">\mathrm{IoU} = I/(|A| + |B| - I)</span>. Si en la fórmula de Dice se despeja <span class="math">|A| + |B| = 2I/\mathrm{Dice}</span> y se sustituye:</p><div class="math-display">\mathrm{IoU} = \frac{I}{2I/\mathrm{Dice} - I} = \frac{\mathrm{Dice}}{2 - \mathrm{Dice}}, \qquad \mathrm{Dice} = \frac{2\,\mathrm{IoU}}{1 + \mathrm{IoU}}</div><p>Por eso Dice nunca es menor que IoU, y siempre se ordenan igual: la comparación de dos métodos no cambia con la métrica. Un ejemplo: M5 y una predicción del mismo tamaño (radio 13 px) corrida 5 px. Cada una mide 531 px; la intersección, 402; la unión, 660. IoU = 402/660 = 0,61 y Dice = 804/1.062 = 0,76. Corrida 2 px, IoU 0,82 y Dice 0,90; corrida 10 px, 0,35 y 0,52. Con varios objetos o clases se promedia: el <b>mIoU</b> (<i>mean IoU</i>) es el IoU promedio sobre las clases.</p></div><figure class="fig fig-comparacion" id="07-diagrama-6"><div class="lienzo"><svg viewBox="0 0 900 380" style="min-width:860px" role="img" aria-label="IoU y Dice con dos círculos del mismo tamaño. La máscara verdadera de la moneda M5 y una predicción desplazada 5 píxeles, ambas con radio 13. Cada una mide 531 píxeles, la intersección 402 y la unión 660. IoU es la intersección entre la unión, 0,61. Dice es dos veces la intersección entre la suma de las áreas, 0,76. La relación entre ambos es Dice igual a 2 IoU entre 1 más IoU." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="a07d6-fl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="22" class="t t-xs t-b t-m" text-anchor="start">IoU Y DICE: DOS FORMAS DE MEDIR CUÁNTO SE ENCIMAN DOS MÁSCARAS</text>
+<circle cx="133.5" cy="150" r="85.8" class="c-enl" style="stroke-width:2.5;fill-opacity:.55"/>
+<circle cx="166.5" cy="150" r="85.8" class="c-red" style="stroke-width:2.5;fill-opacity:.55"/>
+<text x="51.7" y="56.2" class="t t-b t-s k-enl" text-anchor="start">verdad A</text>
+<text x="248.3" y="56.2" class="t t-b t-s k-red" text-anchor="end">predicción B</text>
+<text x="150" y="155" class="t t-b t-s" text-anchor="middle">A ∩ B</text>
+<text x="150" y="269.8" class="t t-s t-m" text-anchor="middle">radio 13 px, desplazadas 5 px</text>
+<text x="150" y="287.8" class="t t-s t-m" text-anchor="middle">(M5 y su predicción)</text>
+<rect x="330" y="44" width="550" height="150" rx="6" class="caja"/>
+<text x="346" y="70" class="t t-mono t-s" text-anchor="start">|A| = |B| = 531 px · |A ∩ B| = 402 px · |A ∪ B| = 660 px</text>
+<text x="346" y="100" class="t t-mono t-s" text-anchor="start">IoU = |A ∩ B| / |A ∪ B| = 402 / 660 = 0,61</text>
+<text x="346" y="126" class="t t-mono t-s" text-anchor="start">Dice = 2 |A ∩ B| / (|A| + |B|) = 804 / 1062 = 0,76</text>
+<text x="346" y="156" class="t t-mono t-s" text-anchor="start">Dice = 2 IoU / (1 + IoU) · IoU = Dice / (2 − Dice)</text>
+<text x="346" y="180" class="t t-s t-m" text-anchor="start">Mismos aciertos y mismos errores; Dice siempre es mayor o igual que IoU.</text>
+<text x="330" y="226" class="t t-b t-s" text-anchor="start">El mismo círculo de 13 px y su copia desplazada</text>
+<rect x="330" y="238" width="550" height="96" rx="6" class="caja"/>
+<text x="346" y="260" class="t t-b t-s" text-anchor="start">Desplazamiento</text>
+<text x="460" y="260" class="t t-b t-s" text-anchor="start">IoU</text>
+<text x="580" y="260" class="t t-b t-s" text-anchor="start">Dice</text>
+<text x="710" y="260" class="t t-b t-s" text-anchor="start">Lectura</text>
+<text x="346" y="280" class="t t-s" text-anchor="start">0 px</text>
+<text x="460" y="280" class="t t-s t-mono" text-anchor="start">1,00</text>
+<text x="580" y="280" class="t t-s t-mono" text-anchor="start">1,00</text>
+<text x="710" y="280" class="t t-s t-m" text-anchor="start">idénticas</text>
+<text x="346" y="296" class="t t-s" text-anchor="start">2 px</text>
+<text x="460" y="296" class="t t-s t-mono" text-anchor="start">0,82</text>
+<text x="580" y="296" class="t t-s t-mono" text-anchor="start">0,90</text>
+<text x="710" y="296" class="t t-s t-m" text-anchor="start">casi iguales</text>
+<text x="346" y="312" class="t t-s" text-anchor="start">5 px</text>
+<text x="460" y="312" class="t t-s t-mono" text-anchor="start">0,61</text>
+<text x="580" y="312" class="t t-s t-mono" text-anchor="start">0,76</text>
+<text x="710" y="312" class="t t-s t-m" text-anchor="start">parecidas</text>
+<text x="346" y="328" class="t t-s" text-anchor="start">10 px</text>
+<text x="460" y="328" class="t t-s t-mono" text-anchor="start">0,35</text>
+<text x="580" y="328" class="t t-s t-mono" text-anchor="start">0,52</text>
+<text x="710" y="328" class="t t-s t-m" text-anchor="start">se cruzan poco</text>
+<text x="20" y="362" class="t t-s t-m" text-anchor="start">Un detector se considera acertado, por tradición, con IoU ≥ 0,5; en la medición de segmentación suele informarse el Dice.</text>
+</svg></div><figcaption><b>IoU y Dice.</b> A la izquierda, dos círculos de radio 13 px (la máscara verdadera de M5 y su predicción corrida 5 px) y su intersección. A la derecha, las fórmulas con las cifras (|A| = |B| = 531 px, |A ∩ B| = 402 px, |A ∪ B| = 660 px, IoU = 0,61, Dice = 0,76) y la relación entre ambas medidas. Debajo, la tabla del mismo círculo con cuatro desplazamientos: 0, 2, 5 y 10 px.</figcaption></figure><div class="prose"><p>El valor de IoU que se considera «bueno» depende de la tarea. En detección, por tradición, 0,5 cuenta como acierto (capítulo 8); en segmentación médica se pide Dice sobre 0,9. Con la mesa, los resultados del <i>watershed</i> de OpenCV de la práctica (IoU de 0,90 a 0,92 en las monedas y de 0,97 en la taza) y el de GrabCut (0,975 en la taza) muestran algo útil para el resto del curso: aunque la máscara «se ve» perfecta, el IoU baja de 1 por unos píxeles en el borde, y eso es normal.</p></div><div class="ml"><b>En la práctica</b><p><b>Dónde vive esto hoy.</b> OpenCV trae <code>watershed</code> y <code>grabCut</code> listos, y es la forma más rápida de probar una idea. La segmentación con redes (U-Net y sus variantes) es la herramienta de la imagen médica, de la cartografía satelital y de la inspección industrial, donde importa el área y no solo la posición. Los editores de fotos ofrecen «seleccionar sujeto» y «quitar fondo», que son segmentación con indicaciones, y las herramientas de anotación de datos usan modelos tipo SAM para trazar una máscara con un par de clics en lugar de dibujar el contorno a mano. Una caja dice dónde está algo; una máscara dice cuánto: para medir una cobertura, un derrame o una hoja enferma, hace falta la máscara.</p></div></section>
+<section><h2>La idea clave</h2><div class="prose"><p><b>Segmentar es clasificar cada píxel</b>, y hay tres tareas: la semántica (clase por píxel), por instancias (una máscara por objeto) y panóptica (ambas). Los métodos clásicos usan una regla: el <b>crecimiento de regiones</b> compara colores con una semilla y se desborda si la tolerancia es alta; el <b><i>watershed</b></i> inunda un relieve (la transformada de distancia) desde <b>marcadores</b> y levanta presas donde las aguas se tocan, lo que separa M4 de M5, que Otsu une; <b>k-means</b> agrupa colores, no objetos. <b>GrabCut</b> aprende dos mezclas de color desde un rectángulo y corta un grafo, con un término de suavidad que prefiere cortar por los bordes; el rectángulo manda. Las redes aprenden: la <b>U-Net</b> contrae para entender, expande para localizar y usa <b>puentes</b> para no perder el detalle; <b>Mask R-CNN</b> detecta y segmenta dentro de cada caja con <b>RoIAlign</b>; <b>SAM</b> segmenta lo que se le señala con un clic y devuelve hasta tres máscaras. La calidad se mide comparando máscaras: <b>IoU</b> <span class="math">= |A \cap B| / |A \cup B|</span> y <b>Dice</b> <span class="math">= 2|A \cap B| / (|A| + |B|)</span>, relacionados por <span class="math">\mathrm{Dice} = 2\,\mathrm{IoU}/(1 + \mathrm{IoU})</span>.</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>¿Cuántas regiones salen con Otsu y una apertura sobre la mesa del curso y por qué no son 10?</summary><p>Seis: M4 y M5 se tocan y forman una sola, y las tres fichas, más oscuras que el umbral (118), quedan fuera; la taza es un anillo. Con el <i>watershed</i> y los marcadores a más de 7 px del borde, las monedas y la taza dan 7 regiones.</p></details><details><summary>Un criterio de crecimiento de regiones con tolerancia 100 sobre la ficha verde casi llena la imagen, pero con 80 no. ¿Por qué?</summary><p>La ficha verde está a unos 86 de distancia (en RGB) del color del paño. Con una tolerancia menor, la región no cruza al paño; con una mayor, el paño entra a la región y, como es continuo, se come toda la imagen.</p></details><details><summary>¿Por qué la transformada de distancia sirve para separar dos monedas que se tocan?</summary><p>Cada moneda es una cima de distancia (la del centro, de 12 y 13 px) y el cuello donde se tocan es un puesto bajo (5 px). Con un umbral entre 5 y 12 px, cada moneda queda con su propio marcador, y el <i>watershed</i> levanta la presa en el cuello.</p></details><details><summary>Dos máscaras de 100 px cada una tienen 60 px en común. ¿Cuánto valen IoU y Dice?</summary><p>La unión es 100 + 100 − 60 = 140, así que IoU = 60/140 = 0,43; Dice = 2 · 60/200 = 0,60. Se comprueba: 2 · 0,43/(1 + 0,43) = 0,60.</p></details><details><summary>¿Qué problema resuelven los puentes de la U-Net?</summary><p>El codificador, al reducir la imagen, descarta el detalle fino necesario para trazar bien el borde; los puentes copian los rasgos de cada nivel del codificador al decodificador del mismo nivel y se lo devuelven.</p></details><details><summary>¿Por qué SAM devuelve hasta tres máscaras para un clic?</summary><p>Porque un clic es ambiguo: puede señalar una subparte (un tramo del borde de la taza), una parte (el borde blanco) o el todo (la taza). El modelo devuelve las tres con un puntaje de calidad y deja elegir a la persona.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿Qué es la segmentación semántica con <b>DeepLab</b> y por qué usa convoluciones dilatadas (<i>atrous</i>) en lugar de reducir tanto la imagen?<small>Pista: busca «DeepLab atrous convolution semantic segmentation».</small></li><li>¿Cómo son los <b>superpíxeles</b> y el algoritmo <b>SLIC</b>, y para qué sirven antes de segmentar?<small>Pista: busca «SLIC superpixels Achanta».</small></li><li>¿Qué es un <b>campo aleatorio condicional</b> (CRF) y cómo se usa para afinar los bordes de una máscara de red?<small>Pista: busca «dense CRF segmentation refinement».</small></li><li>¿Cómo se combinan SAM y un detector con texto, como en los sistemas de «segmenta lo que describo»?<small>Pista: busca «Grounded SAM».</small></li><li>¿Qué métrica se usa para segmentación panóptica y cómo combina el reconocimiento con la calidad de las máscaras?<small>Pista: busca «panoptic quality PQ».</small></li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://github.com/opencv/opencv/blob/4.x/doc/py_tutorials/py_imgproc/py_grabcut/py_grabcut.markdown" target="_blank" rel="noopener">Interactive Foreground Extraction using GrabCut Algorithm, de OpenCV <small>el tutorial oficial (su texto fuente en GitHub) del algoritmo de Rother, Kolmogorov y Blake, «GrabCut: Interactive Foreground Extraction using Iterated Graph Cuts» (SIGGRAPH, 2004), en inglés</small></a><a class="vid" href="https://arxiv.org/abs/1505.04597" target="_blank" rel="noopener">U-Net: Convolutional Networks for Biomedical Image Segmentation <small>el artículo de Ronneberger, Fischer y Brox (2015), en inglés</small></a><a class="vid" href="https://arxiv.org/abs/1703.06870" target="_blank" rel="noopener">Mask R-CNN <small>el artículo de He, Gkioxari, Dollár y Girshick (2017), en inglés</small></a><a class="vid" href="https://arxiv.org/abs/2304.02643" target="_blank" rel="noopener">Segment Anything <small>el artículo de SAM (2023) y [SAM 2](https://arxiv.org/abs/2408.00714), su versión para video (2024), en inglés</small></a><a class="vid" href="https://arxiv.org/abs/2306.14289" target="_blank" rel="noopener">Faster Segment Anything: Towards Lightweight SAM for Mobile Applications <small>MobileSAM, el modelo de la práctica, de Zhang y otros (2023), en inglés</small></a><a class="vid" href="https://github.com/opencv/opencv/blob/4.x/doc/py_tutorials/py_imgproc/py_watershed/py_watershed.markdown" target="_blank" rel="noopener">Image Segmentation with Watershed Algorithm, de OpenCV <small>el tutorial oficial (su texto fuente en GitHub), con la misma receta de marcadores, en inglés</small></a><a class="vid" href="https://en.wikipedia.org/wiki/GrabCut" target="_blank" rel="noopener">GrabCut, en Wikipedia <small>el algoritmo, sus parámetros y sus limitaciones, en inglés</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function () {
+  const raiz = document.querySelector('[id="07-lab-1"]');
+  const $ = id => raiz.querySelector("#v71-" + id);
+  const ANCHO = 320, ALTO = 240;
+  // ---------- Azar con semilla (mulberry32, el mismo de los demás cursos) ----------
+  function azar(semilla) {
+    let a = semilla >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function normal(rnd) { // Box-Muller
+    const u = Math.max(rnd(), 1e-12), v = rnd();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+  }
+  // ---------- La mesa del curso ----------
+  const COLOR = {
+    plateada: [196, 198, 204], dorada: [212, 172, 82],
+    roja: [196, 48, 52], azul: [44, 88, 196], verde: [40, 140, 70],
+    taza: [232, 232, 226], cafe: [78, 50, 34],
+  };
+  // Escena fija (caps. 1, 2, 7 y 8). r en px (= mm). M4 y M5 se tocan: el umbral las une en una sola mancha.
+  const ESCENA = [
+    { id: "M1", tipo: "moneda", color: "plateada", x: 60, y: 55, r: 13 },
+    { id: "M2", tipo: "moneda", color: "dorada", x: 112, y: 48, r: 12 },
+    { id: "M3", tipo: "moneda", color: "plateada", x: 78, y: 112, r: 13 },
+    { id: "M4", tipo: "moneda", color: "plateada", x: 150, y: 178, r: 12 },
+    { id: "M5", tipo: "moneda", color: "dorada", x: 173, y: 182, r: 13 },
+    { id: "M6", tipo: "moneda", color: "plateada", x: 262, y: 200, r: 12 },
+    { id: "roja", tipo: "ficha", color: "roja", x: 245, y: 42, r: 10 },
+    { id: "azul", tipo: "ficha", color: "azul", x: 290, y: 118, r: 10 },
+    { id: "verde", tipo: "ficha", color: "verde", x: 36, y: 196, r: 10 },
+    { id: "taza", tipo: "taza", color: "taza", x: 196, y: 92, r: 36, rIn: 27 },
+  ];
+  // Video de muestra (caps. 9 a 11): 10 s a 15 cuadros/s = 150 cuadros; las monedas y la taza quedan quietas,
+  // las tres fichas se deslizan en línea recta. Línea de conteo vertical en x = 160.
+  const FPS = 15, CUADROS = 150, LINEA_X = 160;
+  const TRAYECTOS = {
+    roja: { x0: -15, y0: 140, x1: 335, y1: 140, t0: 1.0, t1: 8.0 },   // izquierda -> derecha
+    azul: { x0: 335, y0: 152, x1: -15, y1: 152, t0: 1.5, t1: 8.5 },   // derecha -> izquierda
+    verde: { x0: -15, y0: 228, x1: 335, y1: 228, t0: 0.5, t1: 7.0 },  // izquierda -> derecha
+  };
+  function objetosEn(t) { // t en segundos; t = null da la escena fija
+    if (t == null) return ESCENA.map(o => Object.assign({}, o));
+    const out = [];
+    for (const o of ESCENA) {
+      const tr = TRAYECTOS[o.id];
+      if (!tr) { out.push(Object.assign({}, o)); continue; }
+      const u = Math.min(1, Math.max(0, (t - tr.t0) / (tr.t1 - tr.t0)));
+      out.push(Object.assign({}, o, { x: tr.x0 + (tr.x1 - tr.x0) * u, y: tr.y0 + (tr.y1 - tr.y0) * u }));
+    }
+    return out;
+  }
+  // mesa({t, cuadro, luz, fondo, ruido, semilla}) -> {ancho, alto, datos (RGBA), objetos}
+  // fondo: "pano" (paño oscuro, por omisión) o "madera" (clara, con vetas). luz multiplica todo (1 = normal).
+  function mesa(op) {
+    op = op || {};
+    const cuadro = op.cuadro != null ? op.cuadro : null;
+    const t = cuadro != null ? cuadro / FPS : (op.t != null ? op.t : null);
+    const luz = op.luz != null ? op.luz : 1, fondo = op.fondo || "pano";
+    const sigma = op.ruido != null ? op.ruido : 4;
+    const rnd = azar(op.semilla != null ? op.semilla : (cuadro != null ? 1000 + cuadro : 42));
+    const objs = objetosEn(t);
+    const datos = new Uint8ClampedArray(ANCHO * ALTO * 4);
+    for (let y = 0; y < ALTO; y++) for (let x = 0; x < ANCHO; x++) {
+      const px = x + 0.5, py = y + 0.5;
+      const dc = Math.hypot(px - 160, py - 120) / 200;
+      let c;
+      if (fondo === "madera") {
+        const veta = 10 * Math.sin(py * 0.23 + 3 * Math.sin(px * 0.021)) + 6 * Math.sin(py * 0.071);
+        const k = 1 - 0.18 * dc * dc;
+        c = [(186 + veta) * k, (146 + veta * 0.8) * k, (102 + veta * 0.5) * k];
+      } else {
+        const k = 1 + 0.25 * (1 - dc * dc);
+        c = [38 * k, 46 * k, 58 * k];
+      }
+      for (const o of objs) {
+        const d = Math.hypot(px - o.x, py - o.y);
+        const cob = Math.min(1, Math.max(0, o.r - d + 0.5));
+        if (cob <= 0) continue;
+        let col = COLOR[o.color];
+        if (o.tipo === "taza") {
+          const cin = Math.min(1, Math.max(0, o.rIn - d + 0.5));
+          col = col.map((v, i) => v * (1 - cin) + COLOR.cafe[i] * cin);
+        }
+        const sh = 1 - 0.15 * (d / o.r) * (d / o.r);
+        for (let i = 0; i < 3; i++) c[i] = c[i] * (1 - cob) + col[i] * sh * cob;
+      }
+      const j = 4 * (y * ANCHO + x);
+      for (let i = 0; i < 3; i++) datos[j + i] = Math.round(c[i] * luz + sigma * normal(rnd));
+      datos[j + 3] = 255;
+    }
+    return { ancho: ANCHO, alto: ALTO, datos, objetos: objs };
+  }
+  // ---------- Color e histogramas ----------
+  function gris(img) {
+    const n = img.ancho * img.alto, g = new Float32Array(n), d = img.datos;
+    for (let i = 0; i < n; i++) g[i] = 0.299 * d[4 * i] + 0.587 * d[4 * i + 1] + 0.114 * d[4 * i + 2];
+    return g;
+  }
+  function histograma(g) { const h = new Uint32Array(256); for (let i = 0; i < g.length; i++) h[Math.min(255, Math.max(0, Math.round(g[i])))]++; return h; }
+  function otsu(h) { // devuelve el umbral T: primer plano = gris > T (como cv2.threshold con THRESH_OTSU)
+    let n = 0, suma = 0; for (let i = 0; i < 256; i++) { n += h[i]; suma += i * h[i]; }
+    let w0 = 0, s0 = 0, mejor = -1, T = 0;
+    for (let t = 0; t < 256; t++) {
+      w0 += h[t]; s0 += t * h[t];
+      const w1 = n - w0; if (w0 === 0 || w1 === 0) continue;
+      const m0 = s0 / w0, m1 = (suma - s0) / w1, v = w0 * w1 * (m0 - m1) * (m0 - m1);
+      if (v > mejor) { mejor = v; T = t; }
+    }
+    return T;
+  }
+  function umbral(g, T) { const b = new Uint8Array(g.length); for (let i = 0; i < g.length; i++) b[i] = g[i] > T ? 1 : 0; return b; }
+  // ---------- Filtros ----------
+  function convolucion(g, w, h, k, kw, kh) { // correlación con k (kw x kh), bordes repetidos
+    const out = new Float32Array(w * h), rx = kw >> 1, ry = kh >> 1;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let s = 0;
+      for (let j = 0; j < kh; j++) {
+        const yy = Math.min(h - 1, Math.max(0, y + j - ry));
+        for (let i = 0; i < kw; i++) {
+          const xx = Math.min(w - 1, Math.max(0, x + i - rx));
+          s += k[j * kw + i] * g[yy * w + xx];
+        }
+      }
+      out[y * w + x] = s;
+    }
+    return out;
+  }
+  function nucleoGauss(sigma) { // 1D, radio ceil(3 sigma), suma 1
+    const r = Math.max(1, Math.ceil(3 * sigma)), k = new Float32Array(2 * r + 1);
+    let s = 0; for (let i = -r; i <= r; i++) { k[i + r] = Math.exp(-i * i / (2 * sigma * sigma)); s += k[i + r]; }
+    for (let i = 0; i < k.length; i++) k[i] /= s;
+    return k;
+  }
+  function gauss(g, w, h, sigma) { // separable
+    if (sigma <= 0) return Float32Array.from(g);
+    const k = nucleoGauss(sigma);
+    return convolucion(convolucion(g, w, h, k, k.length, 1), w, h, k, 1, k.length);
+  }
+  const SOBEL_X = [-1, 0, 1, -2, 0, 2, -1, 0, 1], SOBEL_Y = [-1, -2, -1, 0, 0, 0, 1, 2, 1];
+  function sobel(g, w, h) {
+    const gx = convolucion(g, w, h, SOBEL_X, 3, 3), gy = convolucion(g, w, h, SOBEL_Y, 3, 3), mag = new Float32Array(w * h);
+    for (let i = 0; i < w * h; i++) mag[i] = Math.hypot(gx[i], gy[i]);
+    return { gx, gy, mag };
+  }
+  // ---------- Morfología (elemento cuadrado de lado 2r+1) y componentes conexas ----------
+  function erosion(b, w, h, r) {
+    const out = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let v = 1;
+      for (let j = -r; j <= r && v; j++) for (let i = -r; i <= r; i++) {
+        const xx = x + i, yy = y + j;
+        if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue; // fuera de la imagen no cuenta
+        if (!b[yy * w + xx]) { v = 0; break; }
+      }
+      out[y * w + x] = v;
+    }
+    return out;
+  }
+  function dilatacion(b, w, h, r) {
+    const out = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let v = 0;
+      for (let j = -r; j <= r && !v; j++) for (let i = -r; i <= r; i++) {
+        const xx = x + i, yy = y + j;
+        if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+        if (b[yy * w + xx]) { v = 1; break; }
+      }
+      out[y * w + x] = v;
+    }
+    return out;
+  }
+  const apertura = (b, w, h, r) => dilatacion(erosion(b, w, h, r), w, h, r);
+  const cierre = (b, w, h, r) => erosion(dilatacion(b, w, h, r), w, h, r);
+  // componentes(b, w, h, minArea) -> {etiquetas (Int32Array, 0 = fondo), n, regiones:[{id, area, x0, y0, x1, y1, cx, cy}]}
+  // 8-conectividad; las regiones de área < minArea se descartan (su etiqueta queda en 0).
+  function componentes(b, w, h, minArea) {
+    minArea = minArea || 0;
+    const et = new Int32Array(w * h), regiones = [], cola = new Int32Array(w * h);
+    let n = 0;
+    for (let s = 0; s < w * h; s++) {
+      if (!b[s] || et[s]) continue;
+      const id = ++n; let ini = 0, fin = 0; cola[fin++] = s; et[s] = id;
+      let area = 0, sx = 0, sy = 0, x0 = w, y0 = h, x1 = 0, y1 = 0;
+      while (ini < fin) {
+        const i = cola[ini++], x = i % w, y = (i - x) / w;
+        area++; sx += x; sy += y; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+          const j = yy * w + xx; if (b[j] && !et[j]) { et[j] = id; cola[fin++] = j; }
+        }
+      }
+      regiones.push({ id, area, x0, y0, x1, y1, cx: sx / area, cy: sy / area, pix: cola.slice(0, fin) });
+    }
+    const buenas = [];
+    for (const r of regiones) {
+      if (r.area < minArea) { for (const i of r.pix) et[i] = 0; continue; }
+      delete r.pix; buenas.push(r);
+    }
+    return { etiquetas: et, n: buenas.length, regiones: buenas };
+  }
+  // ---------- Fuente de cuadros: la cámara del lector o el video de muestra ----------
+  // En el navegador: const f = fuente(lienzoOculto320x240); f.usarCamara().catch(() => aviso); f.cuadro() -> ImageData-like
+  // La cámara se pide SOLO al pulsar un botón; si falla o el lector no quiere, sigue el video de muestra.
+  // Ninguna imagen sale del equipo: no hay fetch ni envío; el stream se detiene con f.detener().
+  function fuente(lienzo) {
+    let video = null, flujo = null, k = 0;
+    const ctx = lienzo.getContext("2d", { willReadFrequently: true });
+    return {
+      get enVivo() { return !!flujo; },
+      async usarCamara() {
+        flujo = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 }, audio: false });
+        video = document.createElement("video"); video.muted = true; video.playsInline = true;
+        video.srcObject = flujo; await video.play();
+      },
+      detener() { if (flujo) flujo.getTracks().forEach(t => t.stop()); flujo = null; video = null; },
+      cuadro() { // devuelve {ancho, alto, datos}
+        if (flujo && video && video.videoWidth) {
+          const vw = video.videoWidth, vh = video.videoHeight, esc = Math.max(ANCHO / vw, ALTO / vh);
+          const sw = ANCHO / esc, sh = ALTO / esc;
+          ctx.drawImage(video, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, ANCHO, ALTO);
+          const id = ctx.getImageData(0, 0, ANCHO, ALTO);
+          return { ancho: ANCHO, alto: ALTO, datos: id.data };
+        }
+        const img = mesa({ cuadro: k }); k = (k + 1) % CUADROS; return img;
+      },
+      irA(c) { k = ((c % CUADROS) + CUADROS) % CUADROS; },
+    };
+  }
+// Piezas de segmentación del cap. 7 (se copian dentro de la IIFE de cada laboratorio).
+// Convenciones del núcleo: gris Float32Array, binarias Uint8Array 0/1, imagen {ancho, alto, datos RGBA}.
+
+// ---------- Transformada de distancia euclídea exacta (Felzenszwalb y Huttenlocher) ----------
+// b: binaria (1 = primer plano). Devuelve la distancia de cada píxel de primer plano al píxel de fondo más cercano.
+function distancia(b, w, h) {
+  const INF = 1e12, f = new Float64Array(Math.max(w, h)), d = new Float64Array(Math.max(w, h));
+  const v = new Int32Array(Math.max(w, h)), z = new Float64Array(Math.max(w, h) + 1);
+  const g = new Float64Array(w * h);
+  for (let i = 0; i < w * h; i++) g[i] = b[i] ? INF : 0;
+  function parabolas(n) {
+    let k = 0; v[0] = 0; z[0] = -INF; z[1] = INF;
+    for (let q = 1; q < n; q++) {
+      let s;
+      while (true) {
+        const p = v[k];
+        s = ((f[q] + q * q) - (f[p] + p * p)) / (2 * q - 2 * p);
+        if (s <= z[k] && k > 0) k--; else break;
+      }
+      if (s <= z[k]) { v[k] = q; continue; }
+      k++; v[k] = q; z[k] = s; z[k + 1] = INF;
+    }
+    k = 0;
+    for (let q = 0; q < n; q++) {
+      while (z[k + 1] < q) k++;
+      d[q] = (q - v[k]) * (q - v[k]) + f[v[k]];
+    }
+  }
+  for (let x = 0; x < w; x++) { for (let y = 0; y < h; y++) f[y] = g[y * w + x]; parabolas(h); for (let y = 0; y < h; y++) g[y * w + x] = d[y]; }
+  for (let y = 0; y < h; y++) { for (let x = 0; x < w; x++) f[x] = g[y * w + x]; parabolas(w); for (let x = 0; x < w; x++) g[y * w + x] = d[x]; }
+  const out = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) out[i] = b[i] ? Math.sqrt(g[i]) : 0;
+  return out;
+}
+
+// Rellena los agujeros de una binaria (lo que no se alcanza desde el borde por el fondo).
+function rellenar(b, w, h) {
+  const fuera = new Uint8Array(w * h), pila = [];
+  const poner = (x, y) => { const i = y * w + x; if (!b[i] && !fuera[i]) { fuera[i] = 1; pila.push(i); } };
+  for (let x = 0; x < w; x++) { poner(x, 0); poner(x, h - 1); }
+  for (let y = 0; y < h; y++) { poner(0, y); poner(w - 1, y); }
+  while (pila.length) {
+    const i = pila.pop(), x = i % w, y = (i - x) / w;
+    if (x > 0) poner(x - 1, y); if (x < w - 1) poner(x + 1, y); if (y > 0) poner(x, y - 1); if (y < h - 1) poner(x, y + 1);
+  }
+  const out = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) out[i] = fuera[i] ? 0 : 1;
+  return out;
+}
+// ---------- Watershed con marcadores (inundación por prioridad, Meyer 1991) ----------
+// paisaje: Float32Array (la altura; se inunda de menor a mayor). marcas: Int32Array (0 = sin etiqueta, k > 0 = marcador k).
+// mascara: Uint8Array, solo se inunda donde vale 1. Devuelve etiquetas; las líneas de cuenca (donde se encuentran dos
+// cuencas) quedan en -1.
+function watershed(paisaje, marcas, mascara, w, h) {
+  const et = Int32Array.from(marcas), n = w * h;
+  // cola de prioridad con montículo binario por (altura, orden de llegada)
+  const hp = [], pri = [], ord = []; let cuenta = 0;
+  function empujar(i, p) {
+    hp.push(i); pri.push(p); ord.push(cuenta++);
+    let k = hp.length - 1;
+    while (k > 0) {
+      const padre = (k - 1) >> 1;
+      if (pri[padre] < pri[k] || (pri[padre] === pri[k] && ord[padre] < ord[k])) break;
+      [hp[k], hp[padre]] = [hp[padre], hp[k]]; [pri[k], pri[padre]] = [pri[padre], pri[k]]; [ord[k], ord[padre]] = [ord[padre], ord[k]];
+      k = padre;
+    }
+  }
+  function sacar() {
+    const i = hp[0], ult = hp.length - 1;
+    hp[0] = hp[ult]; pri[0] = pri[ult]; ord[0] = ord[ult]; hp.pop(); pri.pop(); ord.pop();
+    let k = 0;
+    while (true) {
+      let m = k; const a = 2 * k + 1, b = a + 1;
+      const menor = (p, q) => pri[p] < pri[q] || (pri[p] === pri[q] && ord[p] < ord[q]);
+      if (a < hp.length && menor(a, m)) m = a;
+      if (b < hp.length && menor(b, m)) m = b;
+      if (m === k) break;
+      [hp[k], hp[m]] = [hp[m], hp[k]]; [pri[k], pri[m]] = [pri[m], pri[k]]; [ord[k], ord[m]] = [ord[m], ord[k]];
+      k = m;
+    }
+    return i;
+  }
+  const vec = [-1, 1, -w, w];
+  const dentro = (i, j) => { // vecino 4-conexo sin dar la vuelta
+    if (j < 0 || j >= n) return false;
+    return Math.abs((i % w) - (j % w)) <= 1;
+  };
+  const enCola = new Uint8Array(n);
+  for (let i = 0; i < n; i++) if (et[i] > 0) for (const o of vec) {
+    const j = i + o; if (dentro(i, j) && mascara[j] && et[j] === 0 && !enCola[j]) { enCola[j] = 1; empujar(j, paisaje[j]); }
+  }
+  while (hp.length) {
+    const i = sacar();
+    let lab = 0, choque = false;
+    for (const o of vec) {
+      const j = i + o; if (!dentro(i, j)) continue;
+      const e = et[j]; if (e > 0) { if (lab === 0) lab = e; else if (lab !== e) choque = true; }
+    }
+    et[i] = choque ? -1 : lab;
+    if (!choque && lab > 0) for (const o of vec) {
+      const j = i + o; if (dentro(i, j) && mascara[j] && et[j] === 0 && !enCola[j]) { enCola[j] = 1; empujar(j, paisaje[j]); }
+    }
+  }
+  return et;
+}
+  const cssVar = n => getComputedStyle(raiz).getPropertyValue(n).trim() || "#888";
+  function f(x, d) { // coma decimal, punto de miles, signo menos tipográfico
+    if (d === undefined) d = 2;
+    const s = Math.abs(x).toFixed(d).split(".");
+    s[0] = s[0].replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+    return (x < 0 && Number(Math.abs(x).toFixed(d)) !== 0 ? "−" : "") + s.join(",");
+  }
+  function pintar(canvas, datos, w, h) { canvas.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(datos), w, h), 0, 0); }
+  function aviso(t) { $("out").innerHTML = "<span>" + t + "</span>"; }
+  // Mapa de grises (0..255 o binaria 0/1) a RGBA con un color opcional para los 1 de una máscara.
+  function mascaraRGBA(b, w, h, color) {
+    const o = new Uint8ClampedArray(w * h * 4), c = color || [255, 255, 255];
+    for (let i = 0; i < w * h; i++) { const v = b[i] ? 1 : 0; o[4 * i] = v * c[0]; o[4 * i + 1] = v * c[1]; o[4 * i + 2] = v * c[2]; o[4 * i + 3] = 255; }
+    return o;
+  }
+  function colorRGB(css) { // "#rrggbb" o "rgb(r, g, b)" -> [r, g, b]
+    let m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(css);
+    if (m) return [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)];
+    m = /(\d+)[ ,]+(\d+)[ ,]+(\d+)/.exec(css);
+    return m ? [+m[1], +m[2], +m[3]] : [128, 128, 128];
+  }
+  // La fuente de cuadros del curso: la mesa fija, el video de muestra o la cámara del lector (solo al pulsar el botón).
+  // Ninguna imagen sale del equipo: no hay fetch ni envíos. Devuelve {cambioImagen, repintar, estado}.
+  function crearFuente(o) {
+    const pref = o.pref, sel = $(pref + "modo"), bCam = $(pref + "cam"), bPausa = $(pref + "pausa");
+    const oculto = document.createElement("canvas"); oculto.width = ANCHO; oculto.height = ALTO;
+    const fte = fuente(oculto);
+    let enCamara = false, pausa = false, kv = 0, ultimo = null, sucio = true, tUlt = 0, visible = true, nota = "";
+    if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) pausa = true;
+    function etPausa() { bPausa.textContent = pausa ? "Reanudar" : "Pausa"; bPausa.setAttribute("aria-pressed", pausa ? "true" : "false"); }
+    function obtener() {
+      if (enCamara) return { img: fte.cuadro(), camara: true, cuadro: null };
+      if (o.extra && o.extra[sel.value]) return { img: o.extra[sel.value](), camara: false, cuadro: null };
+      if (sel.value === "video") return { img: mesa(Object.assign({}, o.mesaOp(), { cuadro: kv })), camara: false, cuadro: kv };
+      return { img: mesa(o.mesaOp()), camara: false, cuadro: null };
+    }
+    const estado = () => ({ camara: enCamara, modo: enCamara ? "camara" : sel.value, cuadro: ultimo ? ultimo.cuadro : null, nota });
+    function animada() { return enCamara || sel.value === "video"; }
+    function bucle(t) {
+      requestAnimationFrame(bucle);
+      if (document.hidden || !visible) return;
+      if (t - tUlt < 1000 / (o.fps || 15)) return;
+      if (animada() && !pausa) { if (!enCamara && ultimo) kv = (kv + 1) % CUADROS; ultimo = null; sucio = true; }
+      if (sucio) { if (!ultimo) ultimo = obtener(); sucio = false; tUlt = t; o.procesar(ultimo, estado()); }
+    }
+    if (window.IntersectionObserver) new IntersectionObserver(es => { visible = es[0].isIntersecting; }).observe(raiz);
+    sel.addEventListener("change", () => { nota = ""; ultimo = null; sucio = true; bPausa.disabled = !animada(); });
+    bPausa.addEventListener("click", () => { pausa = !pausa; etPausa(); });
+    bCam.addEventListener("click", () => {
+      if (enCamara) { fte.detener(); enCamara = false; bCam.textContent = "Usar mi cámara"; nota = "Cámara detenida: vuelve la fuente de muestra."; ultimo = null; sucio = true; bPausa.disabled = !animada(); return; }
+      if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) { nota = "Este lector no ofrece cámara al navegador: sigue la fuente de muestra."; ultimo = null; sucio = true; return; }
+      bCam.disabled = true;
+      fte.usarCamara().then(() => { enCamara = true; bCam.textContent = "Detener la cámara"; nota = "Cámara en vivo: ningún cuadro sale de tu equipo."; bPausa.disabled = false; })
+        .catch(e => { nota = "No se pudo abrir la cámara (" + ((e && e.name) || "error") + "): sigue la fuente de muestra."; })
+        .then(() => { bCam.disabled = false; ultimo = null; sucio = true; });
+    });
+    window.addEventListener("pagehide", () => fte.detener());
+    etPausa(); bPausa.disabled = !animada();
+    setTimeout(() => requestAnimationFrame(bucle), 0);
+    return { cambioImagen() { ultimo = null; sucio = true; }, repintar() { sucio = true; }, estado,
+      pausar() { if (!pausa) { pausa = true; etPausa(); } }, actual() { return ultimo; }, enPausa() { return pausa; } };
+  }
+
+  const W = ANCHO, H = ALTO, N = W * H;
+  let manuales = [];          // marcadores del lector: [{x, y}]
+  let ultimoFr = null, ultimoEst = null;
+  const PALETA = [[230, 80, 80], [70, 150, 235], [240, 190, 50], [90, 190, 110], [180, 100, 220], [60, 200, 200], [240, 130, 40], [200, 90, 160]];
+
+  function discoVerdad(o) { const t = new Uint8Array(N); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (Math.hypot(x + 0.5 - o.x, y + 0.5 - o.y) <= o.r) t[y * W + x] = 1; return t; }
+  const VERD = {}; for (const o of ESCENA) if (o.tipo !== "ficha") VERD[o.id] = discoVerdad(o);
+
+  function procesar(fr, est) {
+    ultimoFr = fr; ultimoEst = est;
+    const img = fr.img, d = img.datos, g = gris(img), dmin = +$("d").value; $("d-o").textContent = f(dmin, 1);
+    const T = otsu(histograma(g)), b = apertura(umbral(g, T), W, H, 1);
+    const soloOtsu = componentes(b, W, H, 30).n;
+    const llena = rellenar(b, W, H), dist = distancia(llena, W, H);
+    let dmax = 0; for (let i = 0; i < N; i++) if (dist[i] > dmax) dmax = dist[i];
+    const manual = $("marc").value === "manual";
+    // marcadores
+    const marcas = new Int32Array(N); let nMarc = 0;
+    if (!manual) {
+      const m = new Uint8Array(N); for (let i = 0; i < N; i++) m[i] = dist[i] > dmin ? 1 : 0;
+      const c = componentes(m, W, H, 1); nMarc = c.n; for (let i = 0; i < N; i++) marcas[i] = c.etiquetas[i];
+      // la etiqueta de componentes puede saltar si se descartó alguna: se renumera
+    } else {
+      manuales.forEach((p, k) => {
+        for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+          const x = p.x + dx, y = p.y + dy; if (x < 0 || y < 0 || x >= W || y >= H || dx * dx + dy * dy > 5) continue;
+          if (llena[y * W + x]) marcas[y * W + x] = k + 1;
+        }
+      });
+      nMarc = manuales.length;
+    }
+    // paisaje
+    const grad = $("pais").value === "grad";
+    let paisaje;
+    if (grad) paisaje = sobel(gauss(g, W, H, 1), W, H).mag; else { paisaje = new Float32Array(N); for (let i = 0; i < N; i++) paisaje[i] = -dist[i]; }
+    const t0 = performance.now();
+    const et = watershed(paisaje, marcas, llena, W, H);
+    const ms = performance.now() - t0;
+    // regiones
+    const area = new Map(); let lineas = 0;
+    for (let i = 0; i < N; i++) { const e = et[i]; if (e > 0) area.set(e, (area.get(e) || 0) + 1); else if (e < 0) lineas++; }
+    // dibujo izquierdo
+    const a = new Uint8ClampedArray(N * 4), mostrarLin = $("lin").checked;
+    for (let i = 0; i < N; i++) {
+      const e = et[i], v = 0.55;
+      let r = d[4 * i] * v, gg = d[4 * i + 1] * v, bb = d[4 * i + 2] * v;
+      if (e > 0) { const c = PALETA[(e - 1) % PALETA.length]; r = r * 0.45 + c[0] * 0.55; gg = gg * 0.45 + c[1] * 0.55; bb = bb * 0.45 + c[2] * 0.55; }
+      else if (e < 0 && mostrarLin) { r = gg = bb = 255; }
+      a[4 * i] = r; a[4 * i + 1] = gg; a[4 * i + 2] = bb; a[4 * i + 3] = 255;
+    }
+    pintar($("img"), a, W, H);
+    const cx = $("img").getContext("2d"); cx.fillStyle = cssVar("--accent"); cx.strokeStyle = "#fff"; cx.lineWidth = 1;
+    if (manual) manuales.forEach(p => { cx.beginPath(); cx.arc(p.x + 0.5, p.y + 0.5, 3, 0, 7); cx.fill(); cx.stroke(); });
+    else { const m = new Uint8Array(N); for (let i = 0; i < N; i++) m[i] = marcas[i] > 0 ? 1 : 0; const c = componentes(m, W, H, 1); c.regiones.forEach(r => { cx.beginPath(); cx.arc(r.cx + 0.5, r.cy + 0.5, 2.5, 0, 7); cx.fill(); cx.stroke(); }); }
+    // dibujo derecho
+    const p2 = new Uint8ClampedArray(N * 4), acento = colorRGB(cssVar("--accent"));
+    if (!grad) for (let i = 0; i < N; i++) {
+      const v = dmax > 0 ? 255 * Math.pow(dist[i] / dmax, 0.6) : 0, sel = !manual && dist[i] > dmin;
+      p2[4 * i] = sel ? acento[0] : v; p2[4 * i + 1] = sel ? acento[1] : v; p2[4 * i + 2] = sel ? acento[2] : v; p2[4 * i + 3] = 255;
+    } else { let mx = 1; for (let i = 0; i < N; i++) if (paisaje[i] > mx) mx = paisaje[i]; for (let i = 0; i < N; i++) { const v = 255 * Math.min(1, paisaje[i] / (0.6 * mx)); p2[4 * i] = p2[4 * i + 1] = p2[4 * i + 2] = v; p2[4 * i + 3] = 255; } }
+    pintar($("mapa"), p2, W, H);
+    $("cap2").textContent = grad ? "El paisaje: el gradiente de la imagen (más claro, un borde más fuerte). Las cuencas se llenan hasta las crestas." : manual ? "El paisaje: más claro, más lejos del borde. Tus marcadores están en la imagen de la izquierda." : "El paisaje: más claro, más lejos del borde. Resaltado, lo que supera la distancia mínima: los marcadores.";
+    // lectura
+    const origen = est.camara ? "cámara en vivo" : est.modo === "video" ? "cuadro " + est.cuadro + " del video" : "la mesa fija";
+    let t = "Fuente: " + origen + (est.nota ? ". " + est.nota : "") + "<br>Otsu T = " + T + ": solo con umbral y apertura hay <b>" + soloOtsu + " regiones</b> · marcadores: " + nMarc + " · regiones tras el watershed: <b>" + area.size + "</b> · líneas de cuenca: " + lineas + " px · " + f(ms, 0) + " ms";
+    if (!est.camara && img.objetos) {
+      const partes = []; let suma = 0, cuenta = 0;
+      for (const o of img.objetos) {
+        if (!VERD[o.id] || (o.tipo === "ficha")) continue;
+        const e = et[Math.round(o.y) * W + Math.round(o.x)]; let iou = 0;
+        if (e > 0) { let inter = 0, uni = 0; const gt = VERD[o.id]; for (let i = 0; i < N; i++) { const p = et[i] === e, q = gt[i] === 1; if (p && q) inter++; if (p || q) uni++; } iou = uni ? inter / uni : 0; }
+        partes.push(o.id + " " + f(iou, 2)); suma += iou; cuenta++;
+      }
+      const e4 = et[Math.round(ESCENA[3].y) * W + Math.round(ESCENA[3].x)], e5 = et[Math.round(ESCENA[4].y) * W + Math.round(ESCENA[4].x)];
+      const sep = e4 > 0 && e5 > 0 && e4 !== e5;
+      t += "<br>M4 y M5: " + (sep ? "<b>separadas</b>" : e4 > 0 && e4 === e5 ? "<b>unidas en una sola región</b>" : "alguna se perdió") + " · IoU de cada objeto con la escena verdadera: " + partes.join(" · ") + " (promedio " + f(suma / cuenta, 2) + ")";
+      t += area.size === 7 && sep ? ". Las 6 monedas y la taza quedan separadas." : ". Lo correcto son 7 regiones (6 monedas y la taza) con M4 y M5 separadas.";
+    }
+    aviso(t);
+  }
+  const fte = crearFuente({ pref: "", mesaOp: () => ({}), procesar });
+  ["d"].forEach(k => $(k).addEventListener("input", () => fte.repintar()));
+  ["marc", "pais", "lin"].forEach(k => $(k).addEventListener("change", () => fte.repintar()));
+  $("sem").addEventListener("click", () => {
+    if (!ultimoFr) return;
+    const img = ultimoFr.img, g = gris(img), b = apertura(umbral(g, otsu(histograma(g))), W, H, 1), dist = distancia(rellenar(b, W, H), W, H), m = new Uint8Array(N);
+    for (let i = 0; i < N; i++) m[i] = dist[i] > +$("d").value ? 1 : 0;
+    manuales = componentes(m, W, H, 1).regiones.map(r => ({ x: Math.round(r.cx), y: Math.round(r.cy) }));
+    $("marc").value = "manual"; fte.pausar(); fte.repintar();
+  });
+  $("lim").addEventListener("click", () => { manuales = []; fte.repintar(); });
+  $("img").addEventListener("click", e => {
+    if ($("marc").value !== "manual") return;
+    const r = $("img").getBoundingClientRect(), x = Math.floor((e.clientX - r.left) * W / r.width), y = Math.floor((e.clientY - r.top) * H / r.height);
+    const k = manuales.findIndex(p => Math.hypot(p.x - x, p.y - y) <= 5);
+    if (k >= 0) manuales.splice(k, 1); else manuales.push({ x, y });
+    fte.pausar(); fte.repintar();
+  });
+})();
+</script>
+<script>
+(function () {
+  const raiz = document.querySelector('[id="07-lab-2"]');
+  const $ = id => raiz.querySelector("#v72-" + id);
+  const ANCHO = 320, ALTO = 240;
+  // ---------- Azar con semilla (mulberry32, el mismo de los demás cursos) ----------
+  function azar(semilla) {
+    let a = semilla >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function normal(rnd) { // Box-Muller
+    const u = Math.max(rnd(), 1e-12), v = rnd();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+  }
+  // ---------- La mesa del curso ----------
+  const COLOR = {
+    plateada: [196, 198, 204], dorada: [212, 172, 82],
+    roja: [196, 48, 52], azul: [44, 88, 196], verde: [40, 140, 70],
+    taza: [232, 232, 226], cafe: [78, 50, 34],
+  };
+  // Escena fija (caps. 1, 2, 7 y 8). r en px (= mm). M4 y M5 se tocan: el umbral las une en una sola mancha.
+  const ESCENA = [
+    { id: "M1", tipo: "moneda", color: "plateada", x: 60, y: 55, r: 13 },
+    { id: "M2", tipo: "moneda", color: "dorada", x: 112, y: 48, r: 12 },
+    { id: "M3", tipo: "moneda", color: "plateada", x: 78, y: 112, r: 13 },
+    { id: "M4", tipo: "moneda", color: "plateada", x: 150, y: 178, r: 12 },
+    { id: "M5", tipo: "moneda", color: "dorada", x: 173, y: 182, r: 13 },
+    { id: "M6", tipo: "moneda", color: "plateada", x: 262, y: 200, r: 12 },
+    { id: "roja", tipo: "ficha", color: "roja", x: 245, y: 42, r: 10 },
+    { id: "azul", tipo: "ficha", color: "azul", x: 290, y: 118, r: 10 },
+    { id: "verde", tipo: "ficha", color: "verde", x: 36, y: 196, r: 10 },
+    { id: "taza", tipo: "taza", color: "taza", x: 196, y: 92, r: 36, rIn: 27 },
+  ];
+  // Video de muestra (caps. 9 a 11): 10 s a 15 cuadros/s = 150 cuadros; las monedas y la taza quedan quietas,
+  // las tres fichas se deslizan en línea recta. Línea de conteo vertical en x = 160.
+  const FPS = 15, CUADROS = 150, LINEA_X = 160;
+  const TRAYECTOS = {
+    roja: { x0: -15, y0: 140, x1: 335, y1: 140, t0: 1.0, t1: 8.0 },   // izquierda -> derecha
+    azul: { x0: 335, y0: 152, x1: -15, y1: 152, t0: 1.5, t1: 8.5 },   // derecha -> izquierda
+    verde: { x0: -15, y0: 228, x1: 335, y1: 228, t0: 0.5, t1: 7.0 },  // izquierda -> derecha
+  };
+  function objetosEn(t) { // t en segundos; t = null da la escena fija
+    if (t == null) return ESCENA.map(o => Object.assign({}, o));
+    const out = [];
+    for (const o of ESCENA) {
+      const tr = TRAYECTOS[o.id];
+      if (!tr) { out.push(Object.assign({}, o)); continue; }
+      const u = Math.min(1, Math.max(0, (t - tr.t0) / (tr.t1 - tr.t0)));
+      out.push(Object.assign({}, o, { x: tr.x0 + (tr.x1 - tr.x0) * u, y: tr.y0 + (tr.y1 - tr.y0) * u }));
+    }
+    return out;
+  }
+  // mesa({t, cuadro, luz, fondo, ruido, semilla}) -> {ancho, alto, datos (RGBA), objetos}
+  // fondo: "pano" (paño oscuro, por omisión) o "madera" (clara, con vetas). luz multiplica todo (1 = normal).
+  function mesa(op) {
+    op = op || {};
+    const cuadro = op.cuadro != null ? op.cuadro : null;
+    const t = cuadro != null ? cuadro / FPS : (op.t != null ? op.t : null);
+    const luz = op.luz != null ? op.luz : 1, fondo = op.fondo || "pano";
+    const sigma = op.ruido != null ? op.ruido : 4;
+    const rnd = azar(op.semilla != null ? op.semilla : (cuadro != null ? 1000 + cuadro : 42));
+    const objs = objetosEn(t);
+    const datos = new Uint8ClampedArray(ANCHO * ALTO * 4);
+    for (let y = 0; y < ALTO; y++) for (let x = 0; x < ANCHO; x++) {
+      const px = x + 0.5, py = y + 0.5;
+      const dc = Math.hypot(px - 160, py - 120) / 200;
+      let c;
+      if (fondo === "madera") {
+        const veta = 10 * Math.sin(py * 0.23 + 3 * Math.sin(px * 0.021)) + 6 * Math.sin(py * 0.071);
+        const k = 1 - 0.18 * dc * dc;
+        c = [(186 + veta) * k, (146 + veta * 0.8) * k, (102 + veta * 0.5) * k];
+      } else {
+        const k = 1 + 0.25 * (1 - dc * dc);
+        c = [38 * k, 46 * k, 58 * k];
+      }
+      for (const o of objs) {
+        const d = Math.hypot(px - o.x, py - o.y);
+        const cob = Math.min(1, Math.max(0, o.r - d + 0.5));
+        if (cob <= 0) continue;
+        let col = COLOR[o.color];
+        if (o.tipo === "taza") {
+          const cin = Math.min(1, Math.max(0, o.rIn - d + 0.5));
+          col = col.map((v, i) => v * (1 - cin) + COLOR.cafe[i] * cin);
+        }
+        const sh = 1 - 0.15 * (d / o.r) * (d / o.r);
+        for (let i = 0; i < 3; i++) c[i] = c[i] * (1 - cob) + col[i] * sh * cob;
+      }
+      const j = 4 * (y * ANCHO + x);
+      for (let i = 0; i < 3; i++) datos[j + i] = Math.round(c[i] * luz + sigma * normal(rnd));
+      datos[j + 3] = 255;
+    }
+    return { ancho: ANCHO, alto: ALTO, datos, objetos: objs };
+  }
+  // ---------- Color e histogramas ----------
+  function gris(img) {
+    const n = img.ancho * img.alto, g = new Float32Array(n), d = img.datos;
+    for (let i = 0; i < n; i++) g[i] = 0.299 * d[4 * i] + 0.587 * d[4 * i + 1] + 0.114 * d[4 * i + 2];
+    return g;
+  }
+  // ---------- Fuente de cuadros: la cámara del lector o el video de muestra ----------
+  // En el navegador: const f = fuente(lienzoOculto320x240); f.usarCamara().catch(() => aviso); f.cuadro() -> ImageData-like
+  // La cámara se pide SOLO al pulsar un botón; si falla o el lector no quiere, sigue el video de muestra.
+  // Ninguna imagen sale del equipo: no hay fetch ni envío; el stream se detiene con f.detener().
+  function fuente(lienzo) {
+    let video = null, flujo = null, k = 0;
+    const ctx = lienzo.getContext("2d", { willReadFrequently: true });
+    return {
+      get enVivo() { return !!flujo; },
+      async usarCamara() {
+        flujo = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 }, audio: false });
+        video = document.createElement("video"); video.muted = true; video.playsInline = true;
+        video.srcObject = flujo; await video.play();
+      },
+      detener() { if (flujo) flujo.getTracks().forEach(t => t.stop()); flujo = null; video = null; },
+      cuadro() { // devuelve {ancho, alto, datos}
+        if (flujo && video && video.videoWidth) {
+          const vw = video.videoWidth, vh = video.videoHeight, esc = Math.max(ANCHO / vw, ALTO / vh);
+          const sw = ANCHO / esc, sh = ALTO / esc;
+          ctx.drawImage(video, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, ANCHO, ALTO);
+          const id = ctx.getImageData(0, 0, ANCHO, ALTO);
+          return { ancho: ANCHO, alto: ALTO, datos: id.data };
+        }
+        const img = mesa({ cuadro: k }); k = (k + 1) % CUADROS; return img;
+      },
+      irA(c) { k = ((c % CUADROS) + CUADROS) % CUADROS; },
+    };
+  }
+// ---------- GrabCut (Rother, Kolmogorov y Blake, 2004) ----------
+// datos: RGBA de w x h. estado: Uint8Array con 0 = fondo seguro, 1 = objeto seguro, 2 = fondo probable, 3 = objeto probable.
+// Cada vuelta: ajusta una mezcla de K gaussianas de color al objeto y otra al fondo, arma el grafo (términos de dato
+// por píxel y términos de suavidad entre vecinos) y lo corta con flujo máximo (Dinic).
+const GC_K = 5;
+function gmmAjustar(col, idx, K) { // col: Float32Array de n x 3, idx: lista de píxeles; devuelve la mezcla y la asignación
+  const m = idx.length, cent = [], asig = new Int32Array(m);
+  // k-means con inicio por el más lejano (determinista)
+  cent.push(Array.from(col.subarray(3 * idx[0], 3 * idx[0] + 3)));
+  const dmin = new Float64Array(m).fill(1e18);
+  for (let k = 1; k < K; k++) {
+    let mejor = 0, dm = -1;
+    for (let p = 0; p < m; p++) {
+      const c = cent[k - 1], j = 3 * idx[p], d = (col[j] - c[0]) ** 2 + (col[j + 1] - c[1]) ** 2 + (col[j + 2] - c[2]) ** 2;
+      if (d < dmin[p]) dmin[p] = d; if (dmin[p] > dm) { dm = dmin[p]; mejor = p; }
+    }
+    if (dm <= 0) break;
+    cent.push(Array.from(col.subarray(3 * idx[mejor], 3 * idx[mejor] + 3)));
+  }
+  const Kr = cent.length;
+  for (let it = 0; it < 8; it++) {
+    const s = cent.map(() => [0, 0, 0, 0]);
+    for (let p = 0; p < m; p++) {
+      const j = 3 * idx[p]; let b = 0, bd = 1e18;
+      for (let k = 0; k < Kr; k++) { const c = cent[k], d = (col[j] - c[0]) ** 2 + (col[j + 1] - c[1]) ** 2 + (col[j + 2] - c[2]) ** 2; if (d < bd) { bd = d; b = k; } }
+      asig[p] = b; s[b][0] += col[j]; s[b][1] += col[j + 1]; s[b][2] += col[j + 2]; s[b][3]++;
+    }
+    for (let k = 0; k < Kr; k++) if (s[k][3]) cent[k] = [s[k][0] / s[k][3], s[k][1] / s[k][3], s[k][2] / s[k][3]];
+  }
+  return { Kr, asig };
+}
+function gmmAprender(col, idx, asig, Kr) { // media, covarianza (con un piso de 0,01 como OpenCV) e inversa por componente
+  const comp = [];
+  for (let k = 0; k < Kr; k++) {
+    let n = 0; const mu = [0, 0, 0];
+    for (let p = 0; p < idx.length; p++) if (asig[p] === k) { const j = 3 * idx[p]; mu[0] += col[j]; mu[1] += col[j + 1]; mu[2] += col[j + 2]; n++; }
+    if (!n) continue;
+    mu[0] /= n; mu[1] /= n; mu[2] /= n;
+    const c = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+    for (let p = 0; p < idx.length; p++) if (asig[p] === k) {
+      const j = 3 * idx[p], d = [col[j] - mu[0], col[j + 1] - mu[1], col[j + 2] - mu[2]];
+      for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) c[3 * a + b] += d[a] * d[b];
+    }
+    for (let q = 0; q < 9; q++) c[q] /= n;
+    let det = c[0] * (c[4] * c[8] - c[5] * c[7]) - c[1] * (c[3] * c[8] - c[5] * c[6]) + c[2] * (c[3] * c[7] - c[4] * c[6]);
+    if (det <= 1e-6) { c[0] += 0.01; c[4] += 0.01; c[8] += 0.01; det = c[0] * (c[4] * c[8] - c[5] * c[7]) - c[1] * (c[3] * c[8] - c[5] * c[6]) + c[2] * (c[3] * c[7] - c[4] * c[6]); }
+    const inv = [
+      (c[4] * c[8] - c[5] * c[7]) / det, -(c[1] * c[8] - c[2] * c[7]) / det, (c[1] * c[5] - c[2] * c[4]) / det,
+      -(c[3] * c[8] - c[5] * c[6]) / det, (c[0] * c[8] - c[2] * c[6]) / det, -(c[0] * c[5] - c[2] * c[3]) / det,
+      (c[3] * c[7] - c[4] * c[6]) / det, -(c[0] * c[7] - c[1] * c[6]) / det, (c[0] * c[4] - c[1] * c[3]) / det];
+    comp.push({ pi: n / idx.length, mu, inv, det });
+  }
+  return comp;
+}
+function gmmProb(comp, r, g, b, solo) { // densidad de la mezcla en (r, g, b); con solo >= 0, la de ese componente
+  let s = 0, mejor = 0, mk = 0;
+  for (let k = 0; k < comp.length; k++) {
+    const c = comp[k], d0 = r - c.mu[0], d1 = g - c.mu[1], d2 = b - c.mu[2], i = c.inv;
+    const q = d0 * (i[0] * d0 + i[1] * d1 + i[2] * d2) + d1 * (i[3] * d0 + i[4] * d1 + i[5] * d2) + d2 * (i[6] * d0 + i[7] * d1 + i[8] * d2);
+    const p = c.pi / Math.sqrt(c.det) * Math.exp(-0.5 * q);
+    s += p; if (p > mejor) { mejor = p; mk = k; }
+  }
+  return solo === "k" ? mk : s;
+}
+function maxflow(n, ini, fin, cap, exc) { // Dinic; nodos 0..n-1 más fuente n y sumidero n+1; exc[i] > 0: fuente->i, < 0: i->sumidero
+  const S = n, Tt = n + 1, N = n + 2, E = ini.length * 2 + n;
+  const to = new Int32Array(2 * E), cp = new Float32Array(2 * E), sig = new Int32Array(2 * E), cab = new Int32Array(N).fill(-1);
+  let ne = 0;
+  function arista(u, v, c1, c2) { to[ne] = v; cp[ne] = c1; sig[ne] = cab[u]; cab[u] = ne++; to[ne] = u; cp[ne] = c2; sig[ne] = cab[v]; cab[v] = ne++; }
+  for (let e = 0; e < ini.length; e++) arista(ini[e], fin[e], cap[e], cap[e]);
+  for (let i = 0; i < n; i++) { if (exc[i] > 0) arista(S, i, exc[i], 0); else if (exc[i] < 0) arista(i, Tt, -exc[i], 0); }
+  const nivel = new Int32Array(N), actual = new Int32Array(N), cola = new Int32Array(N), pila = new Int32Array(N + 1), pe = new Int32Array(N + 1);
+  function bfs() {
+    nivel.fill(-1); nivel[S] = 0; let a = 0, b = 0; cola[b++] = S;
+    while (a < b) { const u = cola[a++]; for (let e = cab[u]; e >= 0; e = sig[e]) if (cp[e] > 1e-6 && nivel[to[e]] < 0) { nivel[to[e]] = nivel[u] + 1; cola[b++] = to[e]; } }
+    return nivel[Tt] >= 0;
+  }
+  let flujo = 0;
+  while (bfs()) {
+    for (let i = 0; i < N; i++) actual[i] = cab[i];
+    let sp = 0; pila[0] = S;
+    while (true) {
+      const u = pila[sp];
+      if (u === Tt) { // aumentar por el camino pe[0..sp-1]
+        let f = 1e18; for (let k = 0; k < sp; k++) if (cp[pe[k]] < f) f = cp[pe[k]];
+        for (let k = 0; k < sp; k++) { cp[pe[k]] -= f; cp[pe[k] ^ 1] += f; }
+        flujo += f;
+        let k = 0; while (k < sp && cp[pe[k]] > 1e-6) k++;
+        sp = k; continue;
+      }
+      let avanzo = false;
+      for (; actual[u] >= 0; actual[u] = sig[actual[u]]) {
+        const e = actual[u], v = to[e];
+        if (cp[e] > 1e-6 && nivel[v] === nivel[u] + 1) { pe[sp] = e; pila[++sp] = v; avanzo = true; break; }
+      }
+      if (!avanzo) { if (sp === 0) break; nivel[u] = -1; sp--; actual[pila[sp]] = sig[actual[pila[sp]]]; }
+    }
+  }
+  // lado de la fuente: alcanzable en el grafo residual
+  const lado = new Uint8Array(n); bfs(); for (let i = 0; i < n; i++) lado[i] = nivel[i] >= 0 ? 1 : 0;
+  return { lado, flujo };
+}
+function grabcut(datos, w, h, estado, vueltas, gamma) {
+  gamma = gamma || 50;
+  const n = w * h, col = new Float32Array(3 * n);
+  for (let i = 0; i < n; i++) { col[3 * i] = datos[4 * i]; col[3 * i + 1] = datos[4 * i + 1]; col[3 * i + 2] = datos[4 * i + 2]; }
+  // vecinos (8-conexos): derecha, abajo, abajo-derecha, abajo-izquierda
+  const DX = [1, 0, 1, -1], DY = [0, 1, 1, 1];
+  let suma = 0, cnt = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (let d = 0; d < 4; d++) {
+    const xx = x + DX[d], yy = y + DY[d]; if (xx < 0 || xx >= w || yy >= h) continue;
+    const i = y * w + x, j = yy * w + xx;
+    suma += (col[3 * i] - col[3 * j]) ** 2 + (col[3 * i + 1] - col[3 * j + 1]) ** 2 + (col[3 * i + 2] - col[3 * j + 2]) ** 2; cnt++;
+  }
+  const beta = 1 / (2 * suma / cnt + 1e-9);
+  const ini = [], fin = [], cap = [];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (let d = 0; d < 4; d++) {
+    const xx = x + DX[d], yy = y + DY[d]; if (xx < 0 || xx >= w || yy >= h) continue;
+    const i = y * w + x, j = yy * w + xx, dist = d < 2 ? 1 : Math.SQRT2;
+    const q = (col[3 * i] - col[3 * j]) ** 2 + (col[3 * i + 1] - col[3 * j + 1]) ** 2 + (col[3 * i + 2] - col[3 * j + 2]) ** 2;
+    ini.push(i); fin.push(j); cap.push(gamma * Math.exp(-beta * q) / dist);
+  }
+  const inI = Int32Array.from(ini), fnI = Int32Array.from(fin), cpF = Float32Array.from(cap);
+  const lambda = 9 * gamma;
+  let asig = new Int32Array(n), prevO, prevF;
+  for (let v = 0; v < vueltas; v++) {
+    const obj = [], fon = [];
+    for (let i = 0; i < n; i++) (estado[i] === 1 || estado[i] === 3 ? obj : fon).push(i);
+    if (!obj.length || !fon.length) break;
+    let cO, cF;
+    if (v === 0) {
+      const a = gmmAjustar(col, obj, GC_K), b = gmmAjustar(col, fon, GC_K);
+      obj.forEach((i, p) => asig[i] = a.asig[p]); fon.forEach((i, p) => asig[i] = b.asig[p]);
+      cO = gmmAprender(col, obj, a.asig, a.Kr); cF = gmmAprender(col, fon, b.asig, b.Kr);
+    } else { // reasigna cada píxel a su mejor componente y vuelve a aprender
+      const aO = new Int32Array(obj.length), aF = new Int32Array(fon.length);
+      obj.forEach((i, p) => aO[p] = gmmProb(prevO, col[3 * i], col[3 * i + 1], col[3 * i + 2], "k"));
+      fon.forEach((i, p) => aF[p] = gmmProb(prevF, col[3 * i], col[3 * i + 1], col[3 * i + 2], "k"));
+      cO = gmmAprender(col, obj, aO, prevO.length); cF = gmmAprender(col, fon, aF, prevF.length);
+    }
+    prevO = cO; prevF = cF;
+    const exc = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      if (estado[i] === 0) exc[i] = -lambda;
+      else if (estado[i] === 1) exc[i] = lambda;
+      else {
+        const r = col[3 * i], g = col[3 * i + 1], b = col[3 * i + 2];
+        const dF = -Math.log(gmmProb(cO, r, g, b) + 1e-12), dB = -Math.log(gmmProb(cF, r, g, b) + 1e-12);
+        exc[i] = dB - dF; // fuente->i vale dB; i->sumidero vale dF; solo cuenta la diferencia
+      }
+    }
+    const { lado } = maxflow(n, inI, fnI, cpF, exc);
+    for (let i = 0; i < n; i++) if (estado[i] >= 2) estado[i] = lado[i] ? 3 : 2;
+  }
+  return estado;
+}
+  const cssVar = n => getComputedStyle(raiz).getPropertyValue(n).trim() || "#888";
+  function f(x, d) { // coma decimal, punto de miles, signo menos tipográfico
+    if (d === undefined) d = 2;
+    const s = Math.abs(x).toFixed(d).split(".");
+    s[0] = s[0].replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+    return (x < 0 && Number(Math.abs(x).toFixed(d)) !== 0 ? "−" : "") + s.join(",");
+  }
+  function pintar(canvas, datos, w, h) { canvas.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(datos), w, h), 0, 0); }
+  function aviso(t) { $("out").innerHTML = "<span>" + t + "</span>"; }
+  // Mapa de grises (0..255 o binaria 0/1) a RGBA con un color opcional para los 1 de una máscara.
+  function mascaraRGBA(b, w, h, color) {
+    const o = new Uint8ClampedArray(w * h * 4), c = color || [255, 255, 255];
+    for (let i = 0; i < w * h; i++) { const v = b[i] ? 1 : 0; o[4 * i] = v * c[0]; o[4 * i + 1] = v * c[1]; o[4 * i + 2] = v * c[2]; o[4 * i + 3] = 255; }
+    return o;
+  }
+  function colorRGB(css) { // "#rrggbb" o "rgb(r, g, b)" -> [r, g, b]
+    let m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(css);
+    if (m) return [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)];
+    m = /(\d+)[ ,]+(\d+)[ ,]+(\d+)/.exec(css);
+    return m ? [+m[1], +m[2], +m[3]] : [128, 128, 128];
+  }
+  // La fuente de cuadros del curso: la mesa fija, el video de muestra o la cámara del lector (solo al pulsar el botón).
+  // Ninguna imagen sale del equipo: no hay fetch ni envíos. Devuelve {cambioImagen, repintar, estado}.
+  function crearFuente(o) {
+    const pref = o.pref, sel = $(pref + "modo"), bCam = $(pref + "cam"), bPausa = $(pref + "pausa");
+    const oculto = document.createElement("canvas"); oculto.width = ANCHO; oculto.height = ALTO;
+    const fte = fuente(oculto);
+    let enCamara = false, pausa = false, kv = 0, ultimo = null, sucio = true, tUlt = 0, visible = true, nota = "";
+    if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) pausa = true;
+    function etPausa() { bPausa.textContent = pausa ? "Reanudar" : "Pausa"; bPausa.setAttribute("aria-pressed", pausa ? "true" : "false"); }
+    function obtener() {
+      if (enCamara) return { img: fte.cuadro(), camara: true, cuadro: null };
+      if (o.extra && o.extra[sel.value]) return { img: o.extra[sel.value](), camara: false, cuadro: null };
+      if (sel.value === "video") return { img: mesa(Object.assign({}, o.mesaOp(), { cuadro: kv })), camara: false, cuadro: kv };
+      return { img: mesa(o.mesaOp()), camara: false, cuadro: null };
+    }
+    const estado = () => ({ camara: enCamara, modo: enCamara ? "camara" : sel.value, cuadro: ultimo ? ultimo.cuadro : null, nota });
+    function animada() { return enCamara || sel.value === "video"; }
+    function bucle(t) {
+      requestAnimationFrame(bucle);
+      if (document.hidden || !visible) return;
+      if (t - tUlt < 1000 / (o.fps || 15)) return;
+      if (animada() && !pausa) { if (!enCamara && ultimo) kv = (kv + 1) % CUADROS; ultimo = null; sucio = true; }
+      if (sucio) { if (!ultimo) ultimo = obtener(); sucio = false; tUlt = t; o.procesar(ultimo, estado()); }
+    }
+    if (window.IntersectionObserver) new IntersectionObserver(es => { visible = es[0].isIntersecting; }).observe(raiz);
+    sel.addEventListener("change", () => { nota = ""; ultimo = null; sucio = true; bPausa.disabled = !animada(); });
+    bPausa.addEventListener("click", () => { pausa = !pausa; etPausa(); });
+    bCam.addEventListener("click", () => {
+      if (enCamara) { fte.detener(); enCamara = false; bCam.textContent = "Usar mi cámara"; nota = "Cámara detenida: vuelve la fuente de muestra."; ultimo = null; sucio = true; bPausa.disabled = !animada(); return; }
+      if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) { nota = "Este lector no ofrece cámara al navegador: sigue la fuente de muestra."; ultimo = null; sucio = true; return; }
+      bCam.disabled = true;
+      fte.usarCamara().then(() => { enCamara = true; bCam.textContent = "Detener la cámara"; nota = "Cámara en vivo: ningún cuadro sale de tu equipo."; bPausa.disabled = false; })
+        .catch(e => { nota = "No se pudo abrir la cámara (" + ((e && e.name) || "error") + "): sigue la fuente de muestra."; })
+        .then(() => { bCam.disabled = false; ultimo = null; sucio = true; });
+    });
+    window.addEventListener("pagehide", () => fte.detener());
+    etPausa(); bPausa.disabled = !animada();
+    setTimeout(() => requestAnimationFrame(bucle), 0);
+    return { cambioImagen() { ultimo = null; sucio = true; }, repintar() { sucio = true; }, estado,
+      pausar() { if (!pausa) { pausa = true; etPausa(); } }, actual() { return ultimo; }, enPausa() { return pausa; } };
+  }
+
+  const W = ANCHO, H = ALTO, N = W * H;
+  let rect = null, estado = null, trazos = new Uint8Array(N), mascara = null, ultimaFr = null, ultimoEst = null, info = "", arrastre = null, calculando = false;
+
+  function pos(e) { const r = $("img").getBoundingClientRect(); return { x: Math.max(0, Math.min(W - 1, Math.floor((e.clientX - r.left) * W / r.width))), y: Math.max(0, Math.min(H - 1, Math.floor((e.clientY - r.top) * H / r.height))) }; }
+  function pincel(p, v) { for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) { const x = p.x + dx, y = p.y + dy; if (x >= 0 && y >= 0 && x < W && y < H && dx * dx + dy * dy <= 10) trazos[y * W + x] = v; } }
+
+  function dibujar() {
+    const fr = ultimaFr; if (!fr) return;
+    const d = fr.img.datos, a = new Uint8ClampedArray(N * 4);
+    for (let i = 0; i < N; i++) { a[4 * i] = d[4 * i]; a[4 * i + 1] = d[4 * i + 1]; a[4 * i + 2] = d[4 * i + 2]; a[4 * i + 3] = 255; }
+    const hayMasc = !!mascara;
+    if (hayMasc) for (let i = 0; i < N; i++) if (!mascara[i]) { a[4 * i] *= 0.35; a[4 * i + 1] *= 0.35; a[4 * i + 2] *= 0.35; }
+    pintar($("img"), a, W, H);
+    const c = $("img").getContext("2d");
+    if (hayMasc) { // contorno: píxeles del objeto con algún vecino que no lo es
+      c.fillStyle = "#fff";
+      for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const i = y * W + x; if (mascara[i] && (!mascara[i - 1] || !mascara[i + 1] || !mascara[i - W] || !mascara[i + W])) c.fillRect(x, y, 1, 1); }
+    }
+    for (let i = 0; i < N; i++) if (trazos[i]) { c.fillStyle = trazos[i] === 1 ? "#2fbf5b" : "#e5484d"; c.fillRect(i % W, (i / W) | 0, 1, 1); }
+    if (rect) { c.strokeStyle = "#ffd23f"; c.lineWidth = 1; c.strokeRect(rect.x0 + 0.5, rect.y0 + 0.5, rect.x1 - rect.x0, rect.y1 - rect.y0); }
+    // resultado a la derecha
+    const r = new Uint8ClampedArray(N * 4);
+    for (let i = 0; i < N; i++) {
+      const x = i % W, y = (i / W) | 0, t = ((x >> 3) + (y >> 3)) & 1 ? 150 : 110;
+      if (mascara && mascara[i]) { r[4 * i] = d[4 * i]; r[4 * i + 1] = d[4 * i + 1]; r[4 * i + 2] = d[4 * i + 2]; } else { r[4 * i] = r[4 * i + 1] = r[4 * i + 2] = t; }
+      r[4 * i + 3] = 255;
+    }
+    pintar($("res"), r, W, H);
+  }
+
+  function lectura() {
+    const est = ultimoEst || {}, origen = est.camara ? "cámara en vivo" : est.modo === "video" ? "cuadro " + est.cuadro + " del video" : "la mesa fija";
+    let t = "Fuente: " + origen + (est.nota ? ". " + est.nota : "");
+    if (calculando) t += "<br><b>Calculando…</b> (cada vuelta arma un grafo de 76.800 nodos y lo corta con flujo máximo)";
+    else if (info) t += "<br>" + info;
+    else if (!rect) t += "<br>Arrastra un rectángulo alrededor de un objeto, o usa uno de los botones.";
+    else t += "<br>Rectángulo de " + (rect.x1 - rect.x0) + " × " + (rect.y1 - rect.y0) + " px. Pulsa «Recortar».";
+    aviso(t);
+  }
+
+  function procesar(fr, est) { ultimaFr = fr; ultimoEst = est; dibujar(); lectura(); }
+  const fte = crearFuente({ pref: "", mesaOp: () => ({}), procesar });
+
+  function reiniciar() { rect = null; estado = null; mascara = null; trazos = new Uint8Array(N); info = ""; fte.repintar(); }
+  function ponerRect(x0, y0, x1, y1) { rect = { x0, y0, x1, y1 }; estado = null; mascara = null; info = ""; fte.pausar(); fte.repintar(); }
+
+  $("img").addEventListener("pointerdown", e => {
+    const p = pos(e); $("img").setPointerCapture(e.pointerId); fte.pausar();
+    const h = $("herr").value;
+    if (h === "rect") { arrastre = { tipo: "rect", x: p.x, y: p.y }; rect = { x0: p.x, y0: p.y, x1: p.x, y1: p.y }; estado = null; mascara = null; info = ""; }
+    else { arrastre = { tipo: "trazo" }; pincel(p, h === "obj" ? 1 : 2); }
+    fte.repintar();
+  });
+  $("img").addEventListener("pointermove", e => {
+    if (!arrastre) return; const p = pos(e);
+    if (arrastre.tipo === "rect") rect = { x0: Math.min(arrastre.x, p.x), y0: Math.min(arrastre.y, p.y), x1: Math.max(arrastre.x, p.x), y1: Math.max(arrastre.y, p.y) };
+    else pincel(p, $("herr").value === "obj" ? 1 : 2);
+    fte.repintar();
+  });
+  const soltar = () => { arrastre = null; };
+  $("img").addEventListener("pointerup", soltar); $("img").addEventListener("pointercancel", soltar);
+  $("it").addEventListener("input", () => { $("it-o").textContent = $("it").value; });
+  $("borrar").addEventListener("click", reiniciar);
+  $("p1").addEventListener("click", () => ponerRect(150, 46, 242, 138));
+  $("p2").addEventListener("click", () => ponerRect(228, 25, 262, 59));
+  $("p3").addEventListener("click", () => ponerRect(166, 62, 226, 122));
+  $("cortar").addEventListener("click", () => {
+    if (!rect || rect.x1 - rect.x0 < 4 || rect.y1 - rect.y0 < 4) { info = "Antes de recortar, arrastra un rectángulo sobre la imagen."; lectura(); return; }
+    fte.pausar(); const fr = fte.actual() || ultimaFr; if (!fr) return;
+    calculando = true; lectura();
+    setTimeout(() => {
+      if (!estado) { estado = new Uint8Array(N); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) estado[y * W + x] = (x >= rect.x0 && x <= rect.x1 && y >= rect.y0 && y <= rect.y1) ? 3 : 0; }
+      for (let i = 0; i < N; i++) { if (trazos[i] === 1) estado[i] = 1; else if (trazos[i] === 2) estado[i] = 0; }
+      const t0 = performance.now(), v = +$("it").value;
+      grabcut(fr.img.datos, W, H, estado, v);
+      const ms = performance.now() - t0;
+      mascara = new Uint8Array(N); let area = 0, sx = 0, sy = 0;
+      for (let i = 0; i < N; i++) if (estado[i] === 1 || estado[i] === 3) { mascara[i] = 1; area++; sx += i % W; sy += (i / W) | 0; }
+      info = "<b>" + f(area, 0) + " px</b> de objeto tras " + v + (v === 1 ? " vuelta" : " vueltas") + " (" + f(ms, 0) + " ms)";
+      const objs = (fr.camara || !fr.img.objetos) ? null : fr.img.objetos;
+      if (objs && area) {
+        const cx = sx / area, cy = sy / area; let mejor = null, md = 1e9;
+        for (const o of objs) { const dd = Math.hypot(cx - o.x, cy - o.y); if (dd < md) { md = dd; mejor = o; } }
+        if (mejor && md < mejor.r + 6) {
+          let inter = 0, uni = 0, verd = 0;
+          for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x, p = mascara[i] === 1, q = Math.hypot(x + 0.5 - mejor.x, y + 0.5 - mejor.y) <= mejor.r; if (q) verd++; if (p && q) inter++; if (p || q) uni++; }
+          const nombre = mejor.tipo === "taza" ? "la taza" : mejor.tipo === "ficha" ? "la ficha " + mejor.id : "la moneda " + mejor.id;
+          info += " · el objeto verdadero más cercano es " + nombre + " (" + f(verd, 0) + " px): IoU " + f(inter / uni, 3) + ", Dice " + f(2 * inter / (area + verd), 3);
+        } else info += " · el recorte no coincide con ningún objeto de la mesa";
+      }
+      calculando = false; dibujar(); lectura();
+    }, 30);
+  });
+  rect = { x0: 150, y0: 46, x1: 242, y1: 138 };
+})();
+</script>
+<script>
+(function () {
+  const raiz = document.querySelector('[id="07-lab-3"]');
+  const $ = id => raiz.querySelector("#v73-" + id);
+  const ANCHO = 320, ALTO = 240;
+  // ---------- Azar con semilla (mulberry32, el mismo de los demás cursos) ----------
+  function azar(semilla) {
+    let a = semilla >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function normal(rnd) { // Box-Muller
+    const u = Math.max(rnd(), 1e-12), v = rnd();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+  }
+  // ---------- La mesa del curso ----------
+  const COLOR = {
+    plateada: [196, 198, 204], dorada: [212, 172, 82],
+    roja: [196, 48, 52], azul: [44, 88, 196], verde: [40, 140, 70],
+    taza: [232, 232, 226], cafe: [78, 50, 34],
+  };
+  // Escena fija (caps. 1, 2, 7 y 8). r en px (= mm). M4 y M5 se tocan: el umbral las une en una sola mancha.
+  const ESCENA = [
+    { id: "M1", tipo: "moneda", color: "plateada", x: 60, y: 55, r: 13 },
+    { id: "M2", tipo: "moneda", color: "dorada", x: 112, y: 48, r: 12 },
+    { id: "M3", tipo: "moneda", color: "plateada", x: 78, y: 112, r: 13 },
+    { id: "M4", tipo: "moneda", color: "plateada", x: 150, y: 178, r: 12 },
+    { id: "M5", tipo: "moneda", color: "dorada", x: 173, y: 182, r: 13 },
+    { id: "M6", tipo: "moneda", color: "plateada", x: 262, y: 200, r: 12 },
+    { id: "roja", tipo: "ficha", color: "roja", x: 245, y: 42, r: 10 },
+    { id: "azul", tipo: "ficha", color: "azul", x: 290, y: 118, r: 10 },
+    { id: "verde", tipo: "ficha", color: "verde", x: 36, y: 196, r: 10 },
+    { id: "taza", tipo: "taza", color: "taza", x: 196, y: 92, r: 36, rIn: 27 },
+  ];
+  // Video de muestra (caps. 9 a 11): 10 s a 15 cuadros/s = 150 cuadros; las monedas y la taza quedan quietas,
+  // las tres fichas se deslizan en línea recta. Línea de conteo vertical en x = 160.
+  const FPS = 15, CUADROS = 150, LINEA_X = 160;
+  const TRAYECTOS = {
+    roja: { x0: -15, y0: 140, x1: 335, y1: 140, t0: 1.0, t1: 8.0 },   // izquierda -> derecha
+    azul: { x0: 335, y0: 152, x1: -15, y1: 152, t0: 1.5, t1: 8.5 },   // derecha -> izquierda
+    verde: { x0: -15, y0: 228, x1: 335, y1: 228, t0: 0.5, t1: 7.0 },  // izquierda -> derecha
+  };
+  function objetosEn(t) { // t en segundos; t = null da la escena fija
+    if (t == null) return ESCENA.map(o => Object.assign({}, o));
+    const out = [];
+    for (const o of ESCENA) {
+      const tr = TRAYECTOS[o.id];
+      if (!tr) { out.push(Object.assign({}, o)); continue; }
+      const u = Math.min(1, Math.max(0, (t - tr.t0) / (tr.t1 - tr.t0)));
+      out.push(Object.assign({}, o, { x: tr.x0 + (tr.x1 - tr.x0) * u, y: tr.y0 + (tr.y1 - tr.y0) * u }));
+    }
+    return out;
+  }
+  // mesa({t, cuadro, luz, fondo, ruido, semilla}) -> {ancho, alto, datos (RGBA), objetos}
+  // fondo: "pano" (paño oscuro, por omisión) o "madera" (clara, con vetas). luz multiplica todo (1 = normal).
+  function mesa(op) {
+    op = op || {};
+    const cuadro = op.cuadro != null ? op.cuadro : null;
+    const t = cuadro != null ? cuadro / FPS : (op.t != null ? op.t : null);
+    const luz = op.luz != null ? op.luz : 1, fondo = op.fondo || "pano";
+    const sigma = op.ruido != null ? op.ruido : 4;
+    const rnd = azar(op.semilla != null ? op.semilla : (cuadro != null ? 1000 + cuadro : 42));
+    const objs = objetosEn(t);
+    const datos = new Uint8ClampedArray(ANCHO * ALTO * 4);
+    for (let y = 0; y < ALTO; y++) for (let x = 0; x < ANCHO; x++) {
+      const px = x + 0.5, py = y + 0.5;
+      const dc = Math.hypot(px - 160, py - 120) / 200;
+      let c;
+      if (fondo === "madera") {
+        const veta = 10 * Math.sin(py * 0.23 + 3 * Math.sin(px * 0.021)) + 6 * Math.sin(py * 0.071);
+        const k = 1 - 0.18 * dc * dc;
+        c = [(186 + veta) * k, (146 + veta * 0.8) * k, (102 + veta * 0.5) * k];
+      } else {
+        const k = 1 + 0.25 * (1 - dc * dc);
+        c = [38 * k, 46 * k, 58 * k];
+      }
+      for (const o of objs) {
+        const d = Math.hypot(px - o.x, py - o.y);
+        const cob = Math.min(1, Math.max(0, o.r - d + 0.5));
+        if (cob <= 0) continue;
+        let col = COLOR[o.color];
+        if (o.tipo === "taza") {
+          const cin = Math.min(1, Math.max(0, o.rIn - d + 0.5));
+          col = col.map((v, i) => v * (1 - cin) + COLOR.cafe[i] * cin);
+        }
+        const sh = 1 - 0.15 * (d / o.r) * (d / o.r);
+        for (let i = 0; i < 3; i++) c[i] = c[i] * (1 - cob) + col[i] * sh * cob;
+      }
+      const j = 4 * (y * ANCHO + x);
+      for (let i = 0; i < 3; i++) datos[j + i] = Math.round(c[i] * luz + sigma * normal(rnd));
+      datos[j + 3] = 255;
+    }
+    return { ancho: ANCHO, alto: ALTO, datos, objetos: objs };
+  }
+  // ---------- Color e histogramas ----------
+  function gris(img) {
+    const n = img.ancho * img.alto, g = new Float32Array(n), d = img.datos;
+    for (let i = 0; i < n; i++) g[i] = 0.299 * d[4 * i] + 0.587 * d[4 * i + 1] + 0.114 * d[4 * i + 2];
+    return g;
+  }
+  // ---------- Filtros ----------
+  function convolucion(g, w, h, k, kw, kh) { // correlación con k (kw x kh), bordes repetidos
+    const out = new Float32Array(w * h), rx = kw >> 1, ry = kh >> 1;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let s = 0;
+      for (let j = 0; j < kh; j++) {
+        const yy = Math.min(h - 1, Math.max(0, y + j - ry));
+        for (let i = 0; i < kw; i++) {
+          const xx = Math.min(w - 1, Math.max(0, x + i - rx));
+          s += k[j * kw + i] * g[yy * w + xx];
+        }
+      }
+      out[y * w + x] = s;
+    }
+    return out;
+  }
+  function nucleoGauss(sigma) { // 1D, radio ceil(3 sigma), suma 1
+    const r = Math.max(1, Math.ceil(3 * sigma)), k = new Float32Array(2 * r + 1);
+    let s = 0; for (let i = -r; i <= r; i++) { k[i + r] = Math.exp(-i * i / (2 * sigma * sigma)); s += k[i + r]; }
+    for (let i = 0; i < k.length; i++) k[i] /= s;
+    return k;
+  }
+  function gauss(g, w, h, sigma) { // separable
+    if (sigma <= 0) return Float32Array.from(g);
+    const k = nucleoGauss(sigma);
+    return convolucion(convolucion(g, w, h, k, k.length, 1), w, h, k, 1, k.length);
+  }
+  // ---------- Fuente de cuadros: la cámara del lector o el video de muestra ----------
+  // En el navegador: const f = fuente(lienzoOculto320x240); f.usarCamara().catch(() => aviso); f.cuadro() -> ImageData-like
+  // La cámara se pide SOLO al pulsar un botón; si falla o el lector no quiere, sigue el video de muestra.
+  // Ninguna imagen sale del equipo: no hay fetch ni envío; el stream se detiene con f.detener().
+  function fuente(lienzo) {
+    let video = null, flujo = null, k = 0;
+    const ctx = lienzo.getContext("2d", { willReadFrequently: true });
+    return {
+      get enVivo() { return !!flujo; },
+      async usarCamara() {
+        flujo = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 }, audio: false });
+        video = document.createElement("video"); video.muted = true; video.playsInline = true;
+        video.srcObject = flujo; await video.play();
+      },
+      detener() { if (flujo) flujo.getTracks().forEach(t => t.stop()); flujo = null; video = null; },
+      cuadro() { // devuelve {ancho, alto, datos}
+        if (flujo && video && video.videoWidth) {
+          const vw = video.videoWidth, vh = video.videoHeight, esc = Math.max(ANCHO / vw, ALTO / vh);
+          const sw = ANCHO / esc, sh = ALTO / esc;
+          ctx.drawImage(video, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, ANCHO, ALTO);
+          const id = ctx.getImageData(0, 0, ANCHO, ALTO);
+          return { ancho: ANCHO, alto: ALTO, datos: id.data };
+        }
+        const img = mesa({ cuadro: k }); k = (k + 1) % CUADROS; return img;
+      },
+      irA(c) { k = ((c % CUADROS) + CUADROS) % CUADROS; },
+    };
+  }
+  const cssVar = n => getComputedStyle(raiz).getPropertyValue(n).trim() || "#888";
+  function f(x, d) { // coma decimal, punto de miles, signo menos tipográfico
+    if (d === undefined) d = 2;
+    const s = Math.abs(x).toFixed(d).split(".");
+    s[0] = s[0].replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+    return (x < 0 && Number(Math.abs(x).toFixed(d)) !== 0 ? "−" : "") + s.join(",");
+  }
+  function pintar(canvas, datos, w, h) { canvas.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(datos), w, h), 0, 0); }
+  function aviso(t) { $("out").innerHTML = "<span>" + t + "</span>"; }
+  // Mapa de grises (0..255 o binaria 0/1) a RGBA con un color opcional para los 1 de una máscara.
+  function mascaraRGBA(b, w, h, color) {
+    const o = new Uint8ClampedArray(w * h * 4), c = color || [255, 255, 255];
+    for (let i = 0; i < w * h; i++) { const v = b[i] ? 1 : 0; o[4 * i] = v * c[0]; o[4 * i + 1] = v * c[1]; o[4 * i + 2] = v * c[2]; o[4 * i + 3] = 255; }
+    return o;
+  }
+  function colorRGB(css) { // "#rrggbb" o "rgb(r, g, b)" -> [r, g, b]
+    let m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(css);
+    if (m) return [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)];
+    m = /(\d+)[ ,]+(\d+)[ ,]+(\d+)/.exec(css);
+    return m ? [+m[1], +m[2], +m[3]] : [128, 128, 128];
+  }
+  // La fuente de cuadros del curso: la mesa fija, el video de muestra o la cámara del lector (solo al pulsar el botón).
+  // Ninguna imagen sale del equipo: no hay fetch ni envíos. Devuelve {cambioImagen, repintar, estado}.
+  function crearFuente(o) {
+    const pref = o.pref, sel = $(pref + "modo"), bCam = $(pref + "cam"), bPausa = $(pref + "pausa");
+    const oculto = document.createElement("canvas"); oculto.width = ANCHO; oculto.height = ALTO;
+    const fte = fuente(oculto);
+    let enCamara = false, pausa = false, kv = 0, ultimo = null, sucio = true, tUlt = 0, visible = true, nota = "";
+    if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) pausa = true;
+    function etPausa() { bPausa.textContent = pausa ? "Reanudar" : "Pausa"; bPausa.setAttribute("aria-pressed", pausa ? "true" : "false"); }
+    function obtener() {
+      if (enCamara) return { img: fte.cuadro(), camara: true, cuadro: null };
+      if (o.extra && o.extra[sel.value]) return { img: o.extra[sel.value](), camara: false, cuadro: null };
+      if (sel.value === "video") return { img: mesa(Object.assign({}, o.mesaOp(), { cuadro: kv })), camara: false, cuadro: kv };
+      return { img: mesa(o.mesaOp()), camara: false, cuadro: null };
+    }
+    const estado = () => ({ camara: enCamara, modo: enCamara ? "camara" : sel.value, cuadro: ultimo ? ultimo.cuadro : null, nota });
+    function animada() { return enCamara || sel.value === "video"; }
+    function bucle(t) {
+      requestAnimationFrame(bucle);
+      if (document.hidden || !visible) return;
+      if (t - tUlt < 1000 / (o.fps || 15)) return;
+      if (animada() && !pausa) { if (!enCamara && ultimo) kv = (kv + 1) % CUADROS; ultimo = null; sucio = true; }
+      if (sucio) { if (!ultimo) ultimo = obtener(); sucio = false; tUlt = t; o.procesar(ultimo, estado()); }
+    }
+    if (window.IntersectionObserver) new IntersectionObserver(es => { visible = es[0].isIntersecting; }).observe(raiz);
+    sel.addEventListener("change", () => { nota = ""; ultimo = null; sucio = true; bPausa.disabled = !animada(); });
+    bPausa.addEventListener("click", () => { pausa = !pausa; etPausa(); });
+    bCam.addEventListener("click", () => {
+      if (enCamara) { fte.detener(); enCamara = false; bCam.textContent = "Usar mi cámara"; nota = "Cámara detenida: vuelve la fuente de muestra."; ultimo = null; sucio = true; bPausa.disabled = !animada(); return; }
+      if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) { nota = "Este lector no ofrece cámara al navegador: sigue la fuente de muestra."; ultimo = null; sucio = true; return; }
+      bCam.disabled = true;
+      fte.usarCamara().then(() => { enCamara = true; bCam.textContent = "Detener la cámara"; nota = "Cámara en vivo: ningún cuadro sale de tu equipo."; bPausa.disabled = false; })
+        .catch(e => { nota = "No se pudo abrir la cámara (" + ((e && e.name) || "error") + "): sigue la fuente de muestra."; })
+        .then(() => { bCam.disabled = false; ultimo = null; sucio = true; });
+    });
+    window.addEventListener("pagehide", () => fte.detener());
+    etPausa(); bPausa.disabled = !animada();
+    setTimeout(() => requestAnimationFrame(bucle), 0);
+    return { cambioImagen() { ultimo = null; sucio = true; }, repintar() { sucio = true; }, estado,
+      pausar() { if (!pausa) { pausa = true; etPausa(); } }, actual() { return ultimo; }, enPausa() { return pausa; } };
+  }
+
+  const W = ANCHO, H = ALTO, N = W * H;
+  let clics = [], ultimaFr = null, ultimoEst = null, suave = null, suaveDe = null;
+
+  function suavizado(fr) { // el color de cada píxel tras un gaussiano de sigma 1 por canal; se guarda por cuadro
+    if (suaveDe === fr) return suave;
+    const d = fr.img.datos, out = new Float32Array(N * 3);
+    for (let c = 0; c < 3; c++) { const a = new Float32Array(N); for (let i = 0; i < N; i++) a[i] = d[4 * i + c]; const s = gauss(a, W, H, 1); for (let i = 0; i < N; i++) out[3 * i + c] = s[i]; }
+    suave = out; suaveDe = fr; return out;
+  }
+  // Crecimiento de regiones: desde la semilla, todo vecino (4 conexo) cuyo color esté a menos de tol del color de la semilla.
+  function crecer(col, sx, sy, tol) {
+    const m = new Uint8Array(N), cola = new Int32Array(N); let a = 0, b = 0;
+    let r0 = 0, g0 = 0, b0 = 0, n0 = 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const x = sx + dx, y = sy + dy; if (x < 0 || y < 0 || x >= W || y >= H) continue; const i = y * W + x; r0 += col[3 * i]; g0 += col[3 * i + 1]; b0 += col[3 * i + 2]; n0++; }
+    r0 /= n0; g0 /= n0; b0 /= n0;
+    const t2 = tol * tol, s = sy * W + sx; m[s] = 1; cola[b++] = s;
+    while (a < b) {
+      const i = cola[a++], x = i % W, y = (i - x) / W;
+      for (let k = 0; k < 4; k++) {
+        const xx = x + (k === 0 ? -1 : k === 1 ? 1 : 0), yy = y + (k === 2 ? -1 : k === 3 ? 1 : 0);
+        if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue;
+        const j = yy * W + xx; if (m[j]) continue;
+        const dr = col[3 * j] - r0, dg = col[3 * j + 1] - g0, db = col[3 * j + 2] - b0;
+        if (dr * dr + dg * dg + db * db <= t2) { m[j] = 1; cola[b++] = j; }
+      }
+    }
+    return m;
+  }
+  function mascaraTotal(fr) {
+    const col = suavizado(fr), tol = +$("tol").value, out = new Uint8Array(N);
+    for (const c of clics) if (c.signo > 0) { const m = crecer(col, c.x, c.y, tol); for (let i = 0; i < N; i++) if (m[i]) out[i] = 1; }
+    for (const c of clics) if (c.signo < 0) { const m = crecer(col, c.x, c.y, tol); for (let i = 0; i < N; i++) if (m[i]) out[i] = 0; }
+    return out;
+  }
+
+  function procesar(fr, est) {
+    ultimaFr = fr; ultimoEst = est;
+    const tol = +$("tol").value; $("tol-o").textContent = String(tol);
+    const d = fr.img.datos, m = clics.length ? mascaraTotal(fr) : new Uint8Array(N), acento = colorRGB(cssVar("--accent"));
+    const a = new Uint8ClampedArray(N * 4), r = new Uint8ClampedArray(N * 4); let area = 0, sx = 0, sy = 0;
+    for (let i = 0; i < N; i++) {
+      let R = d[4 * i], G = d[4 * i + 1], B = d[4 * i + 2];
+      if (m[i]) { area++; sx += i % W; sy += (i / W) | 0; R = R * 0.45 + acento[0] * 0.55; G = G * 0.45 + acento[1] * 0.55; B = B * 0.45 + acento[2] * 0.55; }
+      a[4 * i] = R; a[4 * i + 1] = G; a[4 * i + 2] = B; a[4 * i + 3] = 255;
+      r[4 * i] = r[4 * i + 1] = r[4 * i + 2] = m[i] ? 255 : 0; r[4 * i + 3] = 255;
+    }
+    pintar($("img"), a, W, H); pintar($("res"), r, W, H);
+    const c = $("img").getContext("2d"); c.font = "700 14px sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.lineWidth = 3;
+    for (const k of clics) { c.fillStyle = k.signo > 0 ? "#2fbf5b" : "#e5484d"; c.strokeStyle = "#000"; c.beginPath(); c.arc(k.x + 0.5, k.y + 0.5, 6, 0, 7); c.fill(); c.fillStyle = "#fff"; c.fillText(k.signo > 0 ? "+" : "−", k.x + 0.5, k.y + 1); }
+    const origen = est.camara ? "cámara en vivo" : est.modo === "video" ? "cuadro " + est.cuadro + " del video" : "la mesa fija";
+    let t = "Fuente: " + origen + (est.nota ? ". " + est.nota : "");
+    if (!clics.length) t += "<br>Haz clic sobre un objeto (o usa uno de los botones). Tolerancia " + tol + ".";
+    else {
+      t += "<br>" + clics.length + (clics.length === 1 ? " clic" : " clics") + " (" + clics.filter(k => k.signo > 0).length + " positivos) · tolerancia " + tol + " · máscara de <b>" + f(area, 0) + " px</b>";
+      const objs = (fr.camara || !fr.img.objetos) ? null : fr.img.objetos, p0 = clics.find(k => k.signo > 0);
+      if (objs && p0 && area) {
+        let mejor = null, md = 1e9;
+        for (const o of objs) { const dd = Math.hypot(p0.x - o.x, p0.y - o.y); if (dd < md) { md = dd; mejor = o; } }
+        if (mejor && md <= mejor.r + 2) {
+          let inter = 0, uni = 0, verd = 0;
+          for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x, p = m[i] === 1, q = Math.hypot(x + 0.5 - mejor.x, y + 0.5 - mejor.y) <= mejor.r; if (q) verd++; if (p && q) inter++; if (p || q) uni++; }
+          const nombre = mejor.tipo === "taza" ? "la taza" : mejor.tipo === "ficha" ? "la ficha " + mejor.id : "la moneda " + mejor.id;
+          t += " · el objeto del primer clic es " + nombre + " (" + f(verd, 0) + " px): IoU <b>" + f(inter / uni, 3) + "</b>, Dice " + f(2 * inter / (area + verd), 3);
+          if (m[Math.round(mejor.y) * W + Math.round(mejor.x)] === 0 && mejor.tipo === "taza") t += ". La máscara no cubre el centro de la taza: falta un clic sobre el café";
+          else if (area > 1.5 * verd) t += ". La máscara es mucho más grande que el objeto: se desbordó a otros objetos o al fondo; baja la tolerancia";
+        } else t += " · el primer clic no cayó sobre ningún objeto de la mesa";
+      }
+    }
+    aviso(t);
+  }
+  const fte = crearFuente({ pref: "", mesaOp: () => ({}), procesar });
+  $("tol").addEventListener("input", () => fte.repintar());
+  $("borrar").addEventListener("click", () => { clics = []; fte.repintar(); });
+  $("p1").addEventListener("click", () => { clics = [{ x: 165, y: 92, signo: 1 }]; $("tol").value = 60; fte.pausar(); fte.repintar(); });
+  $("p2").addEventListener("click", () => { clics = [{ x: 165, y: 92, signo: 1 }, { x: 196, y: 92, signo: 1 }]; $("tol").value = 60; fte.pausar(); fte.repintar(); });
+  $("p3").addEventListener("click", () => { clics = [{ x: 150, y: 178, signo: 1 }]; $("tol").value = 60; fte.pausar(); fte.repintar(); });
+  $("img").addEventListener("click", e => {
+    const r = $("img").getBoundingClientRect(), x = Math.floor((e.clientX - r.left) * W / r.width), y = Math.floor((e.clientY - r.top) * H / r.height);
+    if (x < 0 || y < 0 || x >= W || y >= H) return;
+    clics.push({ x, y, signo: +$("signo").value }); fte.pausar(); fte.repintar();
+  });
+})();
+</script>
+</body>
+</html>

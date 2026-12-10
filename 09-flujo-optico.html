@@ -1,0 +1,1625 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Flujo óptico · Visión por computador · Visión por computador</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Cómo una computadora interpreta imágenes: filtros y bordes, características y correspondencias, geometría de cámaras y calibración, estéreo y reconstrucción 3D, flujo óptico, seguimiento, segmentación y detección de objetos, con una app que usa la cámara del lector.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous" referrerpolicy="no-referrer">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="flujo-optico">
+<header class="topbar"><a class="brand" href="index.html">Visión por <b>computador</b></a><span class="eyebrow">Curso visual e interactivo · Computación</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 09 DE 11</span><h1>Flujo óptico</h1><p class="lede">Hasta aquí la app mira un cuadro por vez: separa, mide y cuenta lo que ve, pero no sabe nada de lo que pasó un instante antes. Este capítulo le da memoria de un cuadro. Compara dos y mide cuánto y hacia dónde se movió cada parte de la imagen: deduce la ecuación de brillo constante, descubre por qué un borde nunca dice toda la verdad (el problema de la apertura), resuelve Lucas-Kanade como mínimos cuadrados sobre una ventana, lo compara con Horn-Schunck, usa pirámides para que quepan movimientos de 10 píxeles y termina con la solución barata cuando la cámara está quieta: restarle el fondo. Su salida, una caja alrededor de cada cosa que se mueve, es la entrada del seguimiento del capítulo 10.</p></header>
+<p class="aviso-curado" role="note">El material de Computación está en proceso de curado: puede tener errores.</p>
+<section><h2>Movimiento aparente y la hipótesis de brillo constante</h2><div class="analogia"><b>Imagínalo así</b><p>Vas en un tren y miras el andén por la ventana. Los postes pasan, cada uno a su ritmo, y los más cercanos se ven más rápidos. Lo que tu ojo mide no es el movimiento real de los postes (están quietos) sino cómo se mueven <b>para ti</b>, en tu campo visual, de un instante al siguiente. El flujo óptico es ese mapa hecho con números: para cada punto de la imagen, una flecha que dice hacia dónde parece ir entre un cuadro y el siguiente.</p></div><div class="prose"><p>El <b>flujo óptico</b> (<i>optical flow</i>) es el campo de <b>movimiento aparente</b> (<i>apparent motion</i>) de la imagen: a cada píxel <span class="math">(x, y)</span> le asigna un vector <span class="math">(u, v)</span>, el desplazamiento en píxeles que hizo entre un cuadro y el siguiente. En este curso <span class="math">u</span> crece hacia la derecha y <span class="math">v</span> hacia abajo, como <span class="math">x</span> e <span class="math">y</span>. La idea de que el movimiento relativo entre un observador y su entorno deja un patrón de flechas en el campo visual viene de la psicología de la percepción (James Gibson); la formulación matemática que usa la visión por computador es de 1981 y es la de este capítulo.</p><p>El video de muestra de la mesa fija las escalas. Corre a 15 cuadros por segundo, 1 píxel equivale a 1 mm sobre la mesa y la ficha roja cruza la imagen de izquierda a derecha, de <span class="math">x = -15</span> a <span class="math">x = 335</span>, en 7 segundos:</p><div class="math-display">\frac{350\ \text{px}}{7\ \text{s}} = 50\ \text{px/s} = \frac{50}{15} = 3{,}33\ \text{px por cuadro}</div><p>Ese 3,33 es lo que el algoritmo debe devolver donde está la ficha roja, y la azul, que viene de la derecha, debe dar <span class="math">-3{,}33</span>. Medirlo con una sola imagen es imposible: hace falta una regla que diga qué significa «el mismo punto» en dos cuadros. La más sencilla es la <b>hipótesis de brillo constante</b> (<i>brightness constancy</i>): un punto de la escena conserva su brillo al moverse. Si en el cuadro <span class="math">t</span> un punto estaba en <span class="math">(x, y)</span> y en el cuadro <span class="math">t + 1</span> está en <span class="math">(x + u, y + v)</span>, entonces</p><div class="math-display">I(x + u,\, y + v,\, t + 1) = I(x, y, t)</div><p>Para movimientos pequeños se desarrolla el lado izquierdo en serie de Taylor de primer orden alrededor de <span class="math">(x, y, t)</span>:</p><div class="math-display">I(x, y, t) + I_x\, u + I_y\, v + I_t \approx I(x, y, t)</div><p>donde <span class="math">I_x</span> e <span class="math">I_y</span> son las derivadas espaciales (las del filtro de Sobel del <a href="02-filtros-bordes-y-regiones.html">capítulo 2</a>, aquí por diferencias centrales: <span class="math">I_x = (I(x+1) - I(x-1))/2</span>) e <span class="math">I_t = I(t+1) - I(t)</span> es el cambio de brillo del píxel entre los dos cuadros. Al restar <span class="math">I(x, y, t)</span> de los dos lados queda la <b>ecuación de restricción del flujo óptico</b> (<i>optical flow constraint equation</i>):</p><div class="math-display">I_x\, u + I_y\, v + I_t = 0 \qquad\Longleftrightarrow\qquad \nabla I \cdot (u, v) = -I_t</div></div><figure class="fig fig-esquema" id="09-diagrama-1"><div class="lienzo"><svg viewBox="0 0 860 360" style="min-width:760px" role="img" aria-label="Hipótesis de brillo constante en una dimensión. A la izquierda, el perfil de brillo I(x) de un borde en el cuadro t (curva continua) y en el cuadro t más 1 (curva punteada, desplazada u hacia la derecha). En el punto P, la derivada espacial Ix es la pendiente de la tangente, el desplazamiento horizontal hasta la curva nueva es u y la diferencia vertical entre las dos curvas en la misma x es It. Como el brillo se conserva, It es igual a menos Ix por u. A la derecha, la deducción y un ejemplo: con Ix de 8 niveles por píxel e It de menos 27 niveles por cuadro, u vale 3,4 píxeles por cuadro." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f09diagrama1-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">POR QUÉ UN CAMBIO DE BRILLO EN UN PUNTO DICE CUÁNTO SE MOVIÓ EL BORDE</text>
+<path d="M40 308L520 308" class="ln"/>
+<path d="M40 308L40 70" class="ln"/>
+<text x="524" y="312" class="t t-s t-m" text-anchor="start">x</text>
+<text x="46" y="80" class="t t-s t-m" text-anchor="start">brillo I</text>
+<path d="M44 299.1L48 299L52 298.9L56 298.8L60 298.6L64 298.5L68 298.3L72 298.2L76 298L80 297.7L84 297.5L88 297.3L92 297L96 296.7L100 296.3L104 295.9L108 295.5L112 295.1L116 294.6L120 294L124 293.4L128 292.8L132 292L136 291.3L140 290.4L144 289.4L148 288.4L152 287.3L156 286.1L160 284.7L164 283.3L168 281.8L172 280.1L176 278.3L180 276.3L184 274.2L188 272L192 269.6L196 267.1L200 264.4L204 261.5L208 258.5L212 255.4L216 252.1L220 248.7L224 245.1L228 241.5L232 237.7L236 233.9L240 229.9L244 226L248 222L252 218L256 214L260 210.1L264 206.1L268 202.3L272 198.5L276 194.9L280 191.3L284 187.9L288 184.6L292 181.5L296 178.5L300 175.6L304 172.9L308 170.4L312 168L316 165.8L320 163.7L324 161.7L328 159.9L332 158.2L336 156.7L340 155.3L344 153.9L348 152.7L352 151.6L356 150.6L360 149.6L364 148.7L368 148L372 147.2L376 146.6L380 146L384 145.4L388 144.9L392 144.5L396 144.1L400 143.7L404 143.3L408 143L412 142.7L416 142.5L420 142.3L424 142L428 141.8L432 141.7L436 141.5L440 141.4L444 141.2L448 141.1L452 141L456 140.9L460 140.8L464 140.8L468 140.7L472 140.6L476 140.6L480 140.5L484 140.5L488 140.4L492 140.4L496 140.3L500 140.3L504 140.3L508 140.3L512 140.2" class="ln s-apl" style="stroke-width:2.6"/>
+<path d="M44 299.8L48 299.8L52 299.8L56 299.8L60 299.8L64 299.7L68 299.7L72 299.7L76 299.6L80 299.6L84 299.6L88 299.5L92 299.5L96 299.4L100 299.3L104 299.3L108 299.2L112 299.1L116 299L120 298.9L124 298.8L128 298.7L132 298.6L136 298.4L140 298.2L144 298.1L148 297.9L152 297.6L156 297.4L160 297.1L164 296.8L168 296.5L172 296.1L176 295.7L180 295.3L184 294.8L188 294.3L192 293.7L196 293.1L200 292.4L204 291.7L208 290.8L212 289.9L216 288.9L220 287.9L224 286.7L228 285.4L232 284L236 282.5L240 280.9L244 279.2L248 277.3L252 275.3L256 273.1L260 270.8L264 268.3L268 265.7L272 263L276 260L280 257L284 253.8L288 250.4L292 246.9L296 243.3L300 239.6L304 235.8L308 231.9L312 228L316 224L320 220L324 216L328 212L332 208.1L336 204.2L340 200.4L344 196.7L348 193.1L352 189.6L356 186.2L360 183L364 180L368 177L372 174.3L376 171.7L380 169.2L384 166.9L388 164.7L392 162.7L396 160.8L400 159.1L404 157.5L408 156L412 154.6L416 153.3L420 152.1L424 151.1L428 150.1L432 149.2L436 148.3L440 147.6L444 146.9L448 146.3L452 145.7L456 145.2L460 144.7L464 144.3L468 143.9L472 143.5L476 143.2L480 142.9L484 142.6L488 142.4L492 142.1L496 141.9L500 141.8L504 141.6L508 141.4L512 141.3" class="ln s-tra ln-d" style="stroke-width:2.6"/>
+<text x="120" y="150" class="t t-b k-apl" text-anchor="start">I(x, t)</text>
+<text x="420" y="120" class="t t-b k-tra" text-anchor="start">I(x, t+1)</text>
+<path d="M170 296L290 183.2" class="ln ln-d" style="stroke:var(--muted)"/>
+<text x="80" y="263.6" class="t t-s t-m" text-anchor="start">tangente: pendiente = Ix</text>
+<circle cx="230" cy="239.6" r="5" style="fill:var(--ink)"/>
+<text x="216" y="229.6" class="t t-b" text-anchor="end">P</text>
+<path d="M236 239.6L296 239.6" class="ln s-warm" style="stroke-width:2" marker-end="url(#f09diagrama1-w)"/>
+<text x="265" y="231.6" class="t t-b k-warm" text-anchor="middle">u</text>
+<path d="M230 245.6L230 281.7" class="ln s-warm" style="stroke-width:2" marker-end="url(#f09diagrama1-w)"/>
+<text x="238" y="266.2" class="t t-b k-warm" text-anchor="start">It</text>
+<circle cx="300" cy="239.6" r="4" style="fill:var(--c-tra)"/>
+<text x="308" y="257.6" class="t t-s t-m" text-anchor="start">mismo brillo,</text>
+<text x="308" y="270.6" class="t t-s t-m" text-anchor="start">u píxeles después</text>
+<rect x="556" y="54" width="296" height="276" rx="8" class="caja"/>
+<text x="570" y="84" class="t t-s t-b" text-anchor="start">Brillo constante entre dos cuadros:</text>
+<text x="570" y="104" class="t t-s t-mono" text-anchor="start">I(x + u, y + v, t+1) = I(x, y, t)</text>
+<text x="570" y="144" class="t t-s t-b" text-anchor="start">Taylor de primer orden:</text>
+<text x="570" y="164" class="t t-s t-mono" text-anchor="start">Ix·u + Iy·v + It = 0</text>
+<text x="570" y="204" class="t t-s t-b" text-anchor="start">En una dimensión:</text>
+<text x="570" y="224" class="t t-s t-mono" text-anchor="start">u = −It / Ix</text>
+<text x="570" y="264" class="t t-s" text-anchor="start">Ejemplo: Ix = 8 niveles/px,</text>
+<text x="570" y="284" class="t t-s" text-anchor="start">It = −27 niveles/cuadro</text>
+<text x="570" y="304" class="t t-s t-b" text-anchor="start">→ u = 27 / 8 = 3,4 px/cuadro</text>
+<text x="570" y="316" class="t t-s t-m" text-anchor="start">(la ficha roja avanza 3,3 px por cuadro)</text>
+</svg></div><figcaption><b>Por qué un cambio de brillo en un punto dice cuánto se movió el borde.</b> A la izquierda, el perfil de brillo de un borde en el cuadro <span class="math">t</span> (curva continua) y en el cuadro <span class="math">t + 1</span> (punteada), desplazado <span class="math">u</span> hacia la derecha. En el punto P, la pendiente de la tangente es <span class="math">I_x</span>, el desplazamiento horizontal hasta la curva nueva es <span class="math">u</span> y la caída vertical, <span class="math">I_t</span>. Como el brillo no cambió de dueño, <span class="math">I_t = -I_x u</span>. A la derecha, la deducción y un ejemplo: con <span class="math">I_x = 8</span> niveles por píxel e <span class="math">I_t = -27</span> niveles por cuadro sale <span class="math">u = 3{,}4</span> px por cuadro, casi lo que avanza la ficha roja.</figcaption></figure><div class="prose"><p>Es la ecuación más importante del capítulo y vale la pena leerla con calma. En una dimensión se despeja sola, <span class="math">u = -I_t / I_x</span>: si el brillo de un píxel baja 27 niveles entre cuadros y el borde sube 8 niveles por píxel hacia la derecha, el borde se movió <span class="math">27/8 = 3{,}4</span> píxeles hacia la derecha. En dos dimensiones es <b>una sola ecuación con dos incógnitas</b> (<span class="math">u</span> y <span class="math">v</span>), y esa falta es la protagonista de la sección siguiente.</p><p>La hipótesis de brillo constante es una aproximación, y falla en lugares conocidos:</p><ul><li><b>Cambios de iluminación</b>: una sombra que pasa, un destello en una moneda plateada o el parpadeo de una luz cambian el brillo sin mover nada. Por eso la mesa del curso es de paño mate y luz fija.</li><li><b>Oclusiones</b>: un punto que queda tapado no tiene correspondiente en el cuadro siguiente (la roja y la azul del video se tapan un instante).</li><li><b>Movimientos grandes</b>: Taylor solo vale cerca; si el borde se corre más de uno o dos píxeles, la tangente ya no se parece a la curva. Se arregla con pirámides (sección 5).</li><li><b>Ruido</b>: <span class="math">I_t</span> es una resta de dos mediciones ruidosas (el sensor de la mesa tiene σ = 4 niveles por canal) y las derivadas la amplifican. Se arregla promediando sobre una ventana (sección 3).</li></ul><p>Y una advertencia de fondo: el flujo óptico no es lo mismo que el movimiento real. Una esfera lisa que gira sobre su eje se mueve de verdad pero su imagen no cambia (flujo cero), y una esfera quieta con una luz que se desplaza tiene flujo sin que nada se mueva. El flujo mide cómo cambia lo que se ve, que casi siempre coincide con el movimiento y a veces no.</p></div></section>
+<section><h2>El problema de la apertura</h2><div class="analogia"><b>Imagínalo así</b><p>Mira un poste de barbero a través de un agujero en una cartulina. Las rayas diagonales parecen subir, aunque el poste solo gire sobre sí mismo. Desde el agujero no hay manera de distinguir una raya que sube de una que se desliza hacia un lado: las dos hacen exactamente lo mismo dentro del agujero. Un algoritmo que mide el movimiento dentro de una ventana pequeña sufre lo mismo, y le llaman <b>problema de la apertura</b> (<i>aperture problem</i>).</p></div><div class="prose"><p>La ecuación <span class="math">\nabla I \cdot (u, v) = -I_t</span> dice que el producto punto del gradiente con el flujo vale <span class="math">-I_t</span>. El gradiente apunta perpendicular al borde, así que la ecuación fija la componente del flujo <b>perpendicular al borde</b> y deja libre la componente <b>a lo largo del borde</b>: no cambia ningún píxel, y por eso no se puede medir. La componente medible se llama <b>flujo normal</b> (<i>normal flow</i>):</p><div class="math-display">\mathbf{w}_n = -\,\frac{I_t}{\lVert \nabla I \rVert}\,\frac{\nabla I}{\lVert \nabla I \rVert}</div><p>Todas las velocidades <span class="math">(u, v)</span> que cumplen la ecuación forman una <b>recta</b> en el plano de velocidades: <span class="math">\mathbf{w}_n</span> más cualquier múltiplo de la dirección del borde. Un borde da una recta, no un punto. Con dos bordes de direcciones distintas, o sea con una esquina, hay dos rectas y se cortan en un solo punto: la velocidad verdadera. Con una zona lisa no hay ninguna ecuación útil y cualquier velocidad es posible.</p></div><figure class="fig fig-esquema" id="09-diagrama-2"><div class="lienzo"><svg viewBox="0 0 860 400" style="min-width:760px" role="img" aria-label="El problema de la apertura en tres paneles. Panel 1: una ventana circular sobre un borde inclinado 60 grados; la barra se mueve con velocidad real (2; 0) píxeles por cuadro, pero la ventana solo puede medir la componente perpendicular al borde, (1,5; −0,9), de módulo 1,73; la componente a lo largo del borde no cambia nada en la imagen. Panel 2: en el plano de velocidades (u, v), todas las velocidades de una recta explican igual de bien lo que se ve; la real y la medida están en esa recta. Panel 3: con una esquina hay dos bordes con direcciones distintas, dos rectas, y se cortan en un solo punto: la velocidad real (2; 0)." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f09diagrama2-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="f09diagrama2-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">EL PROBLEMA DE LA APERTURA: UN BORDE SOLO DA UNA ECUACIÓN PARA DOS INCÓGNITAS</text>
+<text x="20" y="56" class="t t-b" text-anchor="start">1. La ventana ve un borde</text>
+<path d="M119.8 109.1L224.8 290.9L190.2 310.9L85.2 129.1z" class="c-fis" style="fill-opacity:.55"/>
+<circle cx="137.7" cy="220" r="42" style="fill:none;stroke:var(--accent);stroke-width:2.4"/>
+<text x="93.7" y="282" class="t t-s k-warm" text-anchor="start" style="fill:var(--accent)">ventana</text>
+<path d="M137.7 220L205.7 220" class="ln s-warm" style="stroke-width:2.6" marker-end="url(#f09diagrama2-w)"/>
+<text x="209.7" y="235" class="t t-s t-b k-warm" text-anchor="start">real (2; 0)</text>
+<path d="M137.7 220L188.7 190.6" class="ln s-apl" style="stroke-width:2.6;stroke:var(--accent)" marker-end="url(#f09diagrama2-a)"/>
+<text x="158.7" y="164.6" class="t t-s t-b" text-anchor="middle" style="fill:var(--accent)">medido (1,5; −0,9)</text>
+<path d="M188.7 190.6L205.7 220" class="ln ln-d" style="stroke:var(--warm)"/>
+<text x="211.7" y="208" class="t t-s t-m" text-anchor="start">invisible</text>
+<text x="20" y="352" class="t t-s t-m" text-anchor="start">El borde se desplaza 1,73 px hacia su normal;</text>
+<text x="20" y="366" class="t t-s t-m" text-anchor="start">cuánto se desliza a lo largo, la ventana no lo sabe.</text>
+<text x="300" y="56" class="t t-b" text-anchor="start">2. Velocidades que cuadran con ese borde</text>
+<path d="M332 107L332 323" class="ln" style="stroke:var(--line);stroke-width:1"/>
+<path d="M332 107L548 107" class="ln" style="stroke:var(--line);stroke-width:1"/>
+<path d="M368 107L368 323" class="ln" style="stroke:var(--line);stroke-width:1"/>
+<path d="M332 143L548 143" class="ln" style="stroke:var(--line);stroke-width:1"/>
+<path d="M404 107L404 323" class="ln" style="stroke:var(--line);stroke-width:1"/>
+<path d="M332 179L548 179" class="ln" style="stroke:var(--line);stroke-width:1"/>
+<path d="M440 107L440 323" class="ln" style="stroke:var(--line);stroke-width:1"/>
+<path d="M332 215L548 215" class="ln" style="stroke:var(--line);stroke-width:1"/>
+<path d="M476 107L476 323" class="ln" style="stroke:var(--line);stroke-width:1"/>
+<path d="M332 251L548 251" class="ln" style="stroke:var(--line);stroke-width:1"/>
+<path d="M512 107L512 323" class="ln" style="stroke:var(--line);stroke-width:1"/>
+<path d="M332 287L548 287" class="ln" style="stroke:var(--line);stroke-width:1"/>
+<path d="M548 107L548 323" class="ln" style="stroke:var(--line);stroke-width:1"/>
+<path d="M332 323L548 323" class="ln" style="stroke:var(--line);stroke-width:1"/>
+<path d="M332 215L554 215" class="ln" style="stroke-width:1.6"/>
+<path d="M440 323L440 101" class="ln" style="stroke-width:1.6"/>
+<text x="558" y="219" class="t t-s t-m" text-anchor="start">u</text>
+<text x="446" y="99" class="t t-s t-m" text-anchor="start">v</text>
+<path d="M449.6 107L548 277.4" class="ln" style="stroke:var(--accent);stroke-width:2.2;stroke-dasharray:6 4"/>
+<circle cx="512" cy="215" r="6" style="fill:var(--warm);stroke:var(--card);stroke-width:2"/>
+<text x="521" y="208" class="t t-s t-b k-warm" text-anchor="start">real</text>
+<circle cx="494" cy="183.8" r="5" style="fill:var(--accent);stroke:var(--card);stroke-width:2"/>
+<text x="502" y="179.8" class="t t-s t-b" text-anchor="start" style="fill:var(--accent)">medida</text>
+<text x="300" y="352" class="t t-s t-m" text-anchor="start">Una recta de soluciones: n · (u, v) = −It / |∇I|.</text>
+<text x="300" y="366" class="t t-s t-m" text-anchor="start">El algoritmo escoge la más cercana al origen.</text>
+<text x="590" y="56" class="t t-b" text-anchor="start">3. Con una esquina: dos rectas se cortan</text>
+<path d="M617 107L617 323" class="ln" style="stroke:var(--line);stroke-width:1"/>
+<path d="M617 107L833 107" class="ln" style="stroke:var(--line);stroke-width:1"/>
+<path d="M653 107L653 323" class="ln" style="stroke:var(--line);stroke-width:1"/>
+<path d="M617 143L833 143" class="ln" style="stroke:var(--line);stroke-width:1"/>
+<path d="M689 107L689 323" class="ln" style="stroke:var(--line);stroke-width:1"/>
+<path d="M617 179L833 179" class="ln" style="stroke:var(--line);stroke-width:1"/>
+<path d="M725 107L725 323" class="ln" style="stroke:var(--line);stroke-width:1"/>
+<path d="M617 215L833 215" class="ln" style="stroke:var(--line);stroke-width:1"/>
+<path d="M761 107L761 323" class="ln" style="stroke:var(--line);stroke-width:1"/>
+<path d="M617 251L833 251" class="ln" style="stroke:var(--line);stroke-width:1"/>
+<path d="M797 107L797 323" class="ln" style="stroke:var(--line);stroke-width:1"/>
+<path d="M617 287L833 287" class="ln" style="stroke:var(--line);stroke-width:1"/>
+<path d="M833 107L833 323" class="ln" style="stroke:var(--line);stroke-width:1"/>
+<path d="M617 323L833 323" class="ln" style="stroke:var(--line);stroke-width:1"/>
+<path d="M617 215L839 215" class="ln" style="stroke-width:1.6"/>
+<path d="M725 323L725 101" class="ln" style="stroke-width:1.6"/>
+<text x="843" y="219" class="t t-s t-m" text-anchor="start">u</text>
+<text x="731" y="99" class="t t-s t-m" text-anchor="start">v</text>
+<path d="M734.6 107L833 277.4" class="ln" style="stroke:var(--accent);stroke-width:2.2;stroke-dasharray:6 4"/>
+<path d="M833 194.2L617 318.9" class="ln" style="stroke:var(--c-tra);stroke-width:2.2;stroke-dasharray:6 4"/>
+<circle cx="797" cy="215" r="6" style="fill:var(--warm);stroke:var(--card);stroke-width:2"/>
+<text x="797" y="203" class="t t-s t-b k-warm" text-anchor="middle">real = medida</text>
+<text x="590" y="352" class="t t-s t-m" text-anchor="start">Dos bordes con direcciones distintas: AᵀA tiene</text>
+<text x="590" y="366" class="t t-s t-m" text-anchor="start">rango 2 y hay una sola solución.</text>
+</svg></div><figcaption><b>El problema de la apertura en tres paneles.</b> Panel 1: una ventana circular sobre un borde inclinado 60°; la barra se mueve con velocidad real <span class="math">(2; 0)</span> px por cuadro, pero Lucas-Kanade solo mide la componente perpendicular al borde, <span class="math">(1{,}5; -0{,}9)</span>, de módulo <span class="math">2 \sin 60° = 1{,}73</span>. Panel 2: en el plano <span class="math">(u, v)</span>, todas las velocidades de la recta explican igual de bien lo que se ve; la real y la medida están en ella. Panel 3: con una esquina hay dos bordes con direcciones distintas, dos rectas, y se cortan en la velocidad real.</figcaption></figure><div class="lab" id="09-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>El problema de la apertura: una barra vista por un agujero</h3></div><p class="hint">Una barra clara se mueve sobre un fondo oscuro y una ventana circular mira un pedazo de ella. Cambia el ángulo de la barra, la dirección y la rapidez del movimiento real, el radio de la ventana y su posición sobre la barra. El laboratorio corre Lucas-Kanade de verdad dentro de la ventana (con dos cuadros generados al instante) y muestra los dos autovalores (<i>eigenvalues</i>) de la matriz de la ventana, la velocidad real, la velocidad que mide y la recta de velocidades que explican la imagen. Con los valores de partida, la ventana está en medio del borde largo: λ2 = 0,00 y la velocidad medida es solo la componente normal, (1,52; −0,88) en vez de (2; 0). Pon la ventana en la esquina con el botón «Ventana en la esquina» (λ1 = 53,1 y λ2 = 43,6) y la estimación es (2,08; 0,01): casi la real. Agranda el radio de la ventana hasta abarcar la esquina y pasa lo mismo, (2,04; 0,01). Activa «ver solo por la ventana» para sentir lo que ve el algoritmo.</p><style>
+[id="09-lab-2"] .v92-par{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:12px;align-items:start}
+[id="09-lab-2"] .v92-par figure{margin:0;display:grid;gap:4px}
+[id="09-lab-2"] .v92-par figcaption{font:600 .78rem var(--f-display);color:var(--muted)}
+[id="09-lab-2"] .v92-par canvas{width:100%;height:auto;display:block;border-radius:8px;border:1px solid var(--line);background:var(--paper)}
+[id="09-lab-2"] .v92-par .v92-img{image-rendering:pixelated}
+@media (max-width:640px){[id="09-lab-2"] .v92-par{grid-template-columns:minmax(0,1fr)}}
+</style>
+<div class="ctls">
+  <label class="ctl">Ángulo de la barra <output id="v92-th-o">60°</output><input id="v92-th" type="range" min="0" max="179" step="1" value="60" aria-label="Ángulo de la barra en grados"></label>
+  <label class="ctl">Dirección del movimiento real <output id="v92-fi-o">0°</output><input id="v92-fi" type="range" min="-180" max="180" step="5" value="0" aria-label="Dirección del movimiento real: 0 grados es hacia la derecha, 90 hacia abajo"></label>
+  <label class="ctl">Rapidez real (px por cuadro) <output id="v92-vl-o">2,0</output><input id="v92-vl" type="range" min="0.5" max="3" step="0.1" value="2" aria-label="Rapidez real de la barra en píxeles por cuadro"></label>
+  <label class="ctl">Radio de la ventana (px) <output id="v92-r-o">14</output><input id="v92-r" type="range" min="6" max="80" step="1" value="14" aria-label="Radio de la ventana circular en píxeles"></label>
+  <label class="ctl">Posición de la ventana sobre la barra <output id="v92-s-o">0,00</output><input id="v92-s" type="range" min="-1" max="1" step="0.05" value="0" aria-label="Posición de la ventana a lo largo del borde largo: 0 es la mitad, 1 y menos 1 son las esquinas"></label>
+</div>
+<div class="opciones">
+  <label><span><input type="checkbox" id="v92-solo" checked> Ver solo por la ventana (lo que ve el algoritmo)</span></label>
+</div>
+<div class="btns">
+  <button type="button" id="v92-b1">Ventana en medio del borde largo</button>
+  <button type="button" id="v92-b2">Ventana en la esquina</button>
+  <button type="button" id="v92-b3">Ventana grande</button>
+</div>
+<div class="v92-par">
+  <figure><canvas class="v92-img" id="v92-c" width="320" height="240" role="img" aria-label="Una barra inclinada que se mueve, vista a través de una ventana circular. Se dibujan la barra en el cuadro 1, su contorno punteado en el cuadro 2, la flecha de la velocidad real y la flecha de la velocidad que mide Lucas-Kanade dentro de la ventana"></canvas><figcaption>La barra (cuadro 1), su contorno (cuadro 2), la ventana y las dos velocidades: real en color cálido, medida en azul</figcaption></figure>
+  <figure><canvas id="v92-p" width="260" height="260" role="img" aria-label="El plano de las velocidades posibles (u, v). Punto cálido: la velocidad real. Punto azul: la que mide el algoritmo. Línea punteada: todas las velocidades que explican igual de bien lo que se ve en la ventana"></canvas><figcaption>Velocidades (u, v) que explican la imagen de la ventana</figcaption></figure>
+</div>
+<div class="readout texto" id="v92-out" aria-live="polite"><span>Cargando…</span></div></div></section>
+<section><h2>Lucas-Kanade (1981): flujo en una ventana con mínimos cuadrados</h2><div class="prose"><p>La salida que propusieron Bruce Lucas y Takeo Kanade en 1981 es la más natural: si un solo píxel da una ecuación, mira muchos. Se supone que <b>todos los píxeles de una ventana pequeña</b> se mueven igual (el mismo <span class="math">(u, v)</span>) y cada uno aporta su ecuación. Con una ventana de <span class="math">N</span> píxeles hay <span class="math">N</span> ecuaciones y dos incógnitas, un sistema sobredeterminado, y el flujo es la solución de <b>mínimos cuadrados</b> (<i>least squares</i>), la misma técnica del ajuste de rectas.</p><p>Para cada píxel <span class="math">i</span> de la ventana, <span class="math">I_x(i)\,u + I_y(i)\,v = -I_t(i)</span>. En forma matricial, <span class="math">A\,\mathbf{d} = \mathbf{b}</span> con</p><div class="math-display">A = \begin{pmatrix} I_x(1) &amp; I_y(1) \\ \vdots &amp; \vdots \\ I_x(N) &amp; I_y(N) \end{pmatrix}, \qquad \mathbf{d} = \begin{pmatrix} u \\ v \end{pmatrix}, \qquad \mathbf{b} = -\begin{pmatrix} I_t(1) \\ \vdots \\ I_t(N) \end{pmatrix}</div><p>Minimizar el error cuadrático <span class="math">E(\mathbf{d}) = \lVert A\mathbf{d} - \mathbf{b} \rVert^2 = \sum_i \left(I_x(i)\,u + I_y(i)\,v + I_t(i)\right)^2</span> e igualar su gradiente a cero da las <b>ecuaciones normales</b> (<i>normal equations</i>):</p><div class="math-display">A^\top A\,\mathbf{d} = A^\top \mathbf{b} \qquad\Longrightarrow\qquad \begin{pmatrix} \sum I_x^2 &amp; \sum I_x I_y \\ \sum I_x I_y &amp; \sum I_y^2 \end{pmatrix} \begin{pmatrix} u \\ v \end{pmatrix} = -\begin{pmatrix} \sum I_x I_t \\ \sum I_y I_t \end{pmatrix}</div><p>La matriz de <span class="math">2 \times 2</span> de la izquierda es la <b>matriz de segundos momentos</b> (<i>second-moment matrix</i>) o matriz de Harris del <a href="03-caracteristicas-y-correspondencias.html">capítulo 3</a>, con las sumas hechas sobre la ventana. Ahí está la conexión que ordena todo: la ventana en la que Harris encuentra una esquina es la misma en la que Lucas-Kanade puede medir movimiento, y por la misma razón. Los autovalores <span class="math">\lambda_1 \ge \lambda_2</span> de <span class="math">A^\top A</span> salen de la fórmula cerrada</p><div class="math-display">\lambda_{1,2} = \frac{a + c}{2} \pm \sqrt{\left(\frac{a - c}{2}\right)^2 + b^2}, \qquad A^\top A = \begin{pmatrix} a &amp; b \\ b &amp; c \end{pmatrix}</div><p>y dicen cuánta información tiene la ventana en cada dirección:</p><ul><li><b>Ambos pequeños</b>: zona lisa. <span class="math">A^\top A</span> está cerca de cero, no hay información y el flujo no se puede estimar.</li><li><b><span class="math">\lambda_1</span> grande y <span class="math">\lambda_2 \approx 0</span></b>: un borde. <span class="math">A^\top A</span> es casi singular, la solución solo existe en la dirección normal al borde: es el problema de la apertura.</li><li><b>Ambos grandes</b>: una esquina o una textura en dos direcciones. <span class="math">A^\top A</span> es invertible y <span class="math">\mathbf{d} = (A^\top A)^{-1} A^\top \mathbf{b}</span> es la solución única.</li></ul><p>El criterio práctico es exigir <span class="math">\lambda_2 \ge \tau</span> para aceptar el flujo. Es el criterio de <b>Shi y Tomasi</b> (1994, «Good features to track») para escoger los puntos que vale la pena seguir, y es el mismo que usa <code>goodFeaturesToTrack</code> de OpenCV. En el laboratorio anterior, con la barra a 60° y 2 px por cuadro, la ventana sobre el borde largo da <span class="math">\lambda_1 = 102{,}8</span> y <span class="math">\lambda_2 = 0{,}00</span>, y en la esquina, <span class="math">\lambda_1 = 53{,}1</span> y <span class="math">\lambda_2 = 43{,}6</span>.</p></div><figure class="fig fig-esquema" id="09-diagrama-3"><div class="lienzo"><svg viewBox="0 0 860 400" style="min-width:760px" role="img" aria-label="Lucas-Kanade como mínimos cuadrados. Izquierda: una ventana de 7 por 7 píxeles; cada píxel aporta una ecuación Ix u más Iy v igual a menos It. Centro: las 49 ecuaciones forman un sistema A d igual a b, con A de 49 filas y 2 columnas, y las ecuaciones normales A transpuesta A d igual a A transpuesta b. Derecha: según los autovalores de A transpuesta A, la ventana cae en uno de tres casos: zona lisa (los dos autovalores cerca de cero, sin información), borde (lambda 1 de 102,8 y lambda 2 de 0,00, solo la componente normal) o esquina (53,1 y 43,6, solución única)." xmlns="http://www.w3.org/2000/svg">
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">LUCAS-KANADE: UNA ECUACIÓN POR PÍXEL DE LA VENTANA, RESUELTAS POR MÍNIMOS CUADRADOS</text>
+<rect x="30" y="80" width="28" height="28" rx="0" class="caja"/>
+<rect x="30" y="108" width="28" height="28" rx="0" class="caja"/>
+<rect x="30" y="136" width="28" height="28" rx="0" class="caja"/>
+<rect x="30" y="164" width="28" height="28" rx="0" class="caja"/>
+<rect x="30" y="192" width="28" height="28" rx="0" class="caja"/>
+<rect x="30" y="220" width="28" height="28" rx="0" class="caja"/>
+<rect x="30" y="248" width="28" height="28" rx="0" class="caja"/>
+<rect x="58" y="80" width="28" height="28" rx="0" class="caja"/>
+<rect x="58" y="108" width="28" height="28" rx="0" class="caja"/>
+<rect x="58" y="136" width="28" height="28" rx="0" class="caja"/>
+<rect x="58" y="164" width="28" height="28" rx="0" class="caja"/>
+<rect x="58" y="192" width="28" height="28" rx="0" class="caja"/>
+<rect x="58" y="220" width="28" height="28" rx="0" class="caja"/>
+<rect x="58" y="248" width="28" height="28" rx="0" class="caja"/>
+<rect x="86" y="80" width="28" height="28" rx="0" class="caja"/>
+<rect x="86" y="108" width="28" height="28" rx="0" class="caja"/>
+<rect x="86" y="136" width="28" height="28" rx="0" class="caja"/>
+<rect x="86" y="164" width="28" height="28" rx="0" class="caja"/>
+<rect x="86" y="192" width="28" height="28" rx="0" class="caja"/>
+<rect x="86" y="220" width="28" height="28" rx="0" class="caja"/>
+<rect x="86" y="248" width="28" height="28" rx="0" class="caja"/>
+<rect x="114" y="80" width="28" height="28" rx="0" class="caja"/>
+<rect x="114" y="108" width="28" height="28" rx="0" class="caja"/>
+<rect x="114" y="136" width="28" height="28" rx="0" class="caja"/>
+<rect x="114" y="164" width="28" height="28" rx="0" class="c-apl" style="fill-opacity:.7"/>
+<rect x="114" y="192" width="28" height="28" rx="0" class="caja"/>
+<rect x="114" y="220" width="28" height="28" rx="0" class="caja"/>
+<rect x="114" y="248" width="28" height="28" rx="0" class="caja"/>
+<rect x="142" y="80" width="28" height="28" rx="0" class="caja"/>
+<rect x="142" y="108" width="28" height="28" rx="0" class="caja"/>
+<rect x="142" y="136" width="28" height="28" rx="0" class="caja"/>
+<rect x="142" y="164" width="28" height="28" rx="0" class="caja"/>
+<rect x="142" y="192" width="28" height="28" rx="0" class="caja"/>
+<rect x="142" y="220" width="28" height="28" rx="0" class="caja"/>
+<rect x="142" y="248" width="28" height="28" rx="0" class="caja"/>
+<rect x="170" y="80" width="28" height="28" rx="0" class="caja"/>
+<rect x="170" y="108" width="28" height="28" rx="0" class="caja"/>
+<rect x="170" y="136" width="28" height="28" rx="0" class="caja"/>
+<rect x="170" y="164" width="28" height="28" rx="0" class="caja"/>
+<rect x="170" y="192" width="28" height="28" rx="0" class="caja"/>
+<rect x="170" y="220" width="28" height="28" rx="0" class="caja"/>
+<rect x="170" y="248" width="28" height="28" rx="0" class="caja"/>
+<rect x="198" y="80" width="28" height="28" rx="0" class="caja"/>
+<rect x="198" y="108" width="28" height="28" rx="0" class="caja"/>
+<rect x="198" y="136" width="28" height="28" rx="0" class="caja"/>
+<rect x="198" y="164" width="28" height="28" rx="0" class="caja"/>
+<rect x="198" y="192" width="28" height="28" rx="0" class="caja"/>
+<rect x="198" y="220" width="28" height="28" rx="0" class="caja"/>
+<rect x="198" y="248" width="28" height="28" rx="0" class="caja"/>
+<text x="30" y="68" class="t t-s t-b" text-anchor="start">Ventana de 7 × 7 = 49 píxeles</text>
+<text x="30" y="294" class="t t-s" text-anchor="start">Cada píxel (i) aporta una ecuación:</text>
+<text x="30" y="310" class="t t-s t-mono t-b" text-anchor="start">Ix(i)·u + Iy(i)·v = −It(i)</text>
+<text x="30" y="328" class="t t-s t-m" text-anchor="start">El flujo (u, v) se supone el mismo</text>
+<text x="30" y="342" class="t t-s t-m" text-anchor="start">en toda la ventana.</text>
+<text x="290" y="68" class="t t-s t-b" text-anchor="start">49 ecuaciones, 2 incógnitas</text>
+<rect x="290" y="80" width="60" height="150" rx="4" class="caja"/>
+<text x="305" y="96" class="t t-s t-mono t-b" text-anchor="middle">Ix</text>
+<text x="335" y="96" class="t t-s t-mono t-b" text-anchor="middle">Iy</text>
+<text x="305" y="120" class="t t-s t-m" text-anchor="middle">·</text>
+<text x="335" y="120" class="t t-s t-m" text-anchor="middle">·</text>
+<text x="305" y="144" class="t t-s t-m" text-anchor="middle">·</text>
+<text x="335" y="144" class="t t-s t-m" text-anchor="middle">·</text>
+<text x="305" y="168" class="t t-s t-m" text-anchor="middle">·</text>
+<text x="335" y="168" class="t t-s t-m" text-anchor="middle">·</text>
+<text x="305" y="192" class="t t-s t-m" text-anchor="middle">⋮</text>
+<text x="335" y="192" class="t t-s t-m" text-anchor="middle">⋮</text>
+<text x="305" y="216" class="t t-s t-m" text-anchor="middle">·</text>
+<text x="335" y="216" class="t t-s t-m" text-anchor="middle">·</text>
+<text x="320" y="250" class="t t-s t-m" text-anchor="middle">A (49 × 2)</text>
+<text x="366" y="160" class="t t-b" text-anchor="start">·</text>
+<rect x="380" y="135" width="30" height="40" rx="4" class="caja"/>
+<text x="395" y="152" class="t t-s t-mono t-b" text-anchor="middle">u</text>
+<text x="395" y="168" class="t t-s t-mono t-b" text-anchor="middle">v</text>
+<text x="395" y="190" class="t t-s t-m" text-anchor="middle">d</text>
+<text x="422" y="160" class="t t-b" text-anchor="start">=</text>
+<rect x="436" y="80" width="34" height="150" rx="4" class="caja"/>
+<text x="453" y="96" class="t t-s t-mono t-b" text-anchor="middle">−It</text>
+<text x="453" y="120" class="t t-s t-m" text-anchor="middle">·</text>
+<text x="453" y="144" class="t t-s t-m" text-anchor="middle">·</text>
+<text x="453" y="168" class="t t-s t-m" text-anchor="middle">·</text>
+<text x="453" y="192" class="t t-s t-m" text-anchor="middle">⋮</text>
+<text x="453" y="216" class="t t-s t-m" text-anchor="middle">·</text>
+<text x="453" y="250" class="t t-s t-m" text-anchor="middle">b</text>
+<text x="290" y="294" class="t t-s t-mono t-b" text-anchor="start">Mínimos cuadrados: AᵀA d = Aᵀb</text>
+<text x="290" y="312" class="t t-s t-mono" text-anchor="start">AᵀA = [ ΣIx²   ΣIxIy ]</text>
+<text x="290" y="326" class="t t-s t-mono" text-anchor="start">      [ ΣIxIy  ΣIy² ]</text>
+<text x="290" y="346" class="t t-s t-m" text-anchor="start">(la matriz de Harris del capítulo 3)</text>
+<text x="540" y="68" class="t t-s t-b" text-anchor="start">Los autovalores de AᵀA dicen cuánto se sabe</text>
+<rect x="540" y="80" width="300" height="84" rx="8" class="caja"/>
+<ellipse cx="582" cy="122" rx="30" ry="30" class="caja" style="fill:var(--card);stroke:var(--muted)"/>
+<text x="632" y="108" class="t t-b" text-anchor="start">Zona lisa</text>
+<text x="632" y="128" class="t t-s t-mono" text-anchor="start">λ1 ≈ λ2 ≈ 0</text>
+<text x="632" y="146" class="t t-s t-m" text-anchor="start">no hay información: flujo = 0</text>
+<rect x="540" y="176" width="300" height="84" rx="8" class="caja"/>
+<ellipse cx="582" cy="218" rx="6" ry="40" class="c-red" transform="rotate(60 582 218)"/>
+<text x="632" y="204" class="t t-b" text-anchor="start">Borde</text>
+<text x="632" y="224" class="t t-s t-mono" text-anchor="start">λ1 = 102,8   λ2 = 0,00</text>
+<text x="632" y="242" class="t t-s t-m" text-anchor="start">solo la componente normal (apertura)</text>
+<rect x="540" y="272" width="300" height="84" rx="8" class="caja"/>
+<ellipse cx="582" cy="314" rx="30" ry="24" class="c-enl"/>
+<text x="632" y="300" class="t t-b" text-anchor="start">Esquina</text>
+<text x="632" y="320" class="t t-s t-mono" text-anchor="start">λ1 = 53,1   λ2 = 43,6</text>
+<text x="632" y="338" class="t t-s t-m" text-anchor="start">solución única: u y v</text>
+<text x="540" y="382" class="t t-s t-m" text-anchor="start">Valores medidos en el laboratorio 2 (barra a 60°, 2 px/cuadro).</text>
+</svg></div><figcaption><b>Lucas-Kanade: una ecuación por píxel, resueltas por mínimos cuadrados.</b> Izquierda: una ventana de 7 × 7 píxeles, donde cada píxel aporta <span class="math">I_x u + I_y v = -I_t</span>. Centro: las 49 ecuaciones forman un sistema <span class="math">A\mathbf{d} = \mathbf{b}</span> y sus ecuaciones normales <span class="math">A^\top A\,\mathbf{d} = A^\top \mathbf{b}</span>. Derecha: según los autovalores de <span class="math">A^\top A</span> la ventana es zona lisa (sin información), borde (solo la componente normal) o esquina (solución única), con los valores medidos en el laboratorio anterior.</figcaption></figure><div class="prose"><p>Tres detalles de ingeniería completan el método:</p><ol class="steps"><li><span><b>Linealizar una vez no basta.</b> La ecuación de Taylor es una aproximación, así que se aplica de forma iterativa: se calcula <span class="math">\mathbf{d}</span>, se <b>deforma</b> (<i>warp</i>) el segundo cuadro con ese flujo, <span class="math">I_2(x + u, y + v)</span>, se vuelve a calcular el residuo <span class="math">I_t</span> y se estima un incremento. Es un método de Newton, y dos o tres pasadas bastan. El laboratorio hace dos.</span></li><li><span><b>Las sumas se calculan con filtros de caja.</b> El <b>flujo denso</b> (<i>dense optical flow</i>: un <span class="math">(u, v)</span> por píxel) pide cinco sumas en una ventana alrededor de cada píxel: <span class="math">\sum I_x^2</span>, <span class="math">\sum I_x I_y</span>, <span class="math">\sum I_y^2</span>, <span class="math">\sum I_x I_t</span> y <span class="math">\sum I_y I_t</span>. Cada una es un filtro de caja, y con sumas acumuladas cuesta lo mismo para cualquier tamaño de ventana.</span></li><li><span><b>La ventana es una apuesta.</b> Chica, sufre el problema de la apertura y el ruido; grande, mezcla objetos que se mueven distinto (la ficha mide 20 px de diámetro: una ventana de 31 incluye paño y borde).</span></li></ol><p>Hay dos usos clásicos. El flujo denso calcula <span class="math">(u, v)</span> en todos los píxeles donde la ventana tiene respuesta; es lo que hace el laboratorio. El <b>flujo disperso</b> (<i>sparse optical flow</i>) o <b>seguimiento KLT</b> (<i>Kanade-Lucas-Tomasi tracker</i>, Tomasi y Kanade, 1991) escoge unas decenas de puntos con <span class="math">\lambda_2</span> alto y los sigue de cuadro en cuadro: es lo que hace <code>calcOpticalFlowPyrLK</code> en la práctica de más abajo.</p></div></section>
+<section><h2>Horn-Schunck: flujo denso con suavidad</h2><div class="prose"><p>Berthold Horn y Brian Schunck publicaron en 1981, el mismo año, la otra solución clásica, con la idea contraria: en vez de suponer que el flujo es constante en una ventana, <b>pedir que varíe poco de un píxel al vecino</b> en toda la imagen. Plantean una energía con dos términos, el error de la ecuación de brillo y un castigo a la irregularidad del campo:</p><div class="math-display">E(u, v) = \iint \underbrace{(I_x u + I_y v + I_t)^2}_{\text{fidelidad a los datos}} + \alpha^2 \underbrace{\left(\lVert \nabla u \rVert^2 + \lVert \nabla v \rVert^2\right)}_{\text{suavidad}}\;dx\,dy</div><p>El parámetro <span class="math">\alpha</span> pesa la suavidad: con <span class="math">\alpha</span> pequeña el campo copia los datos (y el ruido); con <span class="math">\alpha</span> grande se aplana. Las ecuaciones de Euler-Lagrange de este funcional son <span class="math">I_x(I_x u + I_y v + I_t) - \alpha^2 \Delta u = 0</span> y la análoga para <span class="math">v</span>, con <span class="math">\Delta</span> el laplaciano. Si se aproxima <span class="math">\Delta u \approx \bar u - u</span>, donde <span class="math">\bar u</span> es el promedio del flujo de los vecinos, queda un sistema que se resuelve iterando (<b>método de Jacobi</b>):</p><div class="math-display">u^{(k+1)} = \bar u^{(k)} - I_x\,\frac{I_x \bar u^{(k)} + I_y \bar v^{(k)} + I_t}{\alpha^2 + I_x^2 + I_y^2}, \qquad v^{(k+1)} = \bar v^{(k)} - I_y\,\frac{I_x \bar u^{(k)} + I_y \bar v^{(k)} + I_t}{\alpha^2 + I_x^2 + I_y^2}</div><p>Cada iteración promedia el flujo con sus vecinos y lo corrige un poco hacia la restricción de brillo. Donde hay borde, los datos mandan; donde la imagen es lisa (<span class="math">I_x = I_y = 0</span>), la corrección se anula y el flujo es <b>el promedio de los vecinos</b>: la información de los bordes se propaga hacia el interior de las regiones lisas. Así Horn-Schunck resuelve el problema de la apertura de otra manera: no mide, rellena.</p></div><figure class="fig fig-comparacion" id="09-diagrama-5"><div class="lienzo"><svg viewBox="0 0 860 404" style="min-width:760px" role="img" aria-label="Lucas-Kanade frente a Horn-Schunck sobre un disco que se mueve a la derecha sobre un fondo liso. Lucas-Kanade (izquierda) da flechas solo donde la ventana ve el borde curvo del disco y deja en blanco el interior y el fondo lisos. Horn-Schunck (derecha) llena todo el cuadro: el flujo del disco se propaga hacia el interior y se desvanece poco a poco hacia el fondo, porque pide que el campo sea suave. Debajo, las dos funciones de costo que cada método minimiza." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f09diagrama5-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">FLUJO DISPERSO CON VENTANAS O FLUJO DENSO CON SUAVIDAD</text>
+<text x="20" y="56" class="t t-b" text-anchor="start">Lucas-Kanade: una ventana por píxel</text>
+<rect x="20" y="66" width="400" height="250" rx="6" class="caja"/>
+<circle cx="220" cy="191" r="56" style="fill:var(--warm);fill-opacity:.18;stroke:var(--warm);stroke-width:1.6"/>
+<path d="M155 160L173 160" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M155 184L173 184" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M155 208L173 208" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M179 136L197 136" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M179 160L197 160" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M179 232L197 232" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M203 136L221 136" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M203 256L221 256" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M227 136L245 136" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M227 232L245 232" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M227 256L245 256" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M251 160L269 160" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M251 232L269 232" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M275 184L293 184" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M275 208L293 208" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<text x="220" y="195" class="t t-s t-m" text-anchor="middle">sin respuesta</text>
+<text x="220" y="209" class="t t-s t-m" text-anchor="middle">(zona lisa)</text>
+<text x="440" y="56" class="t t-b" text-anchor="start">Horn-Schunck: suavidad en todo el cuadro</text>
+<rect x="440" y="66" width="400" height="250" rx="6" class="caja"/>
+<circle cx="640" cy="191" r="56" style="fill:var(--warm);fill-opacity:.18;stroke:var(--warm);stroke-width:1.6"/>
+<path d="M510.4 136L513.6 136" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M510.1 160L513.9 160" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M510 184L514 184" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M510 208L514 208" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M510.2 232L513.8 232" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M534.1 112L537.9 112" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M533.5 136L538.5 136" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M533 160L539 160" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M532.7 184L539.3 184" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M532.8 208L539.2 208" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M533.2 232L538.8 232" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M533.8 256L538.2 256" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M534.3 280L537.7 280" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M558.1 88L561.9 88" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M557.2 112L562.8 112" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M556.2 136L563.8 136" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M555.2 160L564.8 160" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M554.6 184L565.4 184" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M554.7 208L565.3 208" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M555.6 232L564.4 232" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M556.6 256L563.4 256" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M557.6 280L562.4 280" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M558.4 304L561.6 304" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M581.5 88L586.5 88" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M580.2 112L587.8 112" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M578.4 136L589.6 136" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M576.4 160L591.6 160" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M575.1 184L592.9 184" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M575.5 208L592.5 208" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M577.2 232L590.8 232" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M579.2 256L588.8 256" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M580.8 280L587.2 280" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M581.9 304L586.1 304" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M604.9 88L611.1 88" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M603.1 112L612.9 112" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M600.3 136L615.7 136" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M599 160L617 160" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M599 184L617 184" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M599 208L617 208" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M599 232L617 232" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M601.6 256L614.4 256" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M604 280L612 280" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M605.5 304L610.5 304" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M628.6 88L635.4 88" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M626.5 112L637.5 112" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M623 136L641 136" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M623 160L641 160" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M623 184L641 184" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M623 208L641 208" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M623 232L641 232" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M624.6 256L639.4 256" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M627.5 280L636.5 280" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M629.3 304L634.7 304" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M652.7 88L659.3 88" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M650.6 112L661.4 112" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M647.2 136L664.8 136" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M647 160L665 160" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M647 184L665 184" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M647 208L665 208" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M647 232L665 232" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M648.8 256L663.2 256" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M651.6 280L660.4 280" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M653.3 304L658.7 304" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M677.1 88L682.9 88" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M675.4 112L684.6 112" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M673 136L687 136" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M671 160L689 160" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M671 184L689 184" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M671 208L689 208" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M671.2 232L688.8 232" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M674.1 256L685.9 256" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M676.2 280L683.8 280" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M677.6 304L682.4 304" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M701.7 88L706.3 88" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M700.5 112L707.5 112" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M699 136L709 136" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M697.4 160L710.6 160" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M696.4 184L711.6 184" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M696.7 208L711.3 208" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M698.1 232L709.9 232" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M699.7 256L708.3 256" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M701.1 280L706.9 280" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M702.1 304L705.9 304" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M726.3 88L729.7 88" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M725.5 112L730.5 112" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M724.7 136L731.3 136" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M723.9 160L732.1 160" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M723.4 184L732.6 184" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M723.5 208L732.5 208" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M724.2 232L731.8 232" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M725 256L731 256" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M725.9 280L730.1 280" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M750.3 112L753.7 112" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M749.9 136L754.1 136" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M749.4 160L754.6 160" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M749.2 184L754.8 184" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M749.3 208L754.7 208" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M749.6 232L754.4 232" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M750.1 256L753.9 256" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M774.4 160L777.6 160" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M774.3 184L777.7 184" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<path d="M774.3 208L777.7 208" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#f09diagrama5-a)"/>
+<text x="20" y="340" class="t t-s t-mono t-b" text-anchor="start">min Σ_ventana (Ix u + Iy v + It)²</text>
+<text x="20" y="358" class="t t-s t-m" text-anchor="start">Cada ventana se resuelve sola con la matriz AᵀA de 2 × 2.</text>
+<text x="20" y="374" class="t t-s t-m" text-anchor="start">Sin respuesta donde el menor autovalor es pequeño.</text>
+<text x="440" y="340" class="t t-s t-mono t-b" text-anchor="start">min ∫ (Ix u + Iy v + It)² + α² (|∇u|² + |∇v|²)</text>
+<text x="440" y="358" class="t t-s t-m" text-anchor="start">Un solo problema para todo el cuadro, que se resuelve iterando</text>
+<text x="440" y="374" class="t t-s t-m" text-anchor="start">(Jacobi). Más α, más suave; menos α, más fiel a los datos.</text>
+<text x="440" y="390" class="t t-s t-m" text-anchor="start">El flujo se desvanece poco a poco hacia el fondo liso.</text>
+</svg></div><figcaption><b>Flujo disperso con ventanas o flujo denso con suavidad.</b> Un disco se mueve a la derecha sobre un fondo liso. Lucas-Kanade (izquierda) da flechas donde la ventana ve el borde curvo y no responde en el interior ni en el fondo liso. Horn-Schunck (derecha) llena todo el cuadro: el flujo se propaga hacia el interior y se desvanece poco a poco hacia el fondo. Debajo, el costo que minimiza cada método.</figcaption></figure><div class="prose"><div class="tbl"><table><thead><tr><th></th><th>Lucas-Kanade</th><th>Horn-Schunck</th></tr></thead><tbody><tr><td>Supone</td><td>el flujo es constante en una ventana</td><td>el flujo varía suavemente en todo el cuadro</td></tr><tr><td>Parámetro principal</td><td>tamaño de la ventana, umbral <span class="math">\tau</span></td><td>peso de la suavidad <span class="math">\alpha</span></td></tr><tr><td>Zonas lisas</td><td>sin respuesta (flujo 0)</td><td>se rellenan desde los bordes</td></tr><tr><td>Bordes de objetos</td><td>bien, salvo que la ventana mezcle dos movimientos</td><td>los suaviza: el flujo «chorrea» sobre el fondo</td></tr><tr><td>Resultado</td><td>disperso o denso con huecos</td><td>denso, sin huecos</td></tr><tr><td>Costo</td><td>una ventana por píxel</td><td>decenas de iteraciones sobre toda la imagen</td></tr></tbody></table></div><p>Estos dos métodos son de hace más de cuarenta años y siguen siendo la base. OpenCV incluye además <code>calcOpticalFlowFarneback</code> (Gunnar Farnebäck, 2003), que aproxima cada vecindario con un polinomio cuadrático y lee el desplazamiento de cómo cambian sus coeficientes; produce un campo denso y es el que usa la práctica. Hoy hay también redes que estiman el flujo directamente (FlowNet, 2015; RAFT (<i>Recurrent All-Pairs Field Transforms</i>, 2020), que refina un campo con una red recurrente); las redes convolucionales están en <a href="https://aaramirez.github.io/aprendizaje-profundo/06-redes-convolucionales.html" target="_blank" rel="noopener">Aprendizaje profundo</a> y aquí solo se nombran.</p></div></section>
+<section><h2>Pirámides para movimientos grandes</h2><div class="prose"><p>La linealización de Taylor solo es honesta para desplazamientos de uno o dos píxeles. El video de muestra corre a 3,3 píxeles por cuadro, ya en el borde del rango, y con un salto de tres cuadros (10 px) la tangente del diagrama 1 ya no se parece a la curva. La solución es la misma que usan los capítulos anteriores para encontrar cosas de distinto tamaño: una <b>pirámide de imágenes</b> (<i>image pyramid</i>). Cada nivel es el anterior suavizado con un gaussiano pequeño y reducido a la mitad, y un desplazamiento de 10 píxeles abajo mide 5, 2,5 y 1,25 en los niveles siguientes.</p><p>El <b>método piramidal</b> de Lucas-Kanade (Jean-Yves Bouguet, informe técnico de Intel) trabaja de lo grueso a lo fino:</p><ol class="steps"><li><span>Empieza en el nivel más grueso con flujo cero y estima <span class="math">\mathbf{d}</span> con Lucas-Kanade (donde el movimiento ya es chico).</span></li><li><span>Sube un nivel: el flujo se interpola al tamaño doble y se <b>multiplica por 2</b> (un píxel del nivel grueso son dos del fino).</span></li><li><span>Con ese flujo se deforma el segundo cuadro, y Lucas-Kanade estima solo el <b>incremento</b> que falta, que ahora sí es pequeño.</span></li><li><span>Repite hasta el nivel 0, donde queda el flujo final.</span></li></ol></div><figure class="fig fig-flujo" id="09-diagrama-4"><div class="lienzo"><svg viewBox="0 0 860 424" style="min-width:760px" role="img" aria-label="La pirámide de imágenes. Cuatro niveles: nivel 0 de 320 por 240 píxeles, nivel 1 de 160 por 120, nivel 2 de 80 por 60 y nivel 3 de 40 por 30. Un movimiento de 10 píxeles en el cuadro original (una ficha en tres cuadros) mide 5 en el nivel 1, 2,5 en el nivel 2 y 1,25 en el nivel 3, donde la ventana de 15 píxeles ya lo alcanza a ver. El flujo se estima primero en el nivel 3 y se refina hacia abajo: en cada nivel el flujo se duplica, se deforma el segundo cuadro y se estima un incremento." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f09diagrama4-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">PIRÁMIDES: UN MOVIMIENTO GRANDE SE VUELVE PEQUEÑO EN UN NIVEL GRUESO</text>
+<rect x="140" y="66" width="20" height="15" rx="2" class="c-fis" style="fill-opacity:.6"/>
+<circle cx="149.7" cy="73.5" r="0.9" style="fill:var(--warm);fill-opacity:.35;stroke:var(--warm);stroke-width:.8"/>
+<circle cx="150.3" cy="73.5" r="0.9" style="fill:var(--warm);stroke:var(--warm);stroke-width:.8"/>
+<rect x="130" y="104" width="40" height="30" rx="2" class="c-fis" style="fill-opacity:.6"/>
+<circle cx="149.4" cy="119" r="1.2" style="fill:var(--warm);fill-opacity:.35;stroke:var(--warm);stroke-width:.8"/>
+<circle cx="150.6" cy="119" r="1.2" style="fill:var(--warm);stroke:var(--warm);stroke-width:.8"/>
+<rect x="110" y="158" width="80" height="60" rx="2" class="c-fis" style="fill-opacity:.6"/>
+<circle cx="148.8" cy="188" r="2.5" style="fill:var(--warm);fill-opacity:.35;stroke:var(--warm);stroke-width:.8"/>
+<circle cx="151.2" cy="188" r="2.5" style="fill:var(--warm);stroke:var(--warm);stroke-width:.8"/>
+<rect x="70" y="244" width="160" height="120" rx="2" class="c-fis" style="fill-opacity:.6"/>
+<circle cx="147.5" cy="304" r="5" style="fill:var(--warm);fill-opacity:.35;stroke:var(--warm);stroke-width:.8"/>
+<circle cx="152.5" cy="304" r="5" style="fill:var(--warm);stroke:var(--warm);stroke-width:.8"/>
+<path d="M240 88L240 101" class="ln s-warm" style="stroke-width:2" marker-end="url(#f09diagrama4-w)"/>
+<path d="M240 141L240 155" class="ln s-warm" style="stroke-width:2" marker-end="url(#f09diagrama4-w)"/>
+<path d="M240 225L240 241" class="ln s-warm" style="stroke-width:2" marker-end="url(#f09diagrama4-w)"/>
+<text x="250" y="100" class="t t-s t-b k-warm" text-anchor="start">u × 2, deformar</text>
+<text x="250" y="114" class="t t-s t-b k-warm" text-anchor="start">y refinar</text>
+<text x="380" y="50" class="t t-s t-b t-m" text-anchor="start">Nivel</text>
+<text x="450" y="50" class="t t-s t-b t-m" text-anchor="start">Tamaño</text>
+<text x="560" y="50" class="t t-s t-b t-m" text-anchor="start">Ficha avanza</text>
+<text x="690" y="50" class="t t-s t-b t-m" text-anchor="start">Ventana de 15 px cubre</text>
+<path d="M380 58L860 58" class="ln"/>
+<text x="380" y="84" class="t t-b" text-anchor="start">3</text>
+<text x="450" y="84" class="t t-mono t-s" text-anchor="start">40 × 30</text>
+<text x="560" y="84" class="t t-mono t-s" text-anchor="start">1,25 px</text>
+<text x="690" y="84" class="t t-s" text-anchor="start">120 px del cuadro</text>
+<text x="380" y="124" class="t t-b" text-anchor="start">2</text>
+<text x="450" y="124" class="t t-mono t-s" text-anchor="start">80 × 60</text>
+<text x="560" y="124" class="t t-mono t-s" text-anchor="start">2,5 px</text>
+<text x="690" y="124" class="t t-s" text-anchor="start">60 px</text>
+<text x="380" y="194" class="t t-b" text-anchor="start">1</text>
+<text x="450" y="194" class="t t-mono t-s" text-anchor="start">160 × 120</text>
+<text x="560" y="194" class="t t-mono t-s" text-anchor="start">5 px</text>
+<text x="690" y="194" class="t t-s" text-anchor="start">30 px</text>
+<text x="380" y="308" class="t t-b" text-anchor="start">0</text>
+<text x="450" y="308" class="t t-mono t-s" text-anchor="start">320 × 240</text>
+<text x="560" y="308" class="t t-mono t-s" text-anchor="start">10 px</text>
+<text x="690" y="308" class="t t-s" text-anchor="start">15 px</text>
+<rect x="380" y="336" width="480" height="62" rx="8" class="caja"/>
+<text x="394" y="358" class="t t-s" text-anchor="start">Con salto de 3 cuadros, la ficha roja avanza 3 × 3,33 = 10 px.</text>
+<text x="394" y="375" class="t t-s" text-anchor="start">Lucas-Kanade supone movimientos de uno o dos píxeles: solo el nivel 3</text>
+<text x="394" y="390" class="t t-s" text-anchor="start">cumple, y cada nivel de abajo solo corrige lo que falta.</text>
+<text x="20" y="412" class="t t-s t-m" text-anchor="start">Cada nivel: gaussiano [1 4 6 4 1] / 16 y mitad de tamaño. Los círculos son la ficha (tenue = cuadro 1, pleno = cuadro 2).</text>
+</svg></div><figcaption><b>Pirámides: un movimiento grande se vuelve pequeño en un nivel grueso.</b> Cuatro niveles de 320 × 240, 160 × 120, 80 × 60 y 40 × 30 píxeles. Una ficha que avanza 10 px entre cuadros (tres cuadros de la roja) avanza 5, 2,5 y 1,25 px en los niveles siguientes. El flujo se estima primero en el nivel 3 y se refina hacia abajo: en cada paso se duplica, se deforma el segundo cuadro y se estima el incremento. A la derecha, el tamaño de cada nivel, lo que avanza la ficha y cuánto del cuadro original cubre una ventana de 15 px.</figcaption></figure><div class="prose"><p>La pirámide también ayuda con el ruido (los niveles gruesos promedian) y agranda la ventana efectiva: una de 15 px en el nivel 3 cubre 120 px del cuadro original. Tiene un límite: un objeto pequeño casi desaparece en los niveles gruesos (la ficha de 20 px mide 2,5 px en el nivel 3), y cuando el salto iguala al diámetro de la ficha el algoritmo ya no sabe cuál punto es cuál. En el laboratorio de abajo, un salto de 3 cuadros (10 px) con un solo nivel mide la mitad del movimiento (la ficha roja sale con +5,2 en vez de +10,0, un error de unos 5 px), y con tres niveles el error máximo baja a 0,9 px.</p></div><div class="lab" id="09-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Flujo óptico denso sobre el video de la mesa (o sobre tu cámara)</h3></div><p class="hint">El laboratorio compara dos cuadros del video de muestra (o de tu cámara, solo si pulsas «Usar mi cámara»; ninguna imagen sale de tu equipo) y calcula el flujo de todo el cuadro con tu elección de Lucas-Kanade o Horn-Schunck. A la izquierda, flechas sobre el cuadro de partida; a la derecha, el flujo por colores: el tono es la dirección y el brillo, la magnitud, con negro donde no hay movimiento o no hay confianza (la rueda de colores está en la esquina). La lectura compara, para cada ficha dentro del encuadre, el movimiento real con el medido. Con los valores de partida (cuadro 60, salto de 2 cuadros, ventana de 9 px, 3 niveles) la lectura da la roja en (+6,9; +0,3) y la azul en (−6,7; −0,6), contra (+6,7) y (−6,7) reales, y concluye «el flujo concuerda con el movimiento real (error máximo 0,6 px)»; la verde sale en +7,3 contra +7,2. Sube la ventana a 15 y el campo de la roja se desordena, (+9,7; +1,6), y aparece el aviso «el flujo no concuerda con lo real»: una ventana grande mezcla ficha y paño. Vuelve a 9, sube el salto a 3 y baja los niveles a 1: el movimiento (10 px) ya no cabe en la linealización y la roja sale en +5,2, la mitad de lo real (error de unos 5 px), con el mismo aviso. Con 3 niveles el error máximo baja a 0,9 px. Mueve el umbral de confianza y mira cómo se vacía o se llena el campo. Cambia a Horn-Schunck con α = 10: con salto 3 el error máximo es 1,4 px (la roja sale en +8,8 en vez de +10,0, porque la suavidad subestima un poco el movimiento) y con salto 2 baja a 0,8 px. Con salto 2, sube α a 20: la roja sale en +5,2 y el error crece a unos 1,8 px.</p><style>
+[id="09-lab-1"] .v91-par{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
+[id="09-lab-1"] .v91-par figure{margin:0;display:grid;gap:4px}
+[id="09-lab-1"] .v91-par figcaption{font:600 .78rem var(--f-display);color:var(--muted)}
+[id="09-lab-1"] .v91-par canvas{width:100%;max-width:640px;height:auto;display:block;border-radius:8px;border:1px solid var(--line);background:var(--paper);image-rendering:pixelated}
+[id="09-lab-1"] .ctl.v91-off{opacity:.45}
+@media (max-width:640px){[id="09-lab-1"] .v91-par{grid-template-columns:minmax(0,1fr)}}
+</style>
+<div class="ctls">
+  <label class="ctl">Salto entre cuadros <output id="v91-s-o">2</output><input id="v91-s" type="range" min="1" max="5" step="1" value="2" aria-label="Salto entre los dos cuadros comparados, de 1 a 5 cuadros"></label>
+  <label class="ctl">Ventana (lado, px) <output id="v91-v-o">9</output><input id="v91-v" type="range" min="5" max="31" step="2" value="9" aria-label="Lado de la ventana de Lucas-Kanade en píxeles"></label>
+  <label class="ctl">Niveles de la pirámide <output id="v91-n-o">3</output><input id="v91-n" type="range" min="1" max="4" step="1" value="3" aria-label="Niveles de la pirámide, de 1 a 4"></label>
+  <label class="ctl">Umbral de confianza (λmín) <output id="v91-t-o">5</output><input id="v91-t" type="range" min="0" max="40" step="1" value="5" aria-label="Umbral del menor autovalor para aceptar el flujo"></label>
+  <label class="ctl">α de Horn-Schunck <output id="v91-a-o">10</output><input id="v91-a" type="range" min="1" max="40" step="1" value="10" aria-label="Peso de la suavidad en Horn-Schunck"></label>
+  <label class="ctl">Tope del color (px por salto) <output id="v91-m-o">10</output><input id="v91-m" type="range" min="2" max="24" step="1" value="10" aria-label="Magnitud del flujo que se pinta con el máximo brillo"></label>
+  <label class="ctl">Cuadro del video <output id="v91-k-o">60</output><input id="v91-k" type="range" min="0" max="149" step="1" value="60" aria-label="Cuadro del video de muestra"></label>
+</div>
+<div class="opciones">
+  <label>Método
+    <select id="v91-met" aria-label="Método de flujo óptico">
+      <option value="lk" selected>Lucas-Kanade (una ventana por píxel)</option>
+      <option value="hs">Horn-Schunck (suavidad global)</option>
+    </select>
+  </label>
+  <label><span><input type="checkbox" id="v91-ocu" checked> Ocultar donde no hay confianza (solo Lucas-Kanade)</span></label>
+</div>
+<div class="btns">
+  <button type="button" id="v91-play" class="primary" aria-pressed="false">Reproducir</button>
+  <button type="button" id="v91-cam">Usar mi cámara</button>
+  <button type="button" id="v91-stop" disabled>Detener la cámara</button>
+</div>
+<div class="v91-par">
+  <figure><canvas id="v91-c1" width="320" height="240" role="img" aria-label="El cuadro de partida del video de la mesa con flechas que muestran el flujo óptico medido en una rejilla"></canvas><figcaption>Cuadro de partida con el flujo en flechas</figcaption></figure>
+  <figure><canvas id="v91-c2" width="320" height="240" role="img" aria-label="El mismo flujo pintado por colores: el tono es la dirección y el brillo es la magnitud; negro es quieto. Abajo a la derecha, la rueda de colores"></canvas><figcaption>Flujo por colores (tono = dirección, brillo = magnitud)</figcaption></figure>
+</div>
+<div class="readout texto" id="v91-out" aria-live="polite"><span>Cargando…</span></div></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Calcula el flujo óptico del video de la mesa con OpenCV</h3></div><p>Necesitas la carpeta <code>vision</code> con el entorno activado y el video generado con <code>python mesa.py --video</code> del <a href="01-imagenes-como-datos.html">capítulo 1</a> (la carpeta <code>video/</code> con 150 cuadros). Todo es local y no instala nada nuevo.</p><ol class="steps"><li><span>Guarda este script en la carpeta <code>vision</code> como <code>flujo.py</code>:</span></li></ol><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">"""flujo.py: flujo óptico del video de muestra con OpenCV (Farneback denso y Lucas-Kanade piramidal disperso)."""</span>
+<span class="ln">import cv2</span>
+<span class="ln">import numpy as np</span>
+<span class="ln"></span>
+<span class="ln">SALTO = 2          # compara el cuadro K con el K + SALTO</span>
+<span class="ln">K = 60</span>
+<span class="ln">FPS = 15</span>
+<span class="ln"></span>
+<span class="ln">a = cv2.imread(f"video/cuadro-{K:03d}.png")</span>
+<span class="ln">b = cv2.imread(f"video/cuadro-{K + SALTO:03d}.png")</span>
+<span class="ln">ga = cv2.cvtColor(a, cv2.COLOR_BGR2GRAY)</span>
+<span class="ln">gb = cv2.cvtColor(b, cv2.COLOR_BGR2GRAY)</span>
+<span class="ln"></span>
+<span class="ln"># La verdad del video: la roja va de x = -15 a 335 entre 1,0 s y 8,0 s (50 px/s); la azul, al revés.</span>
+<span class="ln">def x_roja(k):</span>
+<span class="ln">    return -15 + 350 * (k / FPS - 1.0) / 7.0</span>
+<span class="ln"></span>
+<span class="ln">def x_azul(k):</span>
+<span class="ln">    return 335 - 350 * (k / FPS - 1.5) / 7.0</span>
+<span class="ln"></span>
+<span class="ln">real_roja = x_roja(K + SALTO) - x_roja(K)</span>
+<span class="ln">real_azul = x_azul(K + SALTO) - x_azul(K)</span>
+<span class="ln">print(f"Movimiento real entre los cuadros {K} y {K + SALTO}: roja {real_roja:+.2f} px, azul {real_azul:+.2f} px")</span>
+<span class="ln"></span>
+<span class="ln"># 1) Flujo denso de Farnebäck: un vector (u, v) por píxel.</span>
+<span class="ln">flujo = cv2.calcOpticalFlowFarneback(ga, gb, None, pyr_scale=0.5, levels=3, winsize=15,</span>
+<span class="ln">                                     iterations=3, poly_n=5, poly_sigma=1.2, flags=0)</span>
+<span class="ln">for nombre, x, y in (("roja", x_roja(K), 140), ("azul", x_azul(K), 152)):</span>
+<span class="ln">    u, v = flujo[int(y) - 4:int(y) + 5, int(x) - 4:int(x) + 5].reshape(-1, 2).mean(axis=0)</span>
+<span class="ln">    print(f"Farnebäck en la ficha {nombre}: u = {u:+.2f}, v = {v:+.2f}")</span>
+<span class="ln"></span>
+<span class="ln"># Color por dirección: el tono es el ángulo y el brillo, la magnitud (como en el laboratorio).</span>
+<span class="ln">mag, ang = cv2.cartToPolar(flujo[..., 0], flujo[..., 1], angleInDegrees=True)</span>
+<span class="ln">hsv = np.zeros_like(a)</span>
+<span class="ln">hsv[..., 0] = (ang / 2).astype(np.uint8)          # OpenCV guarda el tono en 0..179</span>
+<span class="ln">hsv[..., 1] = 255</span>
+<span class="ln">hsv[..., 2] = np.clip(mag * 255 / 10, 0, 255).astype(np.uint8)</span>
+<span class="ln">cv2.imwrite("flujo.png", cv2.cvtColor(hsv, cv2.COLOR_HSV2BGR))</span>
+<span class="ln"></span>
+<span class="ln"># 2) Lucas-Kanade piramidal sobre las esquinas de Shi-Tomasi (flujo disperso). Las fichas son discos lisos y casi no</span>
+<span class="ln">#    tienen esquinas: hay que bajar mucho la calidad exigida (qualityLevel) para que salgan puntos sobre ellas.</span>
+<span class="ln">puntos = cv2.goodFeaturesToTrack(ga, maxCorners=300, qualityLevel=0.01, minDistance=3, blockSize=7)</span>
+<span class="ln">nuevos, estado, error = cv2.calcOpticalFlowPyrLK(ga, gb, puntos, None, winSize=(15, 15), maxLevel=3)</span>
+<span class="ln">ok = estado.ravel() == 1</span>
+<span class="ln">mov = (nuevos - puntos).reshape(-1, 2)[ok]</span>
+<span class="ln">rapidos = np.hypot(mov[:, 0], mov[:, 1]) &gt; 2</span>
+<span class="ln">print(f"LK: {len(puntos)} puntos, {ok.sum()} seguidos, {rapidos.sum()} se mueven más de 2 px")</span>
+<span class="ln">for nombre, grupo in (("hacia la derecha", mov[rapidos &amp; (mov[:, 0] &gt; 0)]), ("hacia la izquierda", mov[rapidos &amp; (mov[:, 0] &lt; 0)])):</span>
+<span class="ln">    if len(grupo):</span>
+<span class="ln">        print(f"   {len(grupo)} puntos {nombre}: flujo medio (u, v) = {grupo.mean(axis=0).round(2)}")</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 50 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><ol class="steps" start="2" style="counter-reset:st 1"><li><span>Con el entorno activado, ejecútalo:</span></li></ol><div class="cmds"><div class="cmd-panel" data-so="win mac linux"><div class="cmd-l"><code>python flujo.py</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps" start="3" style="counter-reset:st 2"><li><span>Abre <code>flujo.png</code>. Cambia <code>SALTO</code> a 1 y a 4, y mira cómo cambian las cifras.</span></li></ol><p><b>Qué observar:</b> entre los cuadros 60 y 62 la roja avanza +6,67 px y la azul −6,67. Con OpenCV 5.1, Farnebäck mide <span class="math">u = +6{,}64</span> en la roja y <span class="math">-6{,}51</span> en la azul. Lucas-Kanade parte de 160 esquinas y solo 27 se mueven más de 2 px: 23 hacia la derecha con flujo medio <span class="math">(+6{,}99; +0{,}04)</span> y 4 hacia la izquierda con <span class="math">(-6{,}72; +0{,}08)</span>. Son las pocas que cayeron sobre el borde de una ficha en movimiento, porque una ficha es un disco liso y casi no tiene esquinas; el resto de los 160 puntos son del paño, las monedas, la taza y las fichas quietas, y no se mueven. Con <code>SALTO = 1</code> el movimiento es de 3,3 px; con <code>SALTO = 4</code> pasa de 13 px: compara cuánto se acercan las cifras a la verdad en cada caso.</p></div></section>
+<section><h2>Sustracción de fondo para cámaras fijas</h2><div class="analogia"><b>Imagínalo así</b><p>Tienes una foto de tu escritorio ordenado y la comparas con cómo está ahora. Todo lo que cambió de lugar salta a la vista, aunque no entiendas qué es. No necesitas saber nada de las cosas, solo cómo se veía el escritorio «cuando no pasaba nada».</p></div><div class="prose"><p>Si la cámara está fija, el flujo óptico es más de lo que hace falta: lo que se mueve en la imagen es, casi siempre, lo que <b>cambió respecto del fondo</b>. La <b>sustracción de fondo</b> (<i>background subtraction</i>) mantiene un <b>modelo del fondo</b> y marca como <b>primer plano</b> (<i>foreground</i>) lo que se aleja de él. Es la etapa que une este capítulo con el siguiente: su salida son cajas alrededor de lo que se mueve, es decir, <b>detecciones</b>, sin necesidad de ninguna red neuronal.</p><p>La versión más simple del modelo es un <b>promedio móvil exponencial</b> (<i>running average</i>) por píxel y por canal, <span class="math">m</span>:</p><div class="math-display">m_t = m_{t-1} + \alpha\,(I_t - m_{t-1}) \qquad\Longleftrightarrow\qquad m_t = (1 - \alpha)\,m_{t-1} + \alpha\,I_t</div><p>con <span class="math">\alpha</span> pequeña. Cada cuadro nuevo pesa <span class="math">\alpha</span> y el pasado se va olvidando: el peso de un cuadro de hace <span class="math">n</span> cuadros es <span class="math">\alpha(1-\alpha)^n</span>, y después de <span class="math">1/\alpha</span> cuadros queda <span class="math">(1 - \alpha)^{1/\alpha} \approx e^{-1} = 0{,}37</span> del peso original. Con <span class="math">\alpha = 0{,}02</span> la <b>constante de tiempo</b> son 50 cuadros, 3,3 segundos a 15 cuadros por segundo: el fondo se adapta a un cambio lento de luz y no se traga a una ficha que pasa por un píxel durante unos pocos cuadros. Dos reglas completan la tubería:</p><ol class="steps"><li><span><b>Máscara</b>: un píxel es de primer plano si algún canal se aleja del modelo más que un umbral <span class="math">T</span>: <span class="math">\max_c \lvert I_c - m_c \rvert &gt; T</span>. La máscara se calcula <b>antes</b> de actualizar el modelo.</span></li><li><span><b>Limpieza y cajas</b>: una <b>apertura</b> (el <a href="02-filtros-bordes-y-regiones.html">capítulo 2</a>: erosión y luego dilatación) borra las manchas de un píxel que deja el ruido; las <b>componentes conexas</b> agrupan lo que queda y cada región con un área mínima da una caja. Se ignoran las cajas que tocan el borde de la imagen, porque un objeto cortado por el borde engaña al seguimiento: su caja crece al entrar y su centro no avanza con él.</span></li></ol></div><figure class="fig fig-flujo" id="09-diagrama-6"><div class="lienzo"><svg viewBox="0 0 860 440" style="min-width:760px" role="img" aria-label="Sustracción de fondo con un promedio móvil. Del cuadro I y del modelo del fondo m se calcula el mayor cambio por canal; los píxeles que pasan de T igual a 25 forman la máscara; una apertura de 3 por 3 quita el ruido suelto; las componentes conexas con al menos 60 píxeles dan una caja por ficha. Después de calcular la máscara, el fondo se actualiza con m más alfa por (I menos m), con alfa de 0,02, que equivale a una memoria de unos 50 cuadros, 3,3 segundos." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="f09diagrama6-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--muted)"/></marker><marker id="f09diagrama6-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">SUSTRACCIÓN DE FONDO: LO QUE CAMBIA RESPECTO DE LO QUE CASI NO CAMBIA</text>
+<text x="20" y="52" class="t t-s t-b" text-anchor="start">Cuadro I</text>
+<rect x="20" y="60" width="120" height="90" rx="3" class="" style="fill:#262e3a;stroke:var(--line)"/>
+<circle cx="42.5" cy="80.6" r="4.9" style="fill:#c4c6cc"/>
+<circle cx="62" cy="78" r="4.5" style="fill:#d4ac52"/>
+<circle cx="49.2" cy="102" r="4.9" style="fill:#c4c6cc"/>
+<circle cx="76.2" cy="126.8" r="4.5" style="fill:#c4c6cc"/>
+<circle cx="84.9" cy="128.2" r="4.9" style="fill:#d4ac52"/>
+<circle cx="118.2" cy="135" r="4.5" style="fill:#c4c6cc"/>
+<circle cx="93.5" cy="94.5" r="13.5" style="fill:#e8e8e2"/>
+<circle cx="93.5" cy="94.5" r="10.1" style="fill:#4e3222"/>
+<circle cx="70.6" cy="112.5" r="3.8" style="fill:#c43034"/>
+<circle cx="98.4" cy="117" r="3.8" style="fill:#2c58c4"/>
+<circle cx="84.9" cy="145.5" r="3.8" style="fill:#288c46"/>
+<text x="20" y="216" class="t t-s t-b" text-anchor="start">Fondo m (promedio móvil)</text>
+<rect x="20" y="224" width="120" height="90" rx="3" class="" style="fill:#262e3a;stroke:var(--line)"/>
+<circle cx="42.5" cy="244.6" r="4.9" style="fill:#c4c6cc"/>
+<circle cx="62" cy="242" r="4.5" style="fill:#d4ac52"/>
+<circle cx="49.2" cy="266" r="4.9" style="fill:#c4c6cc"/>
+<circle cx="76.2" cy="290.8" r="4.5" style="fill:#c4c6cc"/>
+<circle cx="84.9" cy="292.2" r="4.9" style="fill:#d4ac52"/>
+<circle cx="118.2" cy="299" r="4.5" style="fill:#c4c6cc"/>
+<circle cx="93.5" cy="258.5" r="13.5" style="fill:#e8e8e2"/>
+<circle cx="93.5" cy="258.5" r="10.1" style="fill:#4e3222"/>
+<text x="220" y="130" class="t t-s t-b" text-anchor="start">Máscara |I − m| &gt; T</text>
+<rect x="220" y="138" width="120" height="90" rx="3" class="" style="fill:#000;stroke:var(--line)"/>
+<circle cx="270.6" cy="190.5" r="3.4" style="fill:#fff"/>
+<circle cx="298.4" cy="195" r="3.4" style="fill:#fff"/>
+<circle cx="284.9" cy="223.5" r="3.4" style="fill:#fff"/>
+<rect x="235" y="153" width="1.6" height="1.6" rx="0" class="" style="fill:#fff"/>
+<rect x="313.8" y="171.8" width="1.6" height="1.6" rx="0" class="" style="fill:#fff"/>
+<rect x="265" y="216.8" width="1.6" height="1.6" rx="0" class="" style="fill:#fff"/>
+<rect x="328.8" y="198" width="1.6" height="1.6" rx="0" class="" style="fill:#fff"/>
+<rect x="298.8" y="149.2" width="1.6" height="1.6" rx="0" class="" style="fill:#fff"/>
+<rect x="227.5" y="194.2" width="1.6" height="1.6" rx="0" class="" style="fill:#fff"/>
+<text x="400" y="130" class="t t-s t-b" text-anchor="start">Apertura 3 × 3</text>
+<rect x="400" y="138" width="120" height="90" rx="3" class="" style="fill:#000;stroke:var(--line)"/>
+<circle cx="450.6" cy="190.5" r="3.4" style="fill:#fff"/>
+<circle cx="478.4" cy="195" r="3.4" style="fill:#fff"/>
+<circle cx="464.9" cy="223.5" r="3.4" style="fill:#fff"/>
+<text x="580" y="130" class="t t-s t-b" text-anchor="start">Componentes → cajas</text>
+<rect x="580" y="138" width="120" height="90" rx="3" class="" style="fill:#262e3a;stroke:var(--line)"/>
+<circle cx="602.5" cy="158.6" r="4.9" style="fill:#c4c6cc"/>
+<circle cx="622" cy="156" r="4.5" style="fill:#d4ac52"/>
+<circle cx="609.2" cy="180" r="4.9" style="fill:#c4c6cc"/>
+<circle cx="636.2" cy="204.8" r="4.5" style="fill:#c4c6cc"/>
+<circle cx="644.9" cy="206.2" r="4.9" style="fill:#d4ac52"/>
+<circle cx="678.2" cy="213" r="4.5" style="fill:#c4c6cc"/>
+<circle cx="653.5" cy="172.5" r="13.5" style="fill:#e8e8e2"/>
+<circle cx="653.5" cy="172.5" r="10.1" style="fill:#4e3222"/>
+<circle cx="630.6" cy="190.5" r="3.8" style="fill:#c43034"/>
+<circle cx="658.4" cy="195" r="3.8" style="fill:#2c58c4"/>
+<circle cx="644.9" cy="223.5" r="3.8" style="fill:#288c46"/>
+<rect x="626.1" y="186" width="9" height="9" rx="0" class="" style="fill:none;stroke:var(--accent);stroke-width:2"/>
+<rect x="653.9" y="190.5" width="9" height="9" rx="0" class="" style="fill:none;stroke:var(--accent);stroke-width:2"/>
+<rect x="640.4" y="219" width="9" height="9" rx="0" class="" style="fill:none;stroke:var(--accent);stroke-width:2"/>
+<path d="M144 105L214 176" class="ln" style="stroke-width:2" marker-end="url(#f09diagrama6-m)"/>
+<path d="M144 269L214 202" class="ln" style="stroke-width:2" marker-end="url(#f09diagrama6-m)"/>
+<path d="M344 183L394 183" class="ln" style="stroke-width:2" marker-end="url(#f09diagrama6-m)"/>
+<path d="M524 183L574 183" class="ln" style="stroke-width:2" marker-end="url(#f09diagrama6-m)"/>
+<path d="M80 154L80 214" class="ln s-warm" style="stroke-width:2;stroke:var(--warm)" marker-end="url(#f09diagrama6-w)"/>
+<text x="88" y="188" class="t t-s k-warm" text-anchor="start">después</text>
+<text x="20" y="336" class="t t-mono t-b k-warm" text-anchor="start">m ← m + α (I − m)</text>
+<text x="220" y="336" class="t t-s t-m" text-anchor="start">(el fondo se actualiza con cada cuadro, DESPUÉS de calcular la máscara)</text>
+<text x="724" y="180" class="t t-s t-b" text-anchor="start">una caja</text>
+<text x="724" y="196" class="t t-s t-b" text-anchor="start">por región</text>
+<rect x="20" y="352" width="820" height="72" rx="8" class="caja"/>
+<text x="36" y="376" class="t t-s t-b" text-anchor="start">T = 25 niveles</text>
+<text x="166" y="376" class="t t-s t-m" text-anchor="start">mayor cambio entre R, G y B</text>
+<text x="446" y="376" class="t t-s t-b" text-anchor="start">Apertura 3 × 3</text>
+<text x="576" y="376" class="t t-s t-m" text-anchor="start">borra el ruido de 1 píxel</text>
+<text x="36" y="404" class="t t-s t-b" text-anchor="start">Área mínima 60 px</text>
+<text x="166" y="404" class="t t-s t-m" text-anchor="start">una ficha entera: unos 310 px</text>
+<text x="446" y="404" class="t t-s t-b" text-anchor="start">α = 0,02</text>
+<text x="576" y="404" class="t t-s t-m" text-anchor="start">memoria de 1/α = 50 cuadros (3,3 s)</text>
+</svg></div><figcaption><b>Sustracción de fondo: lo que cambia respecto de lo que casi no cambia.</b> Del cuadro <span class="math">I</span> y del fondo <span class="math">m</span> sale la máscara <span class="math">\max_c \lvert I_c - m_c \rvert &gt; T</span> (con <span class="math">T = 25</span>); una apertura de 3 × 3 quita el ruido suelto; las componentes conexas de al menos 60 píxeles dan una caja por ficha. Después de calcular la máscara, el fondo se actualiza con <span class="math">m \leftarrow m + \alpha(I - m)</span>, con <span class="math">\alpha = 0{,}02</span>.</figcaption></figure><div class="prose"><p>Los números de partida sobre el video de muestra son <span class="math">T = 25</span>, área mínima de 60 px (una ficha entera ocupa unos 300) y <span class="math">\alpha = 0{,}02</span>. Con ellos, el laboratorio da tres cajas casi todo el tiempo; en cambio, solo hay dos en los cuadros 69 a 73: la roja y la azul se rozan hacia <span class="math">x = 172</span> (el roce es en el cuadro 71) y forman <b>una sola mancha</b>. La sustracción de fondo ve píxeles que cambiaron, no objetos: no sabe cuántos hay dentro de una mancha. Resolverlo es el trabajo del seguimiento.</p><p>Los fallos típicos también se ven en el laboratorio. Con <span class="math">\alpha</span> alta el fondo aprende demasiado rápido y deja una <b>estela</b> (<i>ghosting</i>) detrás de cada ficha; con <span class="math">T</span> alto desaparecen las fichas menos contrastadas con el paño; con <span class="math">T</span> bajo entra el ruido. Un objeto que se detiene termina absorbido por el fondo, y una luz que cambia de golpe pinta todo el cuadro de primer plano. Por eso existen variantes más robustas, como la <b>mezcla de gaussianas</b> (<i>Gaussian mixture model</i>) de Stauffer y Grimson (1999), que modela cada píxel con varias gaussianas para tolerar fondos que oscilan (hojas, olas), y su mejora de Zivkovic (2004), llamada <b>MOG2</b> (<i>Mixture of Gaussians</i>, segunda versión), que es <code>createBackgroundSubtractorMOG2</code> en OpenCV.</p></div><div class="lab" id="09-lab-3"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Sustracción de fondo: aprende el fondo y encuentra lo que se mueve</h3></div><p class="hint">El laboratorio procesa el video de muestra (o tu cámara) cuadro por cuadro con la tubería de la figura: a la izquierda el cuadro con las cajas, al centro el modelo del fondo que va aprendiendo y a la derecha la máscara tras la apertura. Pulsa «Reproducir» y mira cómo el fondo se queda sin fichas y la máscara se llena de manchas. Cambia la tasa de aprendizaje α y compara la huella que deja cada ficha en el fondo. Sube el umbral T hasta valores altos y mira qué ficha pierde primero su caja. Con 10 cuadros por paso llegas rápido a los cuadros 69 a 73 (el roce es en el 71), donde la roja y la azul comparten caja. Activa la actualización selectiva (el fondo no se actualiza donde hay movimiento) y compara. Con la cámara, quédate fuera de cuadro al empezar: el fondo es lo primero que ve.</p><style>
+[id="09-lab-3"] .v93-par{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:start}
+[id="09-lab-3"] .v93-par figure{margin:0;display:grid;gap:4px}
+[id="09-lab-3"] .v93-par figcaption{font:600 .78rem var(--f-display);color:var(--muted)}
+[id="09-lab-3"] .v93-par canvas{width:100%;height:auto;display:block;border-radius:8px;border:1px solid var(--line);background:var(--paper);image-rendering:pixelated}
+@media (max-width:720px){[id="09-lab-3"] .v93-par{grid-template-columns:minmax(0,1fr)}}
+</style>
+<div class="ctls">
+  <label class="ctl">Tasa de aprendizaje del fondo (α) <output id="v93-a-o">0,02</output><input id="v93-a" type="range" min="0" max="8" step="1" value="4" aria-label="Tasa de aprendizaje del fondo, de 0,001 a 0,5 en nueve pasos"></label>
+  <label class="ctl">Umbral de diferencia T (niveles 0 a 255) <output id="v93-t-o">25</output><input id="v93-t" type="range" min="6" max="80" step="1" value="25" aria-label="Umbral de diferencia con el fondo"></label>
+  <label class="ctl">Área mínima de una región (px) <output id="v93-m-o">60</output><input id="v93-m" type="range" min="10" max="300" step="5" value="60" aria-label="Área mínima de una región en píxeles"></label>
+</div>
+<div class="opciones">
+  <label><span><input type="checkbox" id="v93-sel"> Actualizar el fondo solo donde no hay movimiento</span></label>
+  <label><span><input type="checkbox" id="v93-bor" checked> Ignorar las cajas que tocan el borde</span></label>
+  <label>Velocidad
+    <select id="v93-vel" aria-label="Cuadros que se procesan por paso">
+      <option value="1" selected>1 cuadro por paso (15 por segundo)</option>
+      <option value="3">3 cuadros por paso</option>
+      <option value="10">10 cuadros por paso</option>
+    </select>
+  </label>
+</div>
+<div class="btns">
+  <button type="button" id="v93-play" class="primary" aria-pressed="false">Reproducir</button>
+  <button type="button" id="v93-sig">Un cuadro más</button>
+  <button type="button" id="v93-rei">Reiniciar el fondo</button>
+  <button type="button" id="v93-cam">Usar mi cámara</button>
+  <button type="button" id="v93-stop" disabled>Detener la cámara</button>
+</div>
+<div class="v93-par">
+  <figure><canvas id="v93-c1" width="320" height="240" role="img" aria-label="El cuadro actual con una caja alrededor de cada región en movimiento"></canvas><figcaption>Cuadro actual y cajas de lo que se mueve</figcaption></figure>
+  <figure><canvas id="v93-c2" width="320" height="240" role="img" aria-label="El modelo del fondo que la app ha aprendido: un promedio móvil de los cuadros anteriores"></canvas><figcaption>Modelo del fondo (promedio móvil)</figcaption></figure>
+  <figure><canvas id="v93-c3" width="320" height="240" role="img" aria-label="La máscara de primer plano después de la apertura: blanco donde el cuadro se aleja del fondo más que el umbral"></canvas><figcaption>Máscara de primer plano (tras la apertura)</figcaption></figure>
+</div>
+<div class="readout texto" id="v93-out" aria-live="polite"><span>Cargando…</span></div></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Compara el promedio móvil con la mezcla de gaussianas (MOG2)</h3></div><p>Necesitas la carpeta <code>vision</code> con el entorno activado y el video generado (<code>python mesa.py --video</code>). El script procesa los 150 cuadros con los dos métodos y cuenta las regiones de al menos 60 píxeles que deja cada uno.</p><ol class="steps"><li><span>Guarda este script como <code>fondo.py</code>:</span></li></ol><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">"""fondo.py: dos formas de separar lo que se mueve del fondo en video/ (promedio móvil y mezcla de gaussianas)."""</span>
+<span class="ln">import cv2</span>
+<span class="ln">import numpy as np</span>
+<span class="ln"></span>
+<span class="ln">AREA_MIN = 60</span>
+<span class="ln">kernel = np.ones((3, 3), np.uint8)</span>
+<span class="ln"></span>
+<span class="ln"></span>
+<span class="ln">def regiones(mascara):</span>
+<span class="ln">    """Número de regiones de al menos AREA_MIN píxeles después de una apertura de 3 × 3."""</span>
+<span class="ln">    limpia = cv2.morphologyEx(mascara, cv2.MORPH_OPEN, kernel)</span>
+<span class="ln">    n, _, stats, _ = cv2.connectedComponentsWithStats(limpia, connectivity=8)</span>
+<span class="ln">    return sum(1 for s in stats[1:] if s[cv2.CC_STAT_AREA] &gt;= AREA_MIN)</span>
+<span class="ln"></span>
+<span class="ln"></span>
+<span class="ln">promedio = None</span>
+<span class="ln">mog = cv2.createBackgroundSubtractorMOG2(history=150, varThreshold=16, detectShadows=False)</span>
+<span class="ln">cuenta = {"promedio": [], "mog2": []}</span>
+<span class="ln">for k in range(150):</span>
+<span class="ln">    cuadro = cv2.imread(f"video/cuadro-{k:03d}.png")</span>
+<span class="ln">    if promedio is None:</span>
+<span class="ln">        promedio = cuadro.astype(np.float32)</span>
+<span class="ln">    # 1) Promedio móvil: m &lt;- m + alfa (I - m), como en el laboratorio</span>
+<span class="ln">    dif = cv2.absdiff(cuadro, cv2.convertScaleAbs(promedio)).max(axis=2)</span>
+<span class="ln">    m1 = (dif &gt; 25).astype(np.uint8)</span>
+<span class="ln">    cv2.accumulateWeighted(cuadro, promedio, 0.02)</span>
+<span class="ln">    # 2) MOG2: cada píxel es una mezcla de gaussianas que se ajusta sola</span>
+<span class="ln">    m2 = (mog.apply(cuadro) &gt; 0).astype(np.uint8)</span>
+<span class="ln">    cuenta["promedio"].append(regiones(m1))</span>
+<span class="ln">    cuenta["mog2"].append(regiones(m2))</span>
+<span class="ln"></span>
+<span class="ln">print("cuadro  promedio  MOG2")</span>
+<span class="ln">for k in (10, 30, 60, 70, 71, 72, 100, 140):</span>
+<span class="ln">    print(f"{k:6d}  {cuenta['promedio'][k]:8d}  {cuenta['mog2'][k]:4d}")</span>
+<span class="ln">for nombre, serie in cuenta.items():</span>
+<span class="ln">    print(f"{nombre}: {sum(1 for c in serie if c == 3)} cuadros con 3 regiones, {sum(1 for c in serie if c == 2)} con 2, máximo {max(serie)}")</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 36 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><ol class="steps" start="2" style="counter-reset:st 1"><li><span>Con el entorno activado, ejecútalo:</span></li></ol><div class="cmds"><div class="cmd-panel" data-so="win mac linux"><div class="cmd-l"><code>python fondo.py</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps" start="3" style="counter-reset:st 2"><li><span>Cambia el <code>0.02</code> del promedio móvil por <code>0.3</code> y el <code>25</code> por <code>10</code>, y vuelve a ejecutar.</span></li></ol><p><b>Qué observar:</b> con los valores originales los dos métodos dan lo mismo en la mesa: 0 regiones en los cuadros 10 y 140 (no hay fichas dentro del cuadro), 3 en los cuadros 30, 60 y 100, y <b>solo 2 en los cuadros 70, 71 y 72</b>, donde la roja y la azul son una sola mancha (en el laboratorio la mancha dura del 69 al 73, con el roce en el 71; el script imprime los tres del centro). En total son 72 cuadros con 3 regiones, 28 con 2 y nunca más de 3. La mezcla de gaussianas no gana nada aquí porque el fondo es perfectamente estable; su ventaja aparece con hojas que se mueven, luz que cambia o sombras. En el paso 3 mira qué pasa con el número de regiones.</p></div><div class="ml"><b>En la práctica</b><p><b>Dónde vive esto hoy.</b> El movimiento entre cuadros se mide en casi todos los sistemas que manejan video. Los códecs (H.264, HEVC (<i>High Efficiency Video Coding</i>), AV1 (<i>AOMedia Video 1</i>)) comprimen estimando <b>vectores de movimiento por bloques</b>, un pariente grosero del flujo óptico que no busca precisión sino un buen parecido barato de codificar. Los estabilizadores de video usan el flujo (o el seguimiento de esquinas con KLT) para medir cuánto tembló la cámara, y los drones pequeños llevan sensores de flujo óptico apuntando al suelo para mantenerse quietos sin GPS (<i>Global Positioning System</i>, el sistema de posicionamiento por satélite). La sustracción de fondo, mucho más simple, sigue siendo la primera etapa de muchos contadores de personas y vehículos con cámara fija: es barata, corre en un procesador modesto y no necesita datos de entrenamiento. En OpenCV, <code>calcOpticalFlowFarneback</code>, <code>calcOpticalFlowPyrLK</code> y <code>createBackgroundSubtractorMOG2</code> son las tres funciones de este capítulo.</p></div></section>
+<section><h2>La idea clave</h2><div class="prose"><p>El <b>flujo óptico</b> mide el <b>movimiento aparente</b> entre dos cuadros con una sola ecuación por píxel, <span class="math">I_x u + I_y v + I_t = 0</span>, que supone que el brillo se conserva y que el movimiento es pequeño. Como son <b>una ecuación y dos incógnitas</b>, un borde solo revela su componente perpendicular (el <b>problema de la apertura</b>), y por eso hay que mirar más: <b>Lucas-Kanade</b> resuelve por mínimos cuadrados todos los píxeles de una ventana, con la matriz de Harris <span class="math">A^\top A</span> y sus autovalores decidiendo si hay información; <b>Horn-Schunck</b> pide suavidad a todo el campo y rellena lo liso desde los bordes. Las <b>pirámides</b> reducen un movimiento grande a uno pequeño en los niveles gruesos y lo refinan hacia abajo. Si la cámara está fija, la <b>sustracción de fondo</b> da algo más barato y directo: cajas alrededor de lo que cambia, que es lo que consume el seguimiento del <a href="10-seguimiento.html">capítulo 10</a>. El flujo óptico mide el movimiento aparente, y una ventana pequeña no basta para saberlo todo.</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>Una ficha avanza 50 px/s en un video de 15 cuadros por segundo. ¿Cuánto avanza entre dos cuadros consecutivos y entre dos cuadros con salto de 3?</summary><p><span class="math">50/15 = 3{,}33</span> px entre cuadros consecutivos y <span class="math">3 \times 3{,}33 = 10</span> px con salto de 3.</p></details><details><summary>En un píxel <span class="math">I_x = 8</span> niveles/px, <span class="math">I_y = 0</span> e <span class="math">I_t = -27</span> niveles/cuadro. ¿Qué dice la ecuación de brillo constante del flujo?</summary><p><span class="math">8u + 0 \cdot v - 27 = 0</span>, así que <span class="math">u = 27/8 = 3{,}4</span> px por cuadro y <span class="math">v</span> queda <b>indeterminada</b>: el gradiente es horizontal (un borde vertical) y no dice nada del movimiento a lo largo del borde.</p></details><details><summary>Una ventana de Lucas-Kanade da <span class="math">\lambda_1 = 102{,}8</span> y <span class="math">\lambda_2 = 0{,}00</span>. ¿Qué hay en la ventana y qué puede medir el algoritmo?</summary><p>Un borde recto: <span class="math">A^\top A</span> es casi singular y solo se puede medir la componente del flujo perpendicular al borde. Es el problema de la apertura; para obtener <span class="math">(u, v)</span> completos hace falta una esquina u otro borde con distinta dirección.</p></details><details><summary>Un movimiento de 10 px, ¿cuánto mide en el nivel 3 de una pirámide que reduce a la mitad en cada nivel, y por qué ayuda?</summary><p><span class="math">10/2^3 = 1{,}25</span> px: ya entra en la hipótesis de movimiento pequeño de la linealización de Taylor. Se estima ahí, se duplica al subir de nivel y en cada nivel solo se corrige el incremento.</p></details><details><summary>Con <span class="math">\alpha = 0{,}02</span> en el promedio móvil del fondo, ¿qué fracción del peso del pasado queda después de 50 cuadros, y cuánto son en segundos a 15 cuadros por segundo?</summary><p><span class="math">(1 - 0{,}02)^{50} \approx 0{,}364</span> (alrededor de <span class="math">e^{-1}</span>), es decir, la constante de tiempo es <span class="math">1/\alpha = 50</span> cuadros, 3,3 s.</p></details><details><summary>¿Por qué Horn-Schunck da flujo dentro de un disco liso y Lucas-Kanade no?</summary><p>Porque en el interior liso <span class="math">I_x = I_y = 0</span> y las ventanas de Lucas-Kanade tienen autovalores casi nulos (sin información), mientras que en Horn-Schunck la restricción de suavidad promedia el flujo con el de los vecinos y propaga el de los bordes hacia adentro.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿Cómo estima el movimiento un códec como H.264 (búsqueda de bloques) y en qué se parece y en qué se diferencia del flujo óptico?<small>Pista: busca «block matching motion estimation H.264 motion vector».</small></li><li>¿Qué es el error de punto final (<i>endpoint error</i>) y cómo se evalúan los métodos de flujo en los bancos de pruebas Middlebury, KITTI (<i>Karlsruhe Institute of Technology and Toyota Technological Institute</i>) y Sintel?</li><li>¿Cómo funciona RAFT y por qué refinar un campo de flujo con una red recurrente da mejores resultados que predecirlo de una vez?<small>Pista: busca «RAFT all-pairs field transforms optical flow».</small></li><li>¿Qué es la variante TV-L1 (<i>total variation L1</i>) y por qué un castigo a la variación total protege mejor los bordes de los objetos que la suavidad cuadrática de Horn-Schunck?</li><li>¿Qué son las «sombras» que detecta MOG2 (<code>detectShadows=True</code>) y cómo las distingue de un objeto?<small>Pista: busca «Zivkovic improved adaptive Gaussian mixture model background subtraction».</small></li><li>¿Cómo se estima y se quita el movimiento de la propia cámara (flujo global con una homografía) para poder detectar objetos en movimiento con una cámara que se mueve?</li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://szeliski.org/Book/" target="_blank" rel="noopener">Szeliski, <i>Computer Vision: Algorithms and Applications</i>, 2.ª ed. <small>el capítulo de estimación de movimiento, con el flujo óptico, las pirámides y los métodos con redes, gratis, en inglés</small></a><a class="vid" href="https://www.ri.cmu.edu/pub_files/pub3/lucas_bruce_d_1981_1/lucas_bruce_d_1981_1.pdf" target="_blank" rel="noopener">Lucas y Kanade, «An Iterative Image Registration Technique with an Application to Stereo Vision» (1981) <small>el artículo original, de seis páginas, en inglés</small></a><a class="vid" href="https://doi.org/10.1016/0004-3702%2881%2990024-2" target="_blank" rel="noopener">Horn y Schunck, «Determining optical flow» (1981) <small>el artículo original de la otra solución clásica, en inglés</small></a><a class="vid" href="https://www.ri.cmu.edu/pub_files/pub3/baker_simon_2004_1/baker_simon_2004_1.pdf" target="_blank" rel="noopener">Baker y Matthews, «Lucas-Kanade 20 Years On: A Unifying Framework» (2004) <small>todas las variantes de Lucas-Kanade bajo un mismo esquema, en inglés</small></a><a class="vid" href="http://robots.stanford.edu/cs223b04/algo_tracking.pdf" target="_blank" rel="noopener">Bouguet, «Pyramidal Implementation of the Lucas Kanade Feature Tracker» <small>informe técnico de Intel con el algoritmo piramidal que usa OpenCV, en inglés</small></a><a class="vid" href="https://arxiv.org/abs/2003.12039" target="_blank" rel="noopener">Teed y Deng, «RAFT: Recurrent All-Pairs Field Transforms for Optical Flow» (2020) <small>el método con redes más citado, en inglés</small></a><a class="vid" href="https://github.com/opencv/opencv/tree/4.x/samples/python" target="_blank" rel="noopener">Ejemplos de OpenCV en Python <small>programas completos de flujo óptico (Lucas-Kanade y Farnebäck) y de sustracción de fondo, en inglés</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function(){
+  var raiz=document.querySelector('[id="09-lab-2"]');
+  function $(id){return raiz.querySelector('#v92-'+id);}
+  function nf(n,d,signo){var s=Math.abs(n).toFixed(d).split('.');s[0]=s[0].replace(/\B(?=(\d{3})+(?!\d))/g,'.');var t=s.join(',');return (n<0&&+t.replace(/[.,]/g,'')!==0?'−':(signo?'+':''))+t;}
+
+  /* ====== Derivadas espaciales (del flujo óptico de este capítulo) ====== */
+  // Derivadas espaciales por diferencias centrales: Ix = (I(x+1) - I(x-1)) / 2 (bordes repetidos).
+  function gradientes(g, w, h) {
+    const gx = new Float32Array(w * h), gy = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const xm = Math.max(0, x - 1), xp = Math.min(w - 1, x + 1), ym = Math.max(0, y - 1), yp = Math.min(h - 1, y + 1);
+      gx[y * w + x] = 0.5 * (g[y * w + xp] - g[y * w + xm]);
+      gy[y * w + x] = 0.5 * (g[yp * w + x] - g[ym * w + x]);
+    }
+    return { gx, gy };
+  }
+
+  var W=320,H=240,AB=70,BB=10,SE=2; /* barra: semilargo 70, semiancho 10; borde suave de escala 2 px */
+  var cv=$('c'),cx=cv.getContext('2d'),pv=$('p'),px=pv.getContext('2d');
+  function color(n){return getComputedStyle(raiz).getPropertyValue(n).trim()||'#2a4fd6';}
+
+  /* La imagen: una barra clara sobre fondo oscuro, con el borde suavizado (logística de la distancia con signo al rectángulo). */
+  function imagen(cxb,cyb,th){
+    var d0=Math.cos(th),d1=Math.sin(th),out=new Float32Array(W*H);
+    for(var y=0;y<H;y++)for(var x=0;x<W;x++){
+      var qx=x+0.5-cxb,qy=y+0.5-cyb,u=Math.abs(qx*d0+qy*d1)-AB,v=Math.abs(-qx*d1+qy*d0)-BB;
+      var sd=Math.hypot(Math.max(u,0),Math.max(v,0))+Math.min(Math.max(u,v),0);
+      out[y*W+x]=40+170/(1+Math.exp(sd/SE));
+    }
+    return out;
+  }
+  /* Lucas-Kanade en una ventana CIRCULAR: A = medias de [Ix^2, IxIy, Iy^2], b = -medias de [IxIt, IyIt]. Solución como en incrementoLK. */
+  function resolver(I1,I2,ax,ay,R,tau){
+    var g1=gradientes(I1,W,H),g2=gradientes(I2,W,H),a=0,b=0,c=0,d=0,e=0,n=0;
+    for(var y=Math.max(0,Math.floor(ay-R));y<=Math.min(H-1,Math.ceil(ay+R));y++)for(var x=Math.max(0,Math.floor(ax-R));x<=Math.min(W-1,Math.ceil(ax+R));x++){
+      if(Math.hypot(x+0.5-ax,y+0.5-ay)>R)continue;
+      var i=y*W+x,ix=0.5*(g1.gx[i]+g2.gx[i]),iy=0.5*(g1.gy[i]+g2.gy[i]),it=I2[i]-I1[i];
+      a+=ix*ix;b+=ix*iy;c+=iy*iy;d+=ix*it;e+=iy*it;n++;
+    }
+    if(!n)return {u:0,v:0,l1:0,l2:0,rango:0,e2:[1,0]};
+    a/=n;b/=n;c/=n;d/=n;e/=n;
+    var tr=(a+c)/2,dis=Math.sqrt((a-c)*(a-c)/4+b*b),l1=tr+dis,l2=tr-dis,r1=-d,r2=-e,u=0,v=0,rango=0,e2=[1,0];
+    if(l2>=tau){var det=a*c-b*b;u=(c*r1-b*r2)/det;v=(a*r2-b*r1)/det;rango=2;}
+    else if(l1>=tau){
+      var ex=b,ey=l1-a,nn=Math.hypot(ex,ey);
+      if(nn<1e-9){ex=a>=c?1:0;ey=a>=c?0:1;}else{ex/=nn;ey/=nn;}
+      var s=(r1*ex+r2*ey)/l1;u=s*ex;v=s*ey;rango=1;e2=[-ey,ex];
+    }
+    return {u:u,v:v,l1:l1,l2:l2,rango:rango,e2:e2};
+  }
+  function flecha(c2,x,y,u,v,col,halo){
+    var l=Math.hypot(u,v);if(l<2)return;
+    var an=Math.atan2(v,u),h=7,xe=x+u,ye=y+v;
+    function trazo(){c2.beginPath();c2.moveTo(x,y);c2.lineTo(xe,ye);c2.moveTo(xe,ye);c2.lineTo(xe-h*Math.cos(an-0.45),ye-h*Math.sin(an-0.45));c2.moveTo(xe,ye);c2.lineTo(xe-h*Math.cos(an+0.45),ye-h*Math.sin(an+0.45));c2.stroke();}
+    c2.lineCap='round';c2.strokeStyle=halo;c2.lineWidth=5;trazo();c2.strokeStyle=col;c2.lineWidth=2.4;trazo();
+  }
+  var TAU=2;
+  function dibujar(){
+    try{
+      var thd=+$('th').value,fid=+$('fi').value,vl=+$('vl').value,R=+$('r').value,s=+$('s').value;
+      $('th-o').textContent=thd+'°';$('fi-o').textContent=fid+'°';$('vl-o').textContent=nf(vl,1);$('r-o').textContent=R;$('s-o').textContent=nf(s,2);
+      var th=thd*Math.PI/180,fi=fid*Math.PI/180,vu=vl*Math.cos(fi),vv=vl*Math.sin(fi);
+      var d0=Math.cos(th),d1=Math.sin(th),n0=-d1,n1=d0;
+      var ax=160+s*AB*d0+BB*n0,ay=120+s*AB*d1+BB*n1;
+      var I1=imagen(160,120,th),I2=imagen(160+vu,120+vv,th);
+      var r=resolver(I1,I2,ax,ay,R,TAU);
+      /* la escena */
+      var im=cx.createImageData(W,H);
+      for(var i=0;i<W*H;i++){var g=I1[i];im.data[4*i]=g;im.data[4*i+1]=g;im.data[4*i+2]=g;im.data[4*i+3]=255;}
+      cx.putImageData(im,0,0);
+      var acc=color('--accent'),warm=color('--warm'),card=color('--card'),paper=color('--paper'),muted=color('--muted');
+      if($('solo').checked){cx.save();cx.globalAlpha=0.92;cx.fillStyle=paper;cx.beginPath();cx.rect(0,0,W,H);cx.arc(ax,ay,R,0,Math.PI*2,true);cx.fill('evenodd');cx.restore();}
+      cx.save();cx.translate(160+vu,120+vv);cx.rotate(th);cx.setLineDash([4,3]);cx.strokeStyle='#ffffff';cx.globalAlpha=0.8;cx.lineWidth=1.2;cx.strokeRect(-AB,-BB,2*AB,2*BB);cx.restore();
+      cx.lineWidth=3;cx.strokeStyle=card;cx.beginPath();cx.arc(ax,ay,R,0,Math.PI*2);cx.stroke();
+      cx.lineWidth=1.6;cx.strokeStyle=acc;cx.beginPath();cx.arc(ax,ay,R,0,Math.PI*2);cx.stroke();
+      var K=16;
+      flecha(cx,ax,ay,vu*K,vv*K,warm,card);
+      flecha(cx,ax,ay,r.u*K,r.v*K,acc,card);
+      /* el plano de velocidades */
+      var PW=260,esc=28,o=PW/2;
+      px.clearRect(0,0,PW,PW);px.fillStyle=paper;px.fillRect(0,0,PW,PW);
+      px.strokeStyle=color('--line');px.lineWidth=1;px.fillStyle=muted;px.font='11px sans-serif';px.textAlign='center';
+      for(var q=-4;q<=4;q++){
+        px.beginPath();px.moveTo(o+q*esc,8);px.lineTo(o+q*esc,PW-8);px.moveTo(8,o+q*esc);px.lineTo(PW-8,o+q*esc);px.stroke();
+        if(q!==0&&q%2===0){px.fillText(String(q),o+q*esc,o+13);px.textAlign='right';px.fillText(String(q),o-4,o+q*esc+4);px.textAlign='center';}
+      }
+      px.strokeStyle=muted;px.lineWidth=1.6;px.beginPath();px.moveTo(8,o);px.lineTo(PW-8,o);px.moveTo(o,8);px.lineTo(o,PW-8);px.stroke();
+      px.textAlign='left';px.fillText('u',PW-14,o-5);px.fillText('v',o+5,16);
+      if(r.rango===1){ /* todas las velocidades de la recta w0 + t e2 explican igual de bien la imagen */
+        px.save();px.beginPath();px.rect(8,8,PW-16,PW-16);px.clip();
+        px.strokeStyle=acc;px.lineWidth=2;px.setLineDash([6,4]);px.beginPath();
+        px.moveTo(o+(r.u-r.e2[0]*12)*esc,o+(r.v-r.e2[1]*12)*esc);px.lineTo(o+(r.u+r.e2[0]*12)*esc,o+(r.v+r.e2[1]*12)*esc);px.stroke();px.restore();
+      }
+      px.fillStyle=warm;px.beginPath();px.arc(o+vu*esc,o+vv*esc,6,0,Math.PI*2);px.fill();px.strokeStyle=card;px.lineWidth=2;px.stroke();
+      px.fillStyle=acc;px.beginPath();px.arc(o+r.u*esc,o+r.v*esc,4.5,0,Math.PI*2);px.fill();px.strokeStyle=card;px.lineWidth=2;px.stroke();
+      /* la lectura */
+      var norm=vu*n0+vv*n1,txt;
+      var base='Autovalores de la ventana: λ1 = '+nf(r.l1,1)+', λ2 = '+nf(r.l2,2)+'. ';
+      var real='La velocidad real es ('+nf(vu,2,true)+'; '+nf(vv,2,true)+') px por cuadro; la medida, ('+nf(r.u,2,true)+'; '+nf(r.v,2,true)+').';
+      if(r.rango===0)txt='<b>La ventana no ve nada: todo es liso.</b> '+base+'Con λ1 y λ2 por debajo del umbral ('+TAU+') no hay información y el flujo es (0; 0). Mueve la ventana hacia la barra.';
+      else if(r.rango===1){
+        txt='<b>Un solo borde: el problema de la apertura.</b> '+base+'Una sola dirección tiene información (λ2 ≈ 0): la perpendicular al borde. '+real+' La barra se mueve '+nf(Math.abs(norm),2)+' px por cuadro en esa dirección, y eso es todo lo que el algoritmo puede medir; lo que se mueve a lo largo del borde es invisible.';
+        if(Math.hypot(r.u,r.v)<0.1&&vl>0.3)txt+=' Aquí la barra se desliza a lo largo de sí misma: la imagen no cambia y el flujo medido es cero.';
+        txt+=' Todas las velocidades de la línea punteada explican igual de bien la imagen; para escoger una hace falta ver otro borde (aumenta el radio o acerca la ventana a la esquina).';
+      }else{
+        var er=Math.hypot(r.u-vu,r.v-vv);
+        txt='<b>Dos bordes de distinta dirección: el sistema tiene una sola solución.</b> '+base+'Los dos autovalores son grandes (como en una esquina de Harris). '+real+' Error: '+nf(er,2)+' px por cuadro.';
+        if(er>0.5)txt+=' El error es mayor porque el movimiento ya no es pequeño frente al borde suave (la linealización de Lucas-Kanade se estira) y porque los bordes largos pesan más que la esquina.';
+      }
+      $('out').innerHTML='<span>'+txt+'</span>';
+    }catch(ex){
+      $('out').innerHTML='<span>Algo falló al dibujar ('+String(ex&&ex.message||ex).slice(0,120)+'). Cambia un control para reintentar.</span>';
+    }
+  }
+  ['th','fi','vl','r','s'].forEach(function(id){$(id).addEventListener('input',dibujar);});
+  $('solo').addEventListener('change',dibujar);
+  function poner(s,R){$('s').value=s;$('r').value=R;dibujar();}
+  $('b1').addEventListener('click',function(){poner(0,14);});
+  $('b2').addEventListener('click',function(){poner(1,14);});
+  $('b3').addEventListener('click',function(){poner(0,80);});
+  dibujar();
+})();
+</script>
+<script>
+(function(){
+  var raiz=document.querySelector('[id="09-lab-1"]');
+  function $(id){return raiz.querySelector('#v91-'+id);}
+  function nf(n,d,signo){var s=Math.abs(n).toFixed(d).split('.');s[0]=s[0].replace(/\B(?=(\d{3})+(?!\d))/g,'.');var t=s.join(',');return (n<0&&+t.replace(/[.,]/g,'')!==0?'−':(signo?'+':''))+t;}
+  function esc(t){return String(t).replace(/[&<>]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c];});}
+
+  /* ====== Del núcleo común del curso (mesa, video de muestra, fuente de cuadros, gris, convolución) ====== */
+  const ANCHO = 320, ALTO = 240;
+  // ---------- Azar con semilla (mulberry32, el mismo de los demás cursos) ----------
+  function azar(semilla) {
+    let a = semilla >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function normal(rnd) { // Box-Muller
+    const u = Math.max(rnd(), 1e-12), v = rnd();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+  }
+  // ---------- La mesa del curso ----------
+  const COLOR = {
+    plateada: [196, 198, 204], dorada: [212, 172, 82],
+    roja: [196, 48, 52], azul: [44, 88, 196], verde: [40, 140, 70],
+    taza: [232, 232, 226], cafe: [78, 50, 34],
+  };
+  // Escena fija (caps. 1, 2, 7 y 8). r en px (= mm). M4 y M5 se tocan: el umbral las une en una sola mancha.
+  const ESCENA = [
+    { id: "M1", tipo: "moneda", color: "plateada", x: 60, y: 55, r: 13 },
+    { id: "M2", tipo: "moneda", color: "dorada", x: 112, y: 48, r: 12 },
+    { id: "M3", tipo: "moneda", color: "plateada", x: 78, y: 112, r: 13 },
+    { id: "M4", tipo: "moneda", color: "plateada", x: 150, y: 178, r: 12 },
+    { id: "M5", tipo: "moneda", color: "dorada", x: 173, y: 182, r: 13 },
+    { id: "M6", tipo: "moneda", color: "plateada", x: 262, y: 200, r: 12 },
+    { id: "roja", tipo: "ficha", color: "roja", x: 245, y: 42, r: 10 },
+    { id: "azul", tipo: "ficha", color: "azul", x: 290, y: 118, r: 10 },
+    { id: "verde", tipo: "ficha", color: "verde", x: 36, y: 196, r: 10 },
+    { id: "taza", tipo: "taza", color: "taza", x: 196, y: 92, r: 36, rIn: 27 },
+  ];
+  // Video de muestra (caps. 9 a 11): 10 s a 15 cuadros/s = 150 cuadros; las monedas y la taza quedan quietas,
+  // las tres fichas se deslizan en línea recta. Línea de conteo vertical en x = 160.
+  const FPS = 15, CUADROS = 150, LINEA_X = 160;
+  const TRAYECTOS = {
+    roja: { x0: -15, y0: 140, x1: 335, y1: 140, t0: 1.0, t1: 8.0 },   // izquierda -> derecha
+    azul: { x0: 335, y0: 152, x1: -15, y1: 152, t0: 1.5, t1: 8.5 },   // derecha -> izquierda
+    verde: { x0: -15, y0: 228, x1: 335, y1: 228, t0: 0.5, t1: 7.0 },  // izquierda -> derecha
+  };
+  function objetosEn(t) { // t en segundos; t = null da la escena fija
+    if (t == null) return ESCENA.map(o => Object.assign({}, o));
+    const out = [];
+    for (const o of ESCENA) {
+      const tr = TRAYECTOS[o.id];
+      if (!tr) { out.push(Object.assign({}, o)); continue; }
+      const u = Math.min(1, Math.max(0, (t - tr.t0) / (tr.t1 - tr.t0)));
+      out.push(Object.assign({}, o, { x: tr.x0 + (tr.x1 - tr.x0) * u, y: tr.y0 + (tr.y1 - tr.y0) * u }));
+    }
+    return out;
+  }
+  // mesa({t, cuadro, luz, fondo, ruido, semilla}) -> {ancho, alto, datos (RGBA), objetos}
+  // fondo: "pano" (paño oscuro, por omisión) o "madera" (clara, con vetas). luz multiplica todo (1 = normal).
+  function mesa(op) {
+    op = op || {};
+    const cuadro = op.cuadro != null ? op.cuadro : null;
+    const t = cuadro != null ? cuadro / FPS : (op.t != null ? op.t : null);
+    const luz = op.luz != null ? op.luz : 1, fondo = op.fondo || "pano";
+    const sigma = op.ruido != null ? op.ruido : 4;
+    const rnd = azar(op.semilla != null ? op.semilla : (cuadro != null ? 1000 + cuadro : 42));
+    const objs = objetosEn(t);
+    const datos = new Uint8ClampedArray(ANCHO * ALTO * 4);
+    for (let y = 0; y < ALTO; y++) for (let x = 0; x < ANCHO; x++) {
+      const px = x + 0.5, py = y + 0.5;
+      const dc = Math.hypot(px - 160, py - 120) / 200;
+      let c;
+      if (fondo === "madera") {
+        const veta = 10 * Math.sin(py * 0.23 + 3 * Math.sin(px * 0.021)) + 6 * Math.sin(py * 0.071);
+        const k = 1 - 0.18 * dc * dc;
+        c = [(186 + veta) * k, (146 + veta * 0.8) * k, (102 + veta * 0.5) * k];
+      } else {
+        const k = 1 + 0.25 * (1 - dc * dc);
+        c = [38 * k, 46 * k, 58 * k];
+      }
+      for (const o of objs) {
+        const d = Math.hypot(px - o.x, py - o.y);
+        const cob = Math.min(1, Math.max(0, o.r - d + 0.5));
+        if (cob <= 0) continue;
+        let col = COLOR[o.color];
+        if (o.tipo === "taza") {
+          const cin = Math.min(1, Math.max(0, o.rIn - d + 0.5));
+          col = col.map((v, i) => v * (1 - cin) + COLOR.cafe[i] * cin);
+        }
+        const sh = 1 - 0.15 * (d / o.r) * (d / o.r);
+        for (let i = 0; i < 3; i++) c[i] = c[i] * (1 - cob) + col[i] * sh * cob;
+      }
+      const j = 4 * (y * ANCHO + x);
+      for (let i = 0; i < 3; i++) datos[j + i] = Math.round(c[i] * luz + sigma * normal(rnd));
+      datos[j + 3] = 255;
+    }
+    return { ancho: ANCHO, alto: ALTO, datos, objetos: objs };
+  }
+  // ---------- Fuente de cuadros: la cámara del lector o el video de muestra ----------
+  // En el navegador: const f = fuente(lienzoOculto320x240); f.usarCamara().catch(() => aviso); f.cuadro() -> ImageData-like
+  // La cámara se pide SOLO al pulsar un botón; si falla o el lector no quiere, sigue el video de muestra.
+  // Ninguna imagen sale del equipo: no hay fetch ni envío; el stream se detiene con f.detener().
+  function fuente(lienzo) {
+    let video = null, flujo = null, k = 0;
+    const ctx = lienzo.getContext("2d", { willReadFrequently: true });
+    return {
+      get enVivo() { return !!flujo; },
+      async usarCamara() {
+        flujo = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 }, audio: false });
+        video = document.createElement("video"); video.muted = true; video.playsInline = true;
+        video.srcObject = flujo; await video.play();
+      },
+      detener() { if (flujo) flujo.getTracks().forEach(t => t.stop()); flujo = null; video = null; },
+      cuadro() { // devuelve {ancho, alto, datos}
+        if (flujo && video && video.videoWidth) {
+          const vw = video.videoWidth, vh = video.videoHeight, esc = Math.max(ANCHO / vw, ALTO / vh);
+          const sw = ANCHO / esc, sh = ALTO / esc;
+          ctx.drawImage(video, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, ANCHO, ALTO);
+          const id = ctx.getImageData(0, 0, ANCHO, ALTO);
+          return { ancho: ANCHO, alto: ALTO, datos: id.data };
+        }
+        const img = mesa({ cuadro: k }); k = (k + 1) % CUADROS; return img;
+      },
+      irA(c) { k = ((c % CUADROS) + CUADROS) % CUADROS; },
+    };
+  }
+  // ---------- Color e histogramas ----------
+  function gris(img) {
+    const n = img.ancho * img.alto, g = new Float32Array(n), d = img.datos;
+    for (let i = 0; i < n; i++) g[i] = 0.299 * d[4 * i] + 0.587 * d[4 * i + 1] + 0.114 * d[4 * i + 2];
+    return g;
+  }
+  // ---------- Filtros ----------
+  function convolucion(g, w, h, k, kw, kh) { // correlación con k (kw x kh), bordes repetidos
+    const out = new Float32Array(w * h), rx = kw >> 1, ry = kh >> 1;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let s = 0;
+      for (let j = 0; j < kh; j++) {
+        const yy = Math.min(h - 1, Math.max(0, y + j - ry));
+        for (let i = 0; i < kw; i++) {
+          const xx = Math.min(w - 1, Math.max(0, x + i - rx));
+          s += k[j * kw + i] * g[yy * w + xx];
+        }
+      }
+      out[y * w + x] = s;
+    }
+    return out;
+  }
+
+  /* ====== Flujo óptico: Lucas-Kanade, Horn-Schunck y pirámide ====== */
+  // ======================= FLUJO ÓPTICO =======================
+  // Convención: el flujo (u, v) se mide en píxeles entre el cuadro 1 (instante t) y el cuadro 2 (t + 1):
+  //   I2(x + u, y + v) = I1(x, y).   u crece hacia la derecha, v hacia abajo.
+  // Cada nivel de la pirámide estima un INCREMENTO (du, dv) sobre el flujo que ya traen los niveles gruesos.
+
+  // Promedio de `a` en una ventana cuadrada de lado 2r + 1 (en los bordes, solo con los píxeles que existen).
+  function promedioCaja(a, w, h, r) {
+    const tmp = new Float32Array(w * h), out = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) {
+      const f = y * w; let s = 0;
+      for (let x = 0; x <= Math.min(r, w - 1); x++) s += a[f + x];
+      for (let x = 0; x < w; x++) {
+        tmp[f + x] = s;
+        if (x + r + 1 < w) s += a[f + x + r + 1];
+        if (x - r >= 0) s -= a[f + x - r];
+      }
+    }
+    for (let x = 0; x < w; x++) {
+      let s = 0;
+      for (let y = 0; y <= Math.min(r, h - 1); y++) s += tmp[y * w + x];
+      for (let y = 0; y < h; y++) {
+        const n = (Math.min(w - 1, x + r) - Math.max(0, x - r) + 1) * (Math.min(h - 1, y + r) - Math.max(0, y - r) + 1);
+        out[y * w + x] = s / n;
+        if (y + r + 1 < h) s += tmp[(y + r + 1) * w + x];
+        if (y - r >= 0) s -= tmp[(y - r) * w + x];
+      }
+    }
+    return out;
+  }
+
+  // Derivadas espaciales por diferencias centrales: Ix = (I(x+1) - I(x-1)) / 2 (bordes repetidos).
+  function gradientes(g, w, h) {
+    const gx = new Float32Array(w * h), gy = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const xm = Math.max(0, x - 1), xp = Math.min(w - 1, x + 1), ym = Math.max(0, y - 1), yp = Math.min(h - 1, y + 1);
+      gx[y * w + x] = 0.5 * (g[y * w + xp] - g[y * w + xm]);
+      gy[y * w + x] = 0.5 * (g[yp * w + x] - g[ym * w + x]);
+    }
+    return { gx, gy };
+  }
+
+  // Muestra bilineal de g en (x, y) reales, bordes repetidos.
+  function muestraBilineal(g, w, h, x, y) {
+    x = Math.min(w - 1, Math.max(0, x)); y = Math.min(h - 1, Math.max(0, y));
+    const i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j, i1 = Math.min(w - 1, i + 1), j1 = Math.min(h - 1, j + 1);
+    return (1 - fy) * ((1 - fx) * g[j * w + i] + fx * g[j * w + i1]) + fy * ((1 - fx) * g[j1 * w + i] + fx * g[j1 * w + i1]);
+  }
+  // Deforma el cuadro 2 hacia el 1: out(x, y) = I2(x + u, y + v). Si el flujo es bueno, out se parece a I1.
+  function deformar(g, w, h, u, v) {
+    const out = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; out[i] = muestraBilineal(g, w, h, x + u[i], y + v[i]); }
+    return out;
+  }
+
+  // Un nivel más grueso de la pirámide: gaussiano de 5 puntos [1 4 6 4 1] / 16 y submuestreo a la mitad.
+  const K5 = [1 / 16, 4 / 16, 6 / 16, 4 / 16, 1 / 16];
+  function reducirNivel(n) {
+    const b = convolucion(convolucion(n.g, n.w, n.h, K5, 5, 1), n.w, n.h, K5, 1, 5), w2 = n.w >> 1, h2 = n.h >> 1;
+    const g = new Float32Array(w2 * h2);
+    for (let y = 0; y < h2; y++) for (let x = 0; x < w2; x++) g[y * w2 + x] = b[2 * y * n.w + 2 * x];
+    return { g, w: w2, h: h2 };
+  }
+  // Lleva un campo de flujo del nivel `de` al nivel `a` (el doble de grande): se interpola y se multiplica por 2.
+  function ampliarFlujo(u, v, de, a) {
+    const uo = new Float32Array(a.w * a.h), vo = new Float32Array(a.w * a.h);
+    for (let y = 0; y < a.h; y++) for (let x = 0; x < a.w; x++) {
+      const sx = (x + 0.5) / 2 - 0.5, sy = (y + 0.5) / 2 - 0.5;
+      uo[y * a.w + x] = 2 * muestraBilineal(u, de.w, de.h, sx, sy);
+      vo[y * a.w + x] = 2 * muestraBilineal(v, de.w, de.h, sx, sy);
+    }
+    return { u: uo, v: vo };
+  }
+
+  // Lucas-Kanade en cada píxel: mínimos cuadrados de  Ix du + Iy dv + It = 0  en una ventana de (2r+1)^2 píxeles.
+  //   A = [[sum Ix^2, sum IxIy], [sum IxIy, sum Iy^2]]   (la matriz de Harris del capítulo 3),  b = -[sum IxIt, sum IyIt]
+  //   (du, dv) = A^-1 b   si el menor autovalor lmin >= tau   (esquina o textura en dos direcciones)
+  //   solo la componente normal al borde si lmin < tau <= lmax   (el problema de la apertura)
+  //   0                  si lmax < tau                           (zona lisa: no hay información)
+  // Las sumas son promedios, así que tau no depende del tamaño de la ventana.
+  function incrementoLK(I1, I2w, w, h, r, tau) {
+    const n = w * h, g1 = gradientes(I1, w, h), g2 = gradientes(I2w, w, h);
+    const xx = new Float32Array(n), xy = new Float32Array(n), yy = new Float32Array(n), xt = new Float32Array(n), yt = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const ix = 0.5 * (g1.gx[i] + g2.gx[i]), iy = 0.5 * (g1.gy[i] + g2.gy[i]), it = I2w[i] - I1[i];
+      xx[i] = ix * ix; xy[i] = ix * iy; yy[i] = iy * iy; xt[i] = ix * it; yt[i] = iy * it;
+    }
+    const a = promedioCaja(xx, w, h, r), b = promedioCaja(xy, w, h, r), c = promedioCaja(yy, w, h, r);
+    const d = promedioCaja(xt, w, h, r), e = promedioCaja(yt, w, h, r);
+    const du = new Float32Array(n), dv = new Float32Array(n), lmin = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const tr = 0.5 * (a[i] + c[i]), dis = Math.sqrt(0.25 * (a[i] - c[i]) * (a[i] - c[i]) + b[i] * b[i]);
+      const l1 = tr + dis, l2 = tr - dis, r1 = -d[i], r2 = -e[i];
+      lmin[i] = l2;
+      if (l2 >= tau) {
+        const det = a[i] * c[i] - b[i] * b[i];
+        du[i] = (c[i] * r1 - b[i] * r2) / det; dv[i] = (a[i] * r2 - b[i] * r1) / det;
+      } else if (l1 >= tau) {
+        let ex = b[i], ey = l1 - a[i]; const nn = Math.hypot(ex, ey);
+        if (nn < 1e-9) { ex = a[i] >= c[i] ? 1 : 0; ey = a[i] >= c[i] ? 0 : 1; } else { ex /= nn; ey /= nn; }
+        const s = (r1 * ex + r2 * ey) / l1; du[i] = s * ex; dv[i] = s * ey;
+      }
+    }
+    return { du, dv, lmin };
+  }
+
+  // Horn-Schunck (1981): minimiza  sum (Ix u + Iy v + It)^2 + alfa^2 (|grad u|^2 + |grad v|^2)  con iteraciones de Jacobi.
+  // Aquí se resuelve el incremento (du, dv) sobre el flujo (u0, v0) que traen los niveles gruesos; la suavidad se pide al flujo total.
+  function promedioVecinos(a, w, h) { // 1/6 de los 4 vecinos y 1/12 de las diagonales, bordes repetidos
+    const o = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const xm = Math.max(0, x - 1), xp = Math.min(w - 1, x + 1), ym = Math.max(0, y - 1), yp = Math.min(h - 1, y + 1);
+      o[y * w + x] = (a[y * w + xm] + a[y * w + xp] + a[ym * w + x] + a[yp * w + x]) / 6 +
+        (a[ym * w + xm] + a[ym * w + xp] + a[yp * w + xm] + a[yp * w + xp]) / 12;
+    }
+    return o;
+  }
+  function incrementoHS(I1, I2w, w, h, u0, v0, alfa, iteraciones) {
+    const n = w * h, g1 = gradientes(I1, w, h), g2 = gradientes(I2w, w, h);
+    const ix = new Float32Array(n), iy = new Float32Array(n), it = new Float32Array(n), den = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      ix[i] = 0.5 * (g1.gx[i] + g2.gx[i]); iy[i] = 0.5 * (g1.gy[i] + g2.gy[i]); it[i] = I2w[i] - I1[i];
+      den[i] = alfa * alfa + ix[i] * ix[i] + iy[i] * iy[i];
+    }
+    let du = new Float32Array(n), dv = new Float32Array(n);
+    const ut = new Float32Array(n), vt = new Float32Array(n);
+    for (let k = 0; k < iteraciones; k++) {
+      for (let i = 0; i < n; i++) { ut[i] = u0[i] + du[i]; vt[i] = v0[i] + dv[i]; }
+      const ub = promedioVecinos(ut, w, h), vb = promedioVecinos(vt, w, h);
+      for (let i = 0; i < n; i++) {
+        const ud = ub[i] - u0[i], vd = vb[i] - v0[i];
+        const t = (ix[i] * ud + iy[i] * vd + it[i]) / den[i];
+        du[i] = ud - ix[i] * t; dv[i] = vd - iy[i] * t;
+      }
+    }
+    return { du, dv };
+  }
+
+  // Flujo denso con pirámide: de los niveles gruesos a los finos; en cada uno se deforma el cuadro 2 con el flujo actual
+  // y se estima el incremento (`iter` veces). op = {metodo: "lk" | "hs", r, niveles, iter, tau, alfa, itersHS}
+  // Devuelve {u, v, lmin}: el flujo (px por intervalo) y el menor autovalor de LK en el nivel fino (la «confianza»).
+  function flujoDenso(g1, g2, w, h, op) {
+    const p1 = [{ g: g1, w, h }], p2 = [{ g: g2, w, h }];
+    for (let k = 1; k < op.niveles; k++) { p1.push(reducirNivel(p1[k - 1])); p2.push(reducirNivel(p2[k - 1])); }
+    let u = null, v = null, lmin = null;
+    for (let k = op.niveles - 1; k >= 0; k--) {
+      const a = p1[k], b = p2[k];
+      if (u === null) { u = new Float32Array(a.w * a.h); v = new Float32Array(a.w * a.h); }
+      else { const m = ampliarFlujo(u, v, p1[k + 1], a); u = m.u; v = m.v; }
+      for (let it = 0; it < op.iter; it++) {
+        const b2 = deformar(b.g, a.w, a.h, u, v);
+        const inc = op.metodo === "hs" ? incrementoHS(a.g, b2, a.w, a.h, u, v, op.alfa, op.itersHS) : incrementoLK(a.g, b2, a.w, a.h, op.r, op.tau);
+        for (let i = 0; i < u.length; i++) { u[i] += inc.du[i]; v[i] += inc.dv[i]; }
+        if (inc.lmin) lmin = inc.lmin;
+      }
+    }
+    return { u, v, lmin };
+  }
+
+  // Color del flujo: tono = dirección (0° rojo = a la derecha; el ángulo crece hacia abajo, porque y crece hacia abajo),
+  // brillo = magnitud (negro = quieto; el tope magMax px por intervalo es el máximo brillo).
+  function hsvARgb(h, s, v) { // h en grados, s y v en 0..1 -> [r, g, b] 0..255
+    h = ((h % 360) + 360) % 360; const c = v * s, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m = v - c;
+    const t = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+    return [(t[0] + m) * 255, (t[1] + m) * 255, (t[2] + m) * 255];
+  }
+  function colorFlujo(u, v, w, h, magMax, mascara) {
+    const out = new Uint8ClampedArray(w * h * 4);
+    for (let i = 0; i < w * h; i++) {
+      const mag = Math.hypot(u[i], v[i]);
+      let c = [0, 0, 0];
+      if (!(mascara && !mascara[i])) c = hsvARgb(Math.atan2(v[i], u[i]) * 180 / Math.PI, 1, Math.min(1, mag / magMax));
+      out[4 * i] = c[0]; out[4 * i + 1] = c[1]; out[4 * i + 2] = c[2]; out[4 * i + 3] = 255;
+    }
+    return out;
+  }
+
+  /* ====== Interfaz ====== */
+  var W=ANCHO,H=ALTO,c1=$('c1'),c2=$('c2'),x1=c1.getContext('2d'),x2=c2.getContext('2d');
+  var oculto=document.createElement('canvas');oculto.width=W;oculto.height=H;
+  var fu=fuente(oculto);
+  var modo='video',corriendo=false,k=60,hist=[],cache={},orden=[],ultimoT=0,pendiente=false,aviso='';
+  function cuadroVideo(kk){
+    if(!cache[kk]){var img=mesa({cuadro:kk});cache[kk]={datos:img.datos,g:gris(img),k:kk};orden.push(kk);if(orden.length>14){delete cache[orden.shift()];}}
+    return cache[kk];
+  }
+  function color(n){return getComputedStyle(raiz).getPropertyValue(n).trim()||'#2a4fd6';}
+  function flecha(cx,x,y,u,v,col,halo){
+    var l=Math.hypot(u,v);if(l<0.8)return;
+    var a=Math.atan2(v,u),h=Math.min(4,l*0.5),xe=x+u,ye=y+v;
+    function trazo(){cx.beginPath();cx.moveTo(x,y);cx.lineTo(xe,ye);cx.moveTo(xe,ye);cx.lineTo(xe-h*Math.cos(a-0.5),ye-h*Math.sin(a-0.5));cx.moveTo(xe,ye);cx.lineTo(xe-h*Math.cos(a+0.5),ye-h*Math.sin(a+0.5));cx.stroke();}
+    cx.lineCap='round';cx.strokeStyle=halo;cx.lineWidth=3.4;trazo();cx.strokeStyle=col;cx.lineWidth=1.4;trazo();
+  }
+  var ruedaCv=null;
+  function rueda(){ /* la rueda de colores: tono = dirección, brillo = distancia al centro (se dibuja una vez y se pega) */
+    var R=22;
+    if(!ruedaCv){
+      ruedaCv=document.createElement('canvas');ruedaCv.width=ruedaCv.height=2*R;
+      var rc=ruedaCv.getContext('2d'),im=rc.createImageData(2*R,2*R);
+      for(var j=0;j<2*R;j++)for(var i=0;i<2*R;i++){
+        var dx=i+0.5-R,dy=j+0.5-R,r=Math.hypot(dx,dy),o=4*(j*2*R+i);
+        if(r<=R){var c=hsvARgb(Math.atan2(dy,dx)*180/Math.PI,1,Math.min(1,r/R));im.data[o]=c[0];im.data[o+1]=c[1];im.data[o+2]=c[2];im.data[o+3]=255;}
+      }
+      rc.putImageData(im,0,0);
+    }
+    x2.drawImage(ruedaCv,W-2*R-6,H-2*R-6);
+    x2.strokeStyle='#ffffff';x2.lineWidth=1;x2.beginPath();x2.arc(W-R-6,H-R-6,R+0.5,0,Math.PI*2);x2.stroke();
+  }
+  function par(s){ /* devuelve {a, b, s} con el cuadro de partida y el de llegada, o null */
+    if(modo==='camara'){
+      while(hist.length>s+1)hist.shift();
+      if(hist.length<2)return null;
+      return {a:hist[0],b:hist[hist.length-1],s:hist.length-1,kb:null};
+    }
+    var kb=k,ka=Math.max(0,k-s);
+    if(ka===kb)return null;
+    return {a:cuadroVideo(ka),b:cuadroVideo(kb),s:kb-ka,kb:kb};
+  }
+  function calcular(){
+    pendiente=false;
+    try{
+      var s=+$('s').value,lado=+$('v').value,niv=+$('n').value,tau=+$('t').value,met=$('met').value,magMax=+$('m').value;
+      $('s-o').textContent=s;$('v-o').textContent=lado;$('n-o').textContent=niv;$('t-o').textContent=tau;$('a-o').textContent=$('a').value;$('m-o').textContent=magMax;$('k-o').textContent=k;
+      var hs=met==='hs';
+      $('a').disabled=!hs;$('a').parentNode.classList.toggle('v91-off',!hs);
+      $('t').disabled=hs;$('t').parentNode.classList.toggle('v91-off',hs);
+      $('v').disabled=hs;$('v').parentNode.classList.toggle('v91-off',hs);
+      $('ocu').disabled=hs;
+      var p=par(s);
+      if(!p){
+        x1.fillStyle=color('--paper');x1.fillRect(0,0,W,H);x2.fillStyle='#000';x2.fillRect(0,0,W,H);
+        $('out').innerHTML='<span>'+(modo==='camara'?'Esperando un segundo cuadro de la cámara…':'En el cuadro 0 no hay un cuadro anterior con qué comparar. Mueve el control «Cuadro del video».')+'</span>';
+        return;
+      }
+      var t0=performance.now();
+      var op={metodo:met,r:(lado-1)/2,niveles:niv,iter:2,tau:tau,alfa:+$('a').value,itersHS:15};
+      var fl=flujoDenso(p.a.g,p.b.g,W,H,op);
+      var ms=performance.now()-t0;
+      var conf=null,nConf=W*H;
+      if(!hs&&fl.lmin){conf=new Uint8Array(W*H);nConf=0;for(var i=0;i<W*H;i++){if(fl.lmin[i]>=tau){conf[i]=1;nConf++;}}}
+      var usarMasc=!hs&&$('ocu').checked?conf:null;
+      /* izquierda: el cuadro de partida y flechas */
+      x1.putImageData(new ImageData(new Uint8ClampedArray(p.a.datos),W,H),0,0);
+      var acc=color('--accent'),card=color('--card'),ef=Math.max(1,Math.round(10/(3.4*p.s)));
+      for(var y=6;y<H;y+=12)for(var x=6;x<W;x+=12){
+        var su=0,sv=0,n=0;
+        for(var dy=-2;dy<=2;dy++)for(var dx=-2;dx<=2;dx++){var j=(y+dy)*W+(x+dx);if(usarMasc&&!usarMasc[j])continue;su+=fl.u[j];sv+=fl.v[j];n++;}
+        if(n<13)continue;
+        flecha(x1,x,y,su/n*ef,sv/n*ef,acc,card);
+      }
+      /* derecha: color */
+      x2.putImageData(new ImageData(colorFlujo(fl.u,fl.v,W,H,magMax,usarMasc),W,H),0,0);
+      rueda();
+      /* lectura: contra la verdad del video de muestra */
+      var partes=[],peor=0,rel=0;
+      if(p.kb!==null){
+        var ka=p.kb-p.s,A=objetosEn(ka/FPS),B=objetosEn(p.kb/FPS);
+        ['roja','azul','verde'].forEach(function(id){
+          var a=A.find(function(o){return o.id===id;}),b=B.find(function(o){return o.id===id;});
+          if(a.x<14||a.x>306)return;
+          var tu=b.x-a.x,tv=b.y-a.y,su=0,sv=0,n=0;
+          for(var yy=Math.round(a.y)-5;yy<=Math.round(a.y)+5;yy++)for(var xx=Math.round(a.x)-5;xx<=Math.round(a.x)+5;xx++){var j=yy*W+xx;su+=fl.u[j];sv+=fl.v[j];n++;}
+          su/=n;sv/=n;
+          var er=Math.hypot(su-tu,sv-tv),mg=Math.hypot(tu,tv);
+          if(er>peor){peor=er;rel=er/mg;}
+          partes.push('ficha '+id+': real ('+nf(tu,1,true)+'; '+nf(tv,1,true)+'), medido ('+nf(su,1,true)+'; '+nf(sv,1,true)+')');
+        });
+      }
+      var txt='<b>'+(p.kb!==null?'Cuadro '+p.kb+' contra cuadro '+(p.kb-p.s):'Cámara en vivo')+' (salto '+p.s+'): '+(hs?'Horn-Schunck':'Lucas-Kanade, ventana '+lado+' × '+lado)+', '+niv+(niv===1?' nivel':' niveles')+', '+nf(ms,0)+' ms.</b> ';
+      if(partes.length)txt+='Flujo en la mitad de cada ficha, en píxeles por salto (u hacia la derecha, v hacia abajo): '+partes.join(' · ')+'. ';
+      else if(p.kb!==null)txt+='Ninguna ficha está dentro del encuadre en este cuadro. ';
+      if(!hs)txt+='Hay respuesta confiable en el '+nf(100*nConf/(W*H),0)+' % de los píxeles: el resto es fondo liso o ruido, y el algoritmo no puede decir nada ahí. ';
+      else txt+='Horn-Schunck rellena todo el cuadro porque la suavidad propaga el flujo; en el fondo liso inventa movimiento parecido al de los bordes. ';
+      txt+='Flechas dibujadas ×'+ef+'. ';
+      if(partes.length){
+        if(rel>0.3&&peor>1.5)txt+='<b>El flujo no concuerda con lo real:</b> el desplazamiento es mayor que lo que la ventana alcanza a ver. Sube los niveles de la pirámide, agranda la ventana o baja el salto.';
+        else txt+='El flujo concuerda con el movimiento real (error máximo '+nf(peor,1)+' px).';
+      }
+      $('out').innerHTML='<span>'+txt+(aviso?' '+esc(aviso):'')+'</span>';
+    }catch(ex){
+      $('out').innerHTML='<span>Algo falló al calcular ('+esc(String(ex&&ex.message||ex).slice(0,120))+'). Cambia un control para reintentar.</span>';
+    }
+  }
+  function pedir(){if(!pendiente){pendiente=true;requestAnimationFrame(calcular);}}
+  function avanzar(){
+    if(modo==='camara'){var im=fu.cuadro();hist.push({datos:im.datos,g:gris(im)});}
+    else{k=(k+1)%CUADROS;$('k').value=k;}
+    calcular();
+  }
+  function bucle(t){
+    if(!corriendo)return;
+    if(t-ultimoT>=1000/FPS){ultimoT=t;avanzar();}
+    requestAnimationFrame(bucle);
+  }
+  function jugar(si){
+    corriendo=si;$('play').textContent=si?'Pausa':'Reproducir';$('play').setAttribute('aria-pressed',si?'true':'false');
+    if(si){ultimoT=0;requestAnimationFrame(bucle);}
+  }
+  $('play').addEventListener('click',function(){jugar(!corriendo);});
+  $('cam').addEventListener('click',function(){
+    aviso='';
+    try{
+      fu.usarCamara().then(function(){modo='camara';hist=[];$('k').disabled=true;$('cam').disabled=true;$('stop').disabled=false;jugar(true);})
+        .catch(function(e){aviso='No se pudo abrir la cámara ('+(e&&e.name||'error')+'): sigue el video de muestra.';pedir();});
+    }catch(e){aviso='Este navegador no da acceso a la cámara: sigue el video de muestra.';pedir();}
+  });
+  $('stop').addEventListener('click',function(){fu.detener();modo='video';hist=[];$('k').disabled=false;$('cam').disabled=false;$('stop').disabled=true;jugar(false);pedir();});
+  $('k').addEventListener('input',function(){k=+$('k').value;pedir();});
+  ['s','v','n','t','a','m'].forEach(function(id){$(id).addEventListener('input',pedir);});
+  ['met','ocu'].forEach(function(id){$(id).addEventListener('change',pedir);});
+  window.addEventListener('pagehide',function(){fu.detener();});
+  setTimeout(calcular,60);
+})();
+</script>
+<script>
+(function(){
+  var raiz=document.querySelector('[id="09-lab-3"]');
+  function $(id){return raiz.querySelector('#v93-'+id);}
+  function nf(n,d){var s=Math.abs(n).toFixed(d).split('.');s[0]=s[0].replace(/\B(?=(\d{3})+(?!\d))/g,'.');return (n<0?'−':'')+s.join(',');}
+  function esc(t){return String(t).replace(/[&<>]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c];});}
+
+  /* ====== Del núcleo común del curso (mesa, video de muestra, fuente de cuadros, filtros, componentes conexas) ====== */
+  const ANCHO = 320, ALTO = 240;
+  // ---------- Azar con semilla (mulberry32, el mismo de los demás cursos) ----------
+  function azar(semilla) {
+    let a = semilla >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function normal(rnd) { // Box-Muller
+    const u = Math.max(rnd(), 1e-12), v = rnd();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+  }
+  // ---------- La mesa del curso ----------
+  const COLOR = {
+    plateada: [196, 198, 204], dorada: [212, 172, 82],
+    roja: [196, 48, 52], azul: [44, 88, 196], verde: [40, 140, 70],
+    taza: [232, 232, 226], cafe: [78, 50, 34],
+  };
+  // Escena fija (caps. 1, 2, 7 y 8). r en px (= mm). M4 y M5 se tocan: el umbral las une en una sola mancha.
+  const ESCENA = [
+    { id: "M1", tipo: "moneda", color: "plateada", x: 60, y: 55, r: 13 },
+    { id: "M2", tipo: "moneda", color: "dorada", x: 112, y: 48, r: 12 },
+    { id: "M3", tipo: "moneda", color: "plateada", x: 78, y: 112, r: 13 },
+    { id: "M4", tipo: "moneda", color: "plateada", x: 150, y: 178, r: 12 },
+    { id: "M5", tipo: "moneda", color: "dorada", x: 173, y: 182, r: 13 },
+    { id: "M6", tipo: "moneda", color: "plateada", x: 262, y: 200, r: 12 },
+    { id: "roja", tipo: "ficha", color: "roja", x: 245, y: 42, r: 10 },
+    { id: "azul", tipo: "ficha", color: "azul", x: 290, y: 118, r: 10 },
+    { id: "verde", tipo: "ficha", color: "verde", x: 36, y: 196, r: 10 },
+    { id: "taza", tipo: "taza", color: "taza", x: 196, y: 92, r: 36, rIn: 27 },
+  ];
+  // Video de muestra (caps. 9 a 11): 10 s a 15 cuadros/s = 150 cuadros; las monedas y la taza quedan quietas,
+  // las tres fichas se deslizan en línea recta. Línea de conteo vertical en x = 160.
+  const FPS = 15, CUADROS = 150, LINEA_X = 160;
+  const TRAYECTOS = {
+    roja: { x0: -15, y0: 140, x1: 335, y1: 140, t0: 1.0, t1: 8.0 },   // izquierda -> derecha
+    azul: { x0: 335, y0: 152, x1: -15, y1: 152, t0: 1.5, t1: 8.5 },   // derecha -> izquierda
+    verde: { x0: -15, y0: 228, x1: 335, y1: 228, t0: 0.5, t1: 7.0 },  // izquierda -> derecha
+  };
+  function objetosEn(t) { // t en segundos; t = null da la escena fija
+    if (t == null) return ESCENA.map(o => Object.assign({}, o));
+    const out = [];
+    for (const o of ESCENA) {
+      const tr = TRAYECTOS[o.id];
+      if (!tr) { out.push(Object.assign({}, o)); continue; }
+      const u = Math.min(1, Math.max(0, (t - tr.t0) / (tr.t1 - tr.t0)));
+      out.push(Object.assign({}, o, { x: tr.x0 + (tr.x1 - tr.x0) * u, y: tr.y0 + (tr.y1 - tr.y0) * u }));
+    }
+    return out;
+  }
+  // mesa({t, cuadro, luz, fondo, ruido, semilla}) -> {ancho, alto, datos (RGBA), objetos}
+  // fondo: "pano" (paño oscuro, por omisión) o "madera" (clara, con vetas). luz multiplica todo (1 = normal).
+  function mesa(op) {
+    op = op || {};
+    const cuadro = op.cuadro != null ? op.cuadro : null;
+    const t = cuadro != null ? cuadro / FPS : (op.t != null ? op.t : null);
+    const luz = op.luz != null ? op.luz : 1, fondo = op.fondo || "pano";
+    const sigma = op.ruido != null ? op.ruido : 4;
+    const rnd = azar(op.semilla != null ? op.semilla : (cuadro != null ? 1000 + cuadro : 42));
+    const objs = objetosEn(t);
+    const datos = new Uint8ClampedArray(ANCHO * ALTO * 4);
+    for (let y = 0; y < ALTO; y++) for (let x = 0; x < ANCHO; x++) {
+      const px = x + 0.5, py = y + 0.5;
+      const dc = Math.hypot(px - 160, py - 120) / 200;
+      let c;
+      if (fondo === "madera") {
+        const veta = 10 * Math.sin(py * 0.23 + 3 * Math.sin(px * 0.021)) + 6 * Math.sin(py * 0.071);
+        const k = 1 - 0.18 * dc * dc;
+        c = [(186 + veta) * k, (146 + veta * 0.8) * k, (102 + veta * 0.5) * k];
+      } else {
+        const k = 1 + 0.25 * (1 - dc * dc);
+        c = [38 * k, 46 * k, 58 * k];
+      }
+      for (const o of objs) {
+        const d = Math.hypot(px - o.x, py - o.y);
+        const cob = Math.min(1, Math.max(0, o.r - d + 0.5));
+        if (cob <= 0) continue;
+        let col = COLOR[o.color];
+        if (o.tipo === "taza") {
+          const cin = Math.min(1, Math.max(0, o.rIn - d + 0.5));
+          col = col.map((v, i) => v * (1 - cin) + COLOR.cafe[i] * cin);
+        }
+        const sh = 1 - 0.15 * (d / o.r) * (d / o.r);
+        for (let i = 0; i < 3; i++) c[i] = c[i] * (1 - cob) + col[i] * sh * cob;
+      }
+      const j = 4 * (y * ANCHO + x);
+      for (let i = 0; i < 3; i++) datos[j + i] = Math.round(c[i] * luz + sigma * normal(rnd));
+      datos[j + 3] = 255;
+    }
+    return { ancho: ANCHO, alto: ALTO, datos, objetos: objs };
+  }
+  // ---------- Fuente de cuadros: la cámara del lector o el video de muestra ----------
+  // En el navegador: const f = fuente(lienzoOculto320x240); f.usarCamara().catch(() => aviso); f.cuadro() -> ImageData-like
+  // La cámara se pide SOLO al pulsar un botón; si falla o el lector no quiere, sigue el video de muestra.
+  // Ninguna imagen sale del equipo: no hay fetch ni envío; el stream se detiene con f.detener().
+  function fuente(lienzo) {
+    let video = null, flujo = null, k = 0;
+    const ctx = lienzo.getContext("2d", { willReadFrequently: true });
+    return {
+      get enVivo() { return !!flujo; },
+      async usarCamara() {
+        flujo = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 }, audio: false });
+        video = document.createElement("video"); video.muted = true; video.playsInline = true;
+        video.srcObject = flujo; await video.play();
+      },
+      detener() { if (flujo) flujo.getTracks().forEach(t => t.stop()); flujo = null; video = null; },
+      cuadro() { // devuelve {ancho, alto, datos}
+        if (flujo && video && video.videoWidth) {
+          const vw = video.videoWidth, vh = video.videoHeight, esc = Math.max(ANCHO / vw, ALTO / vh);
+          const sw = ANCHO / esc, sh = ALTO / esc;
+          ctx.drawImage(video, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, ANCHO, ALTO);
+          const id = ctx.getImageData(0, 0, ANCHO, ALTO);
+          return { ancho: ANCHO, alto: ALTO, datos: id.data };
+        }
+        const img = mesa({ cuadro: k }); k = (k + 1) % CUADROS; return img;
+      },
+      irA(c) { k = ((c % CUADROS) + CUADROS) % CUADROS; },
+    };
+  }
+  // ---------- Filtros ----------
+  function convolucion(g, w, h, k, kw, kh) { // correlación con k (kw x kh), bordes repetidos
+    const out = new Float32Array(w * h), rx = kw >> 1, ry = kh >> 1;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let s = 0;
+      for (let j = 0; j < kh; j++) {
+        const yy = Math.min(h - 1, Math.max(0, y + j - ry));
+        for (let i = 0; i < kw; i++) {
+          const xx = Math.min(w - 1, Math.max(0, x + i - rx));
+          s += k[j * kw + i] * g[yy * w + xx];
+        }
+      }
+      out[y * w + x] = s;
+    }
+    return out;
+  }
+  // ---------- Morfología (elemento cuadrado de lado 2r+1) y componentes conexas ----------
+  function erosion(b, w, h, r) {
+    const out = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let v = 1;
+      for (let j = -r; j <= r && v; j++) for (let i = -r; i <= r; i++) {
+        const xx = x + i, yy = y + j;
+        if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue; // fuera de la imagen no cuenta
+        if (!b[yy * w + xx]) { v = 0; break; }
+      }
+      out[y * w + x] = v;
+    }
+    return out;
+  }
+  function dilatacion(b, w, h, r) {
+    const out = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      let v = 0;
+      for (let j = -r; j <= r && !v; j++) for (let i = -r; i <= r; i++) {
+        const xx = x + i, yy = y + j;
+        if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+        if (b[yy * w + xx]) { v = 1; break; }
+      }
+      out[y * w + x] = v;
+    }
+    return out;
+  }
+  const apertura = (b, w, h, r) => dilatacion(erosion(b, w, h, r), w, h, r);
+  // componentes(b, w, h, minArea) -> {etiquetas (Int32Array, 0 = fondo), n, regiones:[{id, area, x0, y0, x1, y1, cx, cy}]}
+  // 8-conectividad; las regiones de área < minArea se descartan (su etiqueta queda en 0).
+  function componentes(b, w, h, minArea) {
+    minArea = minArea || 0;
+    const et = new Int32Array(w * h), regiones = [], cola = new Int32Array(w * h);
+    let n = 0;
+    for (let s = 0; s < w * h; s++) {
+      if (!b[s] || et[s]) continue;
+      const id = ++n; let ini = 0, fin = 0; cola[fin++] = s; et[s] = id;
+      let area = 0, sx = 0, sy = 0, x0 = w, y0 = h, x1 = 0, y1 = 0;
+      while (ini < fin) {
+        const i = cola[ini++], x = i % w, y = (i - x) / w;
+        area++; sx += x; sy += y; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+          const j = yy * w + xx; if (b[j] && !et[j]) { et[j] = id; cola[fin++] = j; }
+        }
+      }
+      regiones.push({ id, area, x0, y0, x1, y1, cx: sx / area, cy: sy / area, pix: cola.slice(0, fin) });
+    }
+    const buenas = [];
+    for (const r of regiones) {
+      if (r.area < minArea) { for (const i of r.pix) et[i] = 0; continue; }
+      delete r.pix; buenas.push(r);
+    }
+    return { etiquetas: et, n: buenas.length, regiones: buenas };
+  }
+
+  /* ====== Sustracción de fondo y detección por movimiento ====== */
+  // ======================= SUSTRACCIÓN DE FONDO Y DETECCIÓN POR MOVIMIENTO =======================
+  // Cámara fija: el fondo es lo que casi no cambia. Modelo = promedio móvil exponencial por canal:  m <- m + alfa (I - m).
+  // Las imágenes son RGBA (como ImageData.data); el modelo guarda solo R, G y B (3 valores por píxel).
+  // Cajas: {x, y, w, h, cx, cy, area}  (x, y = esquina superior izquierda; w, h en px).
+  function nuevoFondo(datos) {
+    const n = datos.length / 4, m = new Float32Array(3 * n);
+    for (let i = 0; i < n; i++) { m[3 * i] = datos[4 * i]; m[3 * i + 1] = datos[4 * i + 1]; m[3 * i + 2] = datos[4 * i + 2]; }
+    return { m };
+  }
+  // Se llama DESPUÉS de calcular la máscara del cuadro. Si `mascara` no es null, no se actualiza donde hay primer plano.
+  function actualizarFondo(fondo, datos, alfa, mascara) {
+    const m = fondo.m, n = m.length / 3;
+    for (let i = 0; i < n; i++) {
+      if (mascara && mascara[i]) continue;
+      m[3 * i] += alfa * (datos[4 * i] - m[3 * i]); m[3 * i + 1] += alfa * (datos[4 * i + 1] - m[3 * i + 1]); m[3 * i + 2] += alfa * (datos[4 * i + 2] - m[3 * i + 2]);
+    }
+  }
+  // Primer plano = píxeles donde algún canal se aleja del fondo más de T niveles (0..255).
+  function primerPlano(datos, fondo, T) {
+    const m = fondo.m, n = m.length / 3, b = new Uint8Array(n);
+    for (let i = 0; i < n; i++) {
+      const d = Math.max(Math.abs(datos[4 * i] - m[3 * i]), Math.abs(datos[4 * i + 1] - m[3 * i + 1]), Math.abs(datos[4 * i + 2] - m[3 * i + 2]));
+      b[i] = d > T ? 1 : 0;
+    }
+    return b;
+  }
+  // Máscara -> apertura (quita el ruido suelto) -> componentes conexas -> una caja por región de al menos areaMin píxeles.
+  // Con ignorarBorde, se descartan las cajas que tocan el borde de la imagen: un objeto cortado por el borde engaña al
+  // seguimiento (su caja crece al entrar y su centro no avanza con el objeto), y se le deja de ver cuando ya está entero.
+  function detectarMovimiento(mascara, w, h, areaMin, ignorarBorde) {
+    const limpia = apertura(mascara, w, h, 1), c = componentes(limpia, w, h, areaMin);
+    const cajas = c.regiones
+      .filter(r => !(ignorarBorde && (r.x0 === 0 || r.y0 === 0 || r.x1 === w - 1 || r.y1 === h - 1)))
+      .map(r => ({ x: r.x0, y: r.y0, w: r.x1 - r.x0 + 1, h: r.y1 - r.y0 + 1, cx: r.cx, cy: r.cy, area: r.area }));
+    return { limpia, cajas };
+  }
+
+  /* ====== Interfaz ====== */
+  var W=ANCHO,H=ALTO,c1=$('c1'),c2=$('c2'),c3=$('c3'),x1=c1.getContext('2d'),x2=c2.getContext('2d'),x3=c3.getContext('2d');
+  var oculto=document.createElement('canvas');oculto.width=W;oculto.height=H;
+  var fu=fuente(oculto),ALFAS=[0.001,0.002,0.005,0.01,0.02,0.05,0.1,0.2,0.5];
+  var modo='video',corriendo=false,k=0,fondo=null,ultimoT=0,aviso='',ult=null;
+  function color(n){return getComputedStyle(raiz).getPropertyValue(n).trim()||'#2a4fd6';}
+  function leer(){ /* el siguiente cuadro: del video de muestra o de la cámara */
+    if(modo==='camara'){var im=fu.cuadro();return {datos:im.datos,k:null};}
+    var img=mesa({cuadro:k});var o={datos:img.datos,k:k};k=(k+1)%CUADROS;return o;
+  }
+  function reiniciar(){
+    fondo=null;ult=null;
+    if(modo==='video')k=0;
+    paso();
+  }
+  function paso(){ /* procesa UN cuadro: máscara, detecciones y actualización del fondo (en ese orden) */
+    var alfa=ALFAS[+$('a').value],T=+$('t').value,amin=+$('m').value;
+    $('a-o').textContent=nf(alfa,3).replace(/0+$/,'').replace(/,$/,'')||'0';$('t-o').textContent=T;$('m-o').textContent=amin;
+    var f=leer();
+    if(!fondo){fondo=nuevoFondo(f.datos);}
+    var mask=primerPlano(f.datos,fondo,T);
+    var det=detectarMovimiento(mask,W,H,amin,$('bor').checked);
+    actualizarFondo(fondo,f.datos,alfa,$('sel').checked?mask:null);
+    var nm=0;for(var i=0;i<mask.length;i++)nm+=mask[i];
+    ult={f:f,mask:mask,det:det,nm:nm,alfa:alfa,T:T};
+  }
+  function dibujar(){
+    if(!ult)return;
+    try{
+      var f=ult.f,acc=color('--accent'),card=color('--card');
+      x1.putImageData(new ImageData(new Uint8ClampedArray(f.datos),W,H),0,0);
+      x1.lineWidth=3;x1.strokeStyle=card;ult.det.cajas.forEach(function(b){x1.strokeRect(b.x-1.5,b.y-1.5,b.w+3,b.h+3);});
+      x1.lineWidth=1.5;x1.strokeStyle=acc;ult.det.cajas.forEach(function(b){x1.strokeRect(b.x-1.5,b.y-1.5,b.w+3,b.h+3);});
+      var im=x2.createImageData(W,H),m=fondo.m;
+      for(var i=0;i<W*H;i++){im.data[4*i]=m[3*i];im.data[4*i+1]=m[3*i+1];im.data[4*i+2]=m[3*i+2];im.data[4*i+3]=255;}
+      x2.putImageData(im,0,0);
+      var im3=x3.createImageData(W,H),lim=ult.det.limpia;
+      for(var j=0;j<W*H;j++){var v=lim[j]?255:(ult.mask[j]?70:0);im3.data[4*j]=v;im3.data[4*j+1]=v;im3.data[4*j+2]=v;im3.data[4*j+3]=255;}
+      x3.putImageData(im3,0,0);
+      /* lectura */
+      var cajas=ult.det.cajas,txt='<b>'+(f.k!==null?'Cuadro '+f.k+' (t = '+nf(f.k/FPS,2)+' s)':'Cámara en vivo')+': '+cajas.length+(cajas.length===1?' región en movimiento':' regiones en movimiento')+'.</b> ';
+      txt+=nf(ult.nm,0)+' píxeles se alejan del fondo más de T = '+ult.T+' (gris en la máscara los que borra la apertura). ';
+      if(f.k!==null){
+        var objs=objetosEn(f.k/FPS).filter(function(o){return TRAYECTOS[o.id]&&o.x>=12&&o.x<=308;});
+        var det=[],falta=[],fundidas=false;
+        objs.forEach(function(o){
+          var dentro=cajas.filter(function(b){return o.x>=b.x&&o.x<=b.x+b.w&&o.y>=b.y&&o.y<=b.y+b.h;});
+          if(dentro.length)det.push(o.id);else falta.push(o.id);
+        });
+        cajas.forEach(function(b){var n=objs.filter(function(o){return o.x>=b.x&&o.x<=b.x+b.w&&o.y>=b.y&&o.y<=b.y+b.h;}).length;if(n>1)fundidas=true;});
+        txt+='Fichas dentro del encuadre: '+objs.length+'; con caja: '+det.length+(falta.length?' (sin caja: '+falta.join(', ')+')':'')+'. ';
+        if(fundidas)txt+='<b>Dos fichas comparten una sola caja:</b> la sustracción de fondo no sabe cuántos objetos hay dentro de una mancha; eso lo resuelve el seguimiento del capítulo 10. ';
+        if(ult.alfa>=0.1&&!$('sel').checked)txt+='Con α alta el fondo aprende demasiado rápido: las fichas dejan una estela en el modelo y la máscara se llena de fantasmas. ';
+        if(ult.T>=35&&falta.length)txt+='Con un umbral alto las fichas menos contrastadas con el paño dejan de pasar. ';
+        if(f.k<3&&ult.nm===0)txt+='El fondo se inicializó con este primer cuadro, sin ninguna ficha encima. ';
+      }else txt+='Con la cámara, el fondo es lo primero que ve: quédate fuera de cuadro unos segundos y usa «Reiniciar el fondo» si cambiaste la escena. ';
+      $('out').innerHTML='<span>'+txt+(aviso?' '+esc(aviso):'')+'</span>';
+    }catch(ex){
+      $('out').innerHTML='<span>Algo falló al dibujar ('+esc(String(ex&&ex.message||ex).slice(0,120))+').</span>';
+    }
+  }
+  function avanzar(n){for(var i=0;i<n;i++)paso();dibujar();}
+  function bucle(t){
+    if(!corriendo)return;
+    if(t-ultimoT>=1000/FPS){ultimoT=t;avanzar(modo==='camara'?1:+$('vel').value);}
+    requestAnimationFrame(bucle);
+  }
+  function jugar(si){
+    corriendo=si;$('play').textContent=si?'Pausa':'Reproducir';$('play').setAttribute('aria-pressed',si?'true':'false');
+    if(si){ultimoT=0;requestAnimationFrame(bucle);}
+  }
+  $('play').addEventListener('click',function(){jugar(!corriendo);});
+  $('sig').addEventListener('click',function(){avanzar(1);});
+  $('rei').addEventListener('click',function(){reiniciar();dibujar();});
+  $('cam').addEventListener('click',function(){
+    aviso='';
+    try{
+      fu.usarCamara().then(function(){modo='camara';$('cam').disabled=true;$('stop').disabled=false;reiniciar();jugar(true);})
+        .catch(function(e){aviso='No se pudo abrir la cámara ('+(e&&e.name||'error')+'): sigue el video de muestra.';dibujar();});
+    }catch(e){aviso='Este navegador no da acceso a la cámara: sigue el video de muestra.';dibujar();}
+  });
+  $('stop').addEventListener('click',function(){fu.detener();modo='video';$('cam').disabled=false;$('stop').disabled=true;jugar(false);reiniciar();dibujar();});
+  ['a','t','m'].forEach(function(id){$(id).addEventListener('input',function(){
+    var alfa=ALFAS[+$('a').value];$('a-o').textContent=nf(alfa,3).replace(/0+$/,'').replace(/,$/,'');$('t-o').textContent=$('t').value;$('m-o').textContent=$('m').value;
+    if(!corriendo&&ult){ /* recalcula la máscara del cuadro actual con el umbral nuevo, sin avanzar */
+      var mask=primerPlano(ult.f.datos,fondo,+$('t').value),det=detectarMovimiento(mask,W,H,+$('m').value,$('bor').checked),nm=0;
+      for(var i=0;i<mask.length;i++)nm+=mask[i];
+      ult.mask=mask;ult.det=det;ult.nm=nm;ult.T=+$('t').value;ult.alfa=alfa;dibujar();
+    }
+  });});
+  ['sel','bor'].forEach(function(id){$(id).addEventListener('change',function(){if(!corriendo&&ult){var mask=primerPlano(ult.f.datos,fondo,+$('t').value);ult.mask=mask;ult.det=detectarMovimiento(mask,W,H,+$('m').value,$('bor').checked);var nm=0;for(var i=0;i<mask.length;i++)nm+=mask[i];ult.nm=nm;dibujar();}});});
+  window.addEventListener('pagehide',function(){fu.detener();});
+  setTimeout(function(){reiniciar();dibujar();},60);
+})();
+</script>
+</body>
+</html>

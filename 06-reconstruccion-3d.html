@@ -1,0 +1,2145 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Reconstrucción 3D · Visión por computador · Visión por computador</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Cómo una computadora interpreta imágenes: filtros y bordes, características y correspondencias, geometría de cámaras y calibración, estéreo y reconstrucción 3D, flujo óptico, seguimiento, segmentación y detección de objetos, con una app que usa la cámara del lector.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous" referrerpolicy="no-referrer">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="reconstruccion-3d">
+<header class="topbar"><a class="brand" href="index.html">Visión por <b>computador</b></a><span class="eyebrow">Curso visual e interactivo · Computación</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 06 DE 11</span><h1>Reconstrucción 3D: estructura a partir del movimiento</h1><p class="lede">Con dos cámaras se mide la profundidad; con muchas fotos tomadas al caminar alrededor de algo, se reconstruye su forma y se averigua dónde estuvo la cámara en cada foto. Este capítulo explica cómo: la estructura a partir del movimiento y su ambigüedad de escala (con todo al doble, las fotos salen iguales), la reconstrucción incremental y el ajuste de haces que acomoda cámaras y puntos a la vez, las nubes de puntos y las mallas, la odometría visual y las representaciones nuevas, NeRF y Gaussian splatting. La mesa del curso en 3D, con 80 puntos y seis cámaras, es el hilo de los dos laboratorios.</p></header>
+<p class="aviso-curado" role="note">El material de Computación está en proceso de curado: puede tener errores.</p>
+<section><div class="prose"><p>Hasta aquí la app midió con dos cámaras fijas, separadas 60 mm (<a href="05-estereo-y-profundidad.html">capítulo 5</a>). Ahora la cámara se mueve y la app aprende a <b>construir un modelo 3D de la mesa</b> y a saber dónde estuvo en cada foto. Usa la cámara calibrada del <a href="04-geometria-de-camaras.html">capítulo 4</a>, las parejas de puntos del <a href="03-caracteristicas-y-correspondencias.html">capítulo 3</a> y la mesa del <a href="01-imagenes-como-datos.html">capítulo 1</a>, ahora con relieve: monedas de 2 mm, fichas de 4 mm y taza de 90 mm. Dos aclaraciones de alcance: el mapeo con sensores, los filtros y el cierre de lazo (el SLAM, <i>simultaneous localization and mapping</i>, completo) están en el <a href="https://aaramirez.github.io/robotica/temario.html" target="_blank" rel="noopener">curso de Robótica</a>, y aquí se ve la parte geométrica.</p></div></section>
+<section><h2>Estructura a partir del movimiento: el problema y su ambigüedad de escala</h2><div class="analogia"><b>Imagínalo así</b><p>Caminas alrededor de una estatua y tomas diez fotos sin anotar dónde estabas. Por cómo se mueven los detalles de una foto a otra puedes reconstruir la forma de la estatua y, de paso, dónde estuviste parado en cada foto. Lo que no puedes saber es de qué tamaño es la estatua: una estatua pequeña vista de cerca da las mismas fotos que una gigante vista de lejos, si tú caminas en proporción.</p></div><div class="prose"><p>La <b>estructura a partir del movimiento</b> (<i>structure from motion</i>, SfM) recibe <span class="math">N</span> fotos de una escena fija y devuelve <b>dos cosas a la vez</b>: la posición y la orientación de cada cámara (el movimiento) y la posición 3D de los puntos que se vieron (la estructura). Parte de las parejas de puntos entre fotos y de las ecuaciones del <a href="05-estereo-y-profundidad.html">capítulo 5</a>: cada punto visto en dos cámaras queda determinado por la <b>triangulación</b>. La diferencia con el estéreo del capítulo 5 es que las posiciones de las cámaras no se conocen: se estiman junto con todo lo demás.</p><p>Con una escena casi plana como la mesa, los dos métodos de arranque no se comportan igual: la <b>matriz esencial</b> del capítulo 5 estima mal el movimiento cuando todos los puntos están casi en un plano (la solución es casi indeterminada), y una <b>homografía</b> entre las dos vistas, del <a href="03-caracteristicas-y-correspondencias.html">capítulo 3</a>, lo estima bien. Cuando la escena tiene volumen, la esencial es lo normal.</p><p>Hay una ambigüedad que ningún método elimina. Si se multiplica por 2 toda la escena y todas las distancias entre cámaras, <b>las fotos no cambian</b>: los rayos, que dependen solo de ángulos, son los mismos. El SfM recupera la escena salvo una <b>semejanza</b>: un giro, una traslación y un <b>factor de escala</b> (7 números). Por eso las reconstrucciones del curso fijan por convención que la distancia entre las dos primeras cámaras vale 1, y para pasar a milímetros hace falta una medida real: la taza de 72 mm, el tablero de 25 mm, la base del estéreo de 60 mm o un sensor de movimiento.</p></div><figure class="fig fig-comparacion" id="06-diagrama-1"><div class="lienzo"><svg viewBox="0 0 900 500" style="min-width:760px" role="img" aria-label="Dos escenas vistas desde arriba que producen las mismas dos imágenes. A la izquierda, dos cámaras separadas 60 milímetros miran un punto a 300 milímetros. A la derecha, dos cámaras separadas 120 milímetros miran un punto a 600 milímetros. Los ángulos son los mismos, así que los píxeles son los mismos: con imágenes solamente no se puede saber el tamaño de la escena. Una medida conocida, como el diámetro de la taza de 72 milímetros, fija la escala.">
+<defs><marker id="a06d1-fl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">LA AMBIGÜEDAD DE ESCALA: DOS MUNDOS QUE SE VEN IGUAL</text>
+<text x="225" y="52" class="t t-b" text-anchor="middle">Mundo A</text>
+<text x="225" y="70" class="t t-s t-m" text-anchor="middle">base 60 mm, punto a 300 mm</text>
+<path d="M35.0 210.0L415.0 210.0" class="ln" style="stroke-width:2.4"/>
+<circle cx="201.0" cy="300.0" r="6" class="c-enl"/>
+<path d="M201.0 300.0L225.0 210.0" class="ln s-red" style="stroke-width:1.5"/>
+<circle cx="249.0" cy="300.0" r="6" class="c-enl"/>
+<path d="M249.0 300.0L225.0 210.0" class="ln s-red" style="stroke-width:1.5"/>
+<circle cx="225.0" cy="210.0" r="6" class="c-apl"/>
+<path d="M201.0 326.0L249.0 326.0" class="ln" marker-end="url(#a06d1-fl)" marker-start="url(#a06d1-fl)"/>
+<text x="225" y="350" class="t t-s t-b" text-anchor="middle">B = 60 mm</text>
+<text x="335" y="228" class="t t-s t-b" text-anchor="start">Z = 300 mm</text>
+<text x="675" y="52" class="t t-b" text-anchor="middle">Mundo B (todo al doble)</text>
+<text x="675" y="70" class="t t-s t-m" text-anchor="middle">base 120 mm, punto a 600 mm</text>
+<path d="M485.0 120.0L865.0 120.0" class="ln" style="stroke-width:2.4"/>
+<circle cx="627.0" cy="300.0" r="6" class="c-enl"/>
+<path d="M627.0 300.0L675.0 120.0" class="ln s-red" style="stroke-width:1.5"/>
+<circle cx="723.0" cy="300.0" r="6" class="c-enl"/>
+<path d="M723.0 300.0L675.0 120.0" class="ln s-red" style="stroke-width:1.5"/>
+<circle cx="675.0" cy="120.0" r="6" class="c-apl"/>
+<path d="M627.0 326.0L723.0 326.0" class="ln" marker-end="url(#a06d1-fl)" marker-start="url(#a06d1-fl)"/>
+<text x="675" y="350" class="t t-s t-b" text-anchor="middle">B = 120 mm</text>
+<text x="785" y="138" class="t t-s t-b" text-anchor="start">Z = 600 mm</text>
+<text x="450" y="230" class="t t-b" text-anchor="middle">=</text>
+<text x="450" y="250" class="t t-s t-m" text-anchor="middle">las</text>
+<text x="450" y="264" class="t t-s t-m" text-anchor="middle">mismas</text>
+<text x="450" y="278" class="t t-s t-m" text-anchor="middle">imágenes</text>
+<rect x="20" y="384" width="860" height="100" rx="8" class="caja"/>
+<text x="40" y="410" class="t t-b" text-anchor="start">Lo que fija y lo que no fija la reconstrucción con imágenes solamente</text>
+<text x="40" y="434" class="t t-s" text-anchor="start">• Se recupera la forma y la posición relativa de las cámaras, salvo una semejanza: un giro, una traslación y un factor de escala (7 números).</text>
+<text x="40" y="454" class="t t-s" text-anchor="start">• Por eso la reconstrucción de juguete del laboratorio sale con |t| = 1 entre las dos primeras cámaras: la escala se elige, no se mide.</text>
+<text x="40" y="474" class="t t-s" text-anchor="start">• Para pasar a milímetros hace falta una medida real: la taza de 72 mm, la base del estéreo de 60 mm, el tablero de 25 mm o un sensor de movimiento o el GPS.</text>
+</svg></div><figcaption><b>Dos mundos que se ven igual.</b> Vista desde arriba. A la izquierda, el mundo A: dos cámaras separadas 60 mm miran un punto a 300 mm. A la derecha, el mundo B, todo al doble: cámaras separadas 120 mm y el punto a 600 mm. Los ángulos de los rayos son los mismos, así que los píxeles son los mismos y las fotos son idénticas. Abajo, lo que fija y lo que no fija la reconstrucción con imágenes solamente: se recupera la forma y la posición relativa de las cámaras, salvo un giro, una traslación y un factor de escala (7 números); la reconstrucción de juguete sale con |t| = 1 entre las dos primeras cámaras, y la escala real exige una medida conocida.</figcaption></figure><div class="prose"><p>La cuenta de las incógnitas ayuda a verlo. Cada cámara tiene 6 (giro y traslación) y cada punto 3, de modo que 6 cámaras y 80 puntos suman <span class="math">6 \cdot 6 + 80 \cdot 3 = 276</span> incógnitas. Cada observación (un punto visto en una cámara) aporta 2 ecuaciones, el <span class="math">u</span> y el <span class="math">v</span>. De esas 276, <b>siete son libres</b> (el sistema de coordenadas y la escala del conjunto): se pueden fijar a gusto sin cambiar ningún píxel.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Reconstruye una nube de puntos con dos vistas: <code>cv2.findEssentialMat</code>, <code>cv2.recoverPose</code> y <code>cv2.triangulatePoints</code></h3></div><p>Necesitas el entorno de la carpeta <code>vision</code> y, para el dibujo, <code>matplotlib</code>. El script usa la cámara del curso (<code>--curso</code>) con el par sintético de la mesa del capítulo 5 (<code>estereo.py --mesa</code>, que guarda <code>mesa-izq.png</code> y <code>mesa-der.png</code>); con fotos tuyas, usa el <code>camara.npz</code> que dejó <code>calibrar.py</code> en el capítulo 4 y dos fotos de una escena fija, tomadas moviendo la cámara unos centímetros y con textura.</p><div class="cmds"><div class="cmd-panel" data-so="win mac linux"><div class="cmd-l"><code>pip install matplotlib</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python estereo.py --mesa</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps"><li><span>Guarda este script en la carpeta <code>vision</code> con el nombre <code>dos_vistas.py</code>:</span></li></ol><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">"""dos_vistas.py: reconstruye una nube de puntos 3D a partir de dos fotos de la misma escena.</span>
+<span class="ln"></span>
+<span class="ln">Uso:</span>
+<span class="ln">    python dos_vistas.py foto1.jpg foto2.jpg                    # con camara.npz (la que dejó calibrar.py)</span>
+<span class="ln">    python dos_vistas.py mesa-izq.png mesa-der.png --curso      # con la cámara del curso: f = 300, centro (160, 120)</span>
+<span class="ln">Pasos: ORB y emparejamiento, matriz esencial con RANSAC, recoverPose (R y t), triangulatePoints.</span>
+<span class="ln">Guarda nube.ply (ábrelo con MeshLab o CloudCompare) y nube.png (tres vistas de la nube).</span>
+<span class="ln">La escala es arbitraria: la distancia entre las dos cámaras vale 1.</span>
+<span class="ln">"""</span>
+<span class="ln">import argparse</span>
+<span class="ln"></span>
+<span class="ln">import cv2</span>
+<span class="ln">import numpy as np</span>
+<span class="ln"></span>
+<span class="ln">ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)</span>
+<span class="ln">ap.add_argument("foto1"); ap.add_argument("foto2")</span>
+<span class="ln">ap.add_argument("--curso", action="store_true", help="usa la cámara del curso en vez de camara.npz")</span>
+<span class="ln">a = ap.parse_args()</span>
+<span class="ln"></span>
+<span class="ln">im1, im2 = cv2.imread(a.foto1), cv2.imread(a.foto2)</span>
+<span class="ln">if im1 is None or im2 is None:</span>
+<span class="ln">    raise SystemExit("No se pudieron leer las fotos.")</span>
+<span class="ln">if a.curso:</span>
+<span class="ln">    K, dist = np.array([[300, 0, 160], [0, 300, 120], [0, 0, 1]], np.float64), np.zeros(5)</span>
+<span class="ln">else:</span>
+<span class="ln">    c = np.load("camara.npz")</span>
+<span class="ln">    K, dist = c["K"], c["dist"]</span>
+<span class="ln">g1, g2 = (cv2.cvtColor(i, cv2.COLOR_BGR2GRAY) for i in (im1, im2))</span>
+<span class="ln"></span>
+<span class="ln">orb = cv2.ORB_create(4000)</span>
+<span class="ln">k1, d1 = orb.detectAndCompute(g1, None)</span>
+<span class="ln">k2, d2 = orb.detectAndCompute(g2, None)</span>
+<span class="ln">pares = cv2.BFMatcher(cv2.NORM_HAMMING).knnMatch(d1, d2, k=2)</span>
+<span class="ln">buenos = [m for m, n in (p for p in pares if len(p) == 2) if m.distance &lt; 0.75 * n.distance]</span>
+<span class="ln">p1 = np.float64([k1[m.queryIdx].pt for m in buenos])</span>
+<span class="ln">p2 = np.float64([k2[m.trainIdx].pt for m in buenos])</span>
+<span class="ln">print(f"{len(buenos)} emparejamientos")</span>
+<span class="ln">if len(buenos) &lt; 20:</span>
+<span class="ln">    raise SystemExit("Hay muy pocos emparejamientos: usa fotos con textura y que se parezcan (con movimiento corto).")</span>
+<span class="ln"></span>
+<span class="ln"># a coordenadas normalizadas (quita K y la distorsión): así E se estima con la cámara calibrada</span>
+<span class="ln">n1 = cv2.undistortPoints(p1.reshape(-1, 1, 2), K, dist).reshape(-1, 2)</span>
+<span class="ln">n2 = cv2.undistortPoints(p2.reshape(-1, 1, 2), K, dist).reshape(-1, 2)</span>
+<span class="ln">E, mascara = cv2.findEssentialMat(n1, n2, np.eye(3), cv2.RANSAC, 0.999, 1.0 / K[0, 0])   # umbral de 1 px en coordenadas normalizadas</span>
+<span class="ln">dentro = mascara.ravel() == 1</span>
+<span class="ln">n1, n2, p1, p2 = n1[dentro], n2[dentro], p1[dentro], p2[dentro]</span>
+<span class="ln">print(f"{dentro.sum()} coherentes con la matriz esencial")</span>
+<span class="ln">n_pos, R, t, mp = cv2.recoverPose(E, n1, n2, np.eye(3))               # elige de las cuatro soluciones la que deja los puntos delante</span>
+<span class="ln">print(f"{n_pos} puntos delante de las dos cámaras (prueba de quiralidad)")</span>
+<span class="ln">ang = np.degrees(np.arccos(np.clip((np.trace(R) - 1) / 2, -1, 1)))</span>
+<span class="ln">print(f"giro entre las cámaras: {ang:.1f}°; dirección del traslado (|t| = 1): {np.round(t.ravel(), 3)}")</span>
+<span class="ln"></span>
+<span class="ln">P1 = np.hstack([np.eye(3), np.zeros((3, 1))])</span>
+<span class="ln">P2 = np.hstack([R, t])</span>
+<span class="ln">X = cv2.triangulatePoints(P1, P2, n1.T, n2.T)</span>
+<span class="ln">X = (X[:3] / X[3]).T</span>
+<span class="ln"># error de reproyección en píxeles, en la foto 2</span>
+<span class="ln">proy = cv2.projectPoints(X, cv2.Rodrigues(R)[0], t, K, dist)[0].reshape(-1, 2)</span>
+<span class="ln">err = np.linalg.norm(proy - p2, axis=1)</span>
+<span class="ln">buenos_3d = (X[:, 2] &gt; 0) &amp; (err &lt; 3.0)</span>
+<span class="ln">X, p1, err = X[buenos_3d], p1[buenos_3d], err[buenos_3d]</span>
+<span class="ln">print(f"{len(X)} puntos 3D; error de reproyección medio {err.mean():.2f} px; profundidad Z de {np.percentile(X[:, 2], 5):.2f} a {np.percentile(X[:, 2], 95):.2f} (en unidades de |t|)")</span>
+<span class="ln"></span>
+<span class="ln">color = im1[np.clip(p1[:, 1].astype(int), 0, im1.shape[0] - 1), np.clip(p1[:, 0].astype(int), 0, im1.shape[1] - 1)][:, ::-1]</span>
+<span class="ln">with open("nube.ply", "w") as f:</span>
+<span class="ln">    f.write(f"ply\nformat ascii 1.0\nelement vertex {len(X)}\nproperty float x\nproperty float y\nproperty float z\n"</span>
+<span class="ln">            "property uchar red\nproperty uchar green\nproperty uchar blue\nend_header\n")</span>
+<span class="ln">    for (x, y, z), (r, g, b) in zip(X, color):</span>
+<span class="ln">        f.write(f"{x:.5f} {y:.5f} {z:.5f} {r} {g} {b}\n")</span>
+<span class="ln">print("Guardado nube.ply")</span>
+<span class="ln"></span>
+<span class="ln">try:</span>
+<span class="ln">    import matplotlib</span>
+<span class="ln">    matplotlib.use("Agg")</span>
+<span class="ln">    import matplotlib.pyplot as plt</span>
+<span class="ln">    z = np.clip(X[:, 2], *np.percentile(X[:, 2], [2, 98]))</span>
+<span class="ln">    fig, ejes = plt.subplots(1, 3, figsize=(12, 4))</span>
+<span class="ln">    for ax, (i, j, nom) in zip(ejes, [(0, 1, "x - y (de frente)"), (0, 2, "x - Z (desde arriba)"), (2, 1, "Z - y (de lado)")]):</span>
+<span class="ln">        ax.scatter(X[:, i], X[:, j], c=z, s=4, cmap="turbo"); ax.set_title(nom); ax.set_aspect("equal"); ax.grid(alpha=0.3)</span>
+<span class="ln">    ejes[0].invert_yaxis(); ejes[2].invert_yaxis()</span>
+<span class="ln">    fig.tight_layout(); fig.savefig("nube.png", dpi=110)</span>
+<span class="ln">    print("Guardado nube.png")</span>
+<span class="ln">except ImportError:</span>
+<span class="ln">    print("(sin matplotlib no se dibuja nube.png; pip install matplotlib)")</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 84 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><ol class="steps" start="2" style="counter-reset:st 1"><li><span>Ejecútalo con el par de la mesa. El segundo comando es opcional: úsalo solo si tienes <code>camara.npz</code> y dos fotos tuyas (sin <code>--curso</code>):</span></li></ol><div class="cmds"><div class="cmd-panel" data-so="win mac linux"><div class="cmd-l"><code>python dos_vistas.py mesa-izq.png mesa-der.png --curso</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-c"># opcional, con fotos tuyas:</div><div class="cmd-l"><code>python dos_vistas.py foto1.jpg foto2.jpg</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps" start="3" style="counter-reset:st 2"><li><span>Abre <code>nube.png</code> (tres vistas de la nube) y, si tienes MeshLab o CloudCompare (gratuitos), abre <code>nube.ply</code> y gírala con el ratón.</span></li></ol><p><b>Qué observar:</b> con el par de la mesa, el script imprime unos 175 emparejamientos, de los que 172 son coherentes con la matriz esencial, giro de 0,0° y una dirección de traslado <span class="math">(-1; 0; 0)</span>: las cámaras no se giraron, solo se corrió una a la derecha. Con <span class="math">\lvert t\rvert = 1</span> como unidad, casi todos los puntos salen a <span class="math">Z \approx 5{,}0</span> (el paño: 300 mm de profundidad entre 60 mm de base) y el único punto que cae en la taza sale a 3,5 (<span class="math">210 / 60</span>). Es la ambigüedad de escala a la vista: la forma está bien (la taza a 0,7 de la profundidad de la mesa), y los milímetros solo salen si dices que la base vale 60. El error de reproyección medio es de unas centésimas de píxel porque la escena es sintética y sin ruido. Con fotos reales sale más: un error por debajo de 1 px es razonable, y unos pocos puntos fuera de lugar son normales.</p></div></section>
+<section><h2>Reconstrucción incremental y ajuste de haces (<i>bundle adjustment</i>)</h2><div class="analogia"><b>Imagínalo así</b><p>Armar un rompecabezas empieza con dos piezas que encajan; después agregas una a una, siempre apoyada en lo ya armado. Si en algún momento una pieza queda un poco torcida, el error se arrastra a las siguientes. La salida es parar de vez en cuando y <b>ajustar todo el conjunto</b> para que cada pieza quede lo menos torcida posible.</p></div><div class="prose"><p>El método más usado es la <b>reconstrucción incremental</b> (<i>incremental SfM</i>), de la que son ejemplos Bundler (Snavely y otros, con el proyecto <i>Photo Tourism</i>, 2006) y COLMAP (Schönberger y Frahm, 2016). Sus pasos:</p><ol class="steps"><li><span><b>Emparejar</b> las fotos de a dos con características y <b>RANSAC</b> (<i>RANdom SAmple Consensus</i>, consenso de muestras al azar; capítulo 3), y quedarse con las parejas que cumplen la geometría epipolar.</span></li><li><span>Elegir un <b>par inicial</b> con buena separación entre las cámaras (el <b>paralaje</b>, <i>parallax</i>: sin ella no hay triangulación) y estimar su movimiento con la esencial o la homografía; triangular sus puntos.</span></li><li><span><b>Registrar</b> una foto nueva: con los puntos que ya tienen posición 3D y que la foto ve, resolver <b>PnP</b> (<i>perspective-n-point</i>, la pose de una cámara a partir de puntos 3D conocidos y sus píxeles) con RANSAC (<a href="04-geometria-de-camaras.html">capítulo 4</a>) y obtener su pose.</span></li><li><span><b>Triangular</b> los puntos nuevos que la foto nueva y alguna ya registrada comparten.</span></li><li><span>Correr un <b>ajuste de haces</b> y descartar los puntos con error de reproyección alto.</span></li><li><span>Repetir desde el 3 hasta que no queden fotos.</span></li></ol></div><figure class="fig fig-flujo" id="06-diagrama-2"><div class="lienzo"><svg viewBox="0 0 900 500" style="min-width:760px" role="img" aria-label="Flujo de la reconstrucción incremental. Primero se emparejan las fotos de a dos y se verifican con RANSAC. Se elige un par inicial con buena separación y se triangulan sus puntos. Luego, por cada foto nueva: se registra con PnP sobre los puntos ya reconstruidos, se triangulan los puntos nuevos que ve y se corre un ajuste de haces. Se repite hasta que no quedan fotos. La salida es una nube de puntos dispersa y la pose de cada cámara. En el laboratorio, con seis vistas y 80 puntos, el ajuste de haces baja el error de reproyección de 0,74 a 0,60 píxeles y el error 3D de 1,5 a 1,0 milímetros.">
+<defs><marker id="a06d2-fl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">RECONSTRUCCIÓN INCREMENTAL (COLMAP, BUNDLER Y SUS PRIMOS)</text>
+<rect x="20" y="52" width="255" height="92" rx="8" class="c-fis"/>
+<text x="147" y="80" class="t t-b" text-anchor="middle">1 · Emparejar</text>
+<text x="147" y="102" class="t t-s" text-anchor="middle">características y RANSAC</text>
+<text x="147" y="120" class="t t-s t-m" text-anchor="middle">grafo de fotos que se ven entre sí</text>
+<path d="M279.0 98.0L311.0 98.0" class="ln" style="stroke-width:2" marker-end="url(#a06d2-fl)"/>
+<rect x="315" y="52" width="255" height="92" rx="8" class="c-enl"/>
+<text x="442" y="80" class="t t-b" text-anchor="middle">2 · Par inicial</text>
+<text x="442" y="102" class="t t-s" text-anchor="middle">con buena separación (paralaje)</text>
+<text x="442" y="120" class="t t-s t-m" text-anchor="middle">homografía o esencial + triangular</text>
+<path d="M574.0 98.0L606.0 98.0" class="ln" style="stroke-width:2" marker-end="url(#a06d2-fl)"/>
+<rect x="610" y="52" width="270" height="92" rx="8" class="c-red"/>
+<text x="745" y="80" class="t t-b" text-anchor="middle">3 · Registrar una foto nueva</text>
+<text x="745" y="102" class="t t-s" text-anchor="middle">PnP + RANSAC con los puntos 3D</text>
+<text x="745" y="120" class="t t-s t-m" text-anchor="middle">que ya se conocen y la foto ve</text>
+<path d="M745.0 148.0L745.0 182.0" class="ln" style="stroke-width:2" marker-end="url(#a06d2-fl)"/>
+<rect x="610" y="186" width="270" height="92" rx="8" class="c-tra"/>
+<text x="745" y="214" class="t t-b" text-anchor="middle">4 · Triangular lo nuevo</text>
+<text x="745" y="236" class="t t-s" text-anchor="middle">puntos vistos por la foto nueva</text>
+<text x="745" y="254" class="t t-s t-m" text-anchor="middle">y por alguna ya registrada</text>
+<path d="M606.0 232.0L574.0 232.0" class="ln" style="stroke-width:2" marker-end="url(#a06d2-fl)"/>
+<rect x="315" y="186" width="255" height="92" rx="8" class="c-apl"/>
+<text x="442" y="214" class="t t-b" text-anchor="middle">5 · Ajuste de haces</text>
+<text x="442" y="236" class="t t-s" text-anchor="middle">cámaras y puntos a la vez</text>
+<text x="442" y="254" class="t t-s t-m" text-anchor="middle">descarta atípicos (reproyección alta)</text>
+<path d="M311.0 232.0L279.0 232.0" class="ln" style="stroke-width:2" marker-end="url(#a06d2-fl)"/>
+<rect x="20" y="186" width="255" height="92" rx="8" class="c-enl"/>
+<text x="147" y="214" class="t t-b" text-anchor="middle">6 · ¿Quedan fotos?</text>
+<text x="147" y="236" class="t t-s" text-anchor="middle">sí: volver al paso 3</text>
+<text x="147" y="254" class="t t-s t-m" text-anchor="middle">no: nube dispersa + cámaras</text>
+<path d="M147 186L147 164L745 164" class="ln ln-d" style="stroke-width:1.4"/>
+<rect x="20" y="316" width="420" height="164" rx="8" class="caja"/>
+<text x="40" y="342" class="t t-b" text-anchor="start">Por qué incremental</text>
+<text x="40" y="366" class="t t-s" text-anchor="start">Cada foto nueva se apoya en lo ya reconstruido: PnP es</text>
+<text x="40" y="384" class="t t-s" text-anchor="start">mucho más estable que emparejar todo a la vez.</text>
+<text x="40" y="402" class="t t-s" text-anchor="start">El costo: los errores se arrastran (la deriva), y por eso</text>
+<text x="40" y="420" class="t t-s" text-anchor="start">el ajuste de haces se repite cada cierto número de fotos.</text>
+<text x="40" y="438" class="t t-s" text-anchor="start">El par inicial importa: con poca separación, no hay triangulación.</text>
+<rect x="460" y="316" width="420" height="164" rx="8" class="caja"/>
+<text x="480" y="342" class="t t-b" text-anchor="start">En el laboratorio, con la mesa en 3D</text>
+<text x="480" y="366" class="t t-s" text-anchor="start">6 vistas, 80 puntos, ruido σ = 0,5 px:</text>
+<text x="480" y="384" class="t t-s" text-anchor="start">• sin ajuste de haces: error 0,74 px y 1,5 mm en 3D;</text>
+<text x="480" y="402" class="t t-s" text-anchor="start">• con ajuste de haces: 0,60 px y 1,0 mm.</text>
+<text x="480" y="420" class="t t-s" text-anchor="start">La mesa es casi plana: arrancar con la homografía funciona</text>
+<text x="480" y="438" class="t t-s" text-anchor="start">y con la matriz esencial puede fallar (lo muestra el laboratorio).</text>
+</svg></div><figcaption><b>La reconstrucción incremental.</b> Seis cajas: emparejar las fotos (características y RANSAC, y el grafo de fotos que se ven entre sí); el par inicial (con buen paralaje, con homografía o esencial, y triangular); registrar una foto nueva (PnP con RANSAC sobre los puntos 3D ya conocidos); triangular lo nuevo; el ajuste de haces, que acomoda cámaras y puntos a la vez y descarta atípicos; y la pregunta de si quedan fotos, que vuelve al paso 3 o termina con una nube dispersa y las cámaras. Abajo, por qué se hace incrementalmente y los resultados del laboratorio con la mesa: con seis vistas, 80 puntos y ruido de 0,5 px, el error baja de 0,74 px y 1,5 mm a 0,60 px y 1,0 mm con el ajuste de haces.</figcaption></figure><div class="prose"><p>El <b>ajuste de haces</b> (<i>bundle adjustment</i>; Triggs y otros, 2000) es el paso que lo sostiene todo. Su nombre viene de los «haces de rayos» que unen cada punto con cada cámara que lo ve. Plantea un solo problema de mínimos cuadrados: hallar las cámaras <span class="math">(R_i, t_i)</span> y los puntos <span class="math">X_j</span> que minimizan el <b>error de reproyección</b> total,</p><div class="math-display">\min_{R_i,\, t_i,\, X_j}\; \sum_{(i,j)\ \text{observados}} \left\lVert x_{ij} - \pi\!\left(K, R_i, t_i, X_j\right) \right\rVert^2</div><p>donde <span class="math">x_{ij}</span> es el píxel donde se vio el punto <span class="math">j</span> en la cámara <span class="math">i</span> y <span class="math">\pi</span> la proyección del capítulo 4. Es el mismo error que minimiza la calibración, ahora con cámaras y puntos como incógnitas. No tiene solución cerrada: se resuelve con <b>Levenberg-Marquardt</b> (un método iterativo que en cada paso linealiza el problema, resuelve un sistema de ecuaciones normales y mezcla el paso de Gauss-Newton con el del descenso por gradiente, según qué tan bien funcionó el paso anterior).</p><p>Lo que lo hace práctico es que la matriz del problema (el <b>jacobiano</b>, <i>Jacobian</i>: las derivadas de cada residuo respecto de cada incógnita) es <b>dispersa</b>: la fila de cada observación solo toca las seis columnas de su cámara y las tres de su punto, y el resto es cero. Con esa estructura se eliminan primero los puntos (el <b>complemento de Schur</b>, <i>Schur complement</i>) y queda un sistema del tamaño de las cámaras, con lo que se resuelven reconstrucciones de miles de fotos y millones de puntos. Los programas estándar son Ceres Solver, g2o y GTSAM (bibliotecas abiertas de optimización), y COLMAP lleva el suyo.</p></div><figure class="fig fig-esquema" id="06-diagrama-3"><div class="lienzo"><svg viewBox="0 0 900 520" style="min-width:760px" role="img" aria-label="El problema del ajuste de haces. A la izquierda, un grafo con cuatro cámaras y seis puntos unidos por las observaciones: cada línea es un punto visto por una cámara, y el error es la distancia entre el píxel observado y la reproyección. A la derecha, la forma de la matriz jacobiana: una fila doble por cada observación y solo dos bloques con valores, el de su cámara (seis columnas) y el de su punto (tres columnas). Casi toda la matriz es cero, y por eso se resuelve rápido. En el laboratorio con 5 cámaras y 40 puntos hay 150 incógnitas y 400 ecuaciones; el error baja de 20 a 0,4 píxeles en cuatro iteraciones.">
+<defs><marker id="a06d3-fl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">AJUSTE DE HACES: ACOMODAR A LA VEZ CÁMARAS Y PUNTOS PARA QUE TODO SE REPROYECTE DONDE SE VIO</text>
+<path d="M94.0 90.0L292.0 70.0" class="ln" style="stroke-width:1;stroke:var(--muted)"/>
+<path d="M94.0 90.0L292.0 130.0" class="ln" style="stroke-width:1;stroke:var(--muted)"/>
+<path d="M94.0 90.0L292.0 190.0" class="ln" style="stroke-width:1;stroke:var(--muted)"/>
+<path d="M94.0 170.0L292.0 130.0" class="ln" style="stroke-width:1;stroke:var(--muted)"/>
+<path d="M94.0 170.0L292.0 190.0" class="ln" style="stroke-width:1;stroke:var(--muted)"/>
+<path d="M94.0 170.0L292.0 250.0" class="ln" style="stroke-width:1;stroke:var(--muted)"/>
+<path d="M94.0 250.0L292.0 190.0" class="ln" style="stroke-width:1;stroke:var(--muted)"/>
+<path d="M94.0 250.0L292.0 250.0" class="ln" style="stroke-width:1;stroke:var(--muted)"/>
+<path d="M94.0 250.0L292.0 310.0" class="ln" style="stroke-width:1;stroke:var(--muted)"/>
+<path d="M94.0 330.0L292.0 250.0" class="ln" style="stroke-width:1;stroke:var(--muted)"/>
+<path d="M94.0 330.0L292.0 310.0" class="ln" style="stroke-width:1;stroke:var(--muted)"/>
+<path d="M94.0 330.0L292.0 370.0" class="ln" style="stroke-width:1;stroke:var(--muted)"/>
+<path d="M94.0 250.0L292.0 370.0" class="ln" style="stroke-width:1;stroke:var(--muted)"/>
+<path d="M94.0 170.0L292.0 310.0" class="ln" style="stroke-width:1;stroke:var(--muted)"/>
+<rect x="66" y="76" width="28" height="28" rx="5" class="c-enl"/>
+<text x="80" y="95" class="t t-s t-b" text-anchor="middle">C1</text>
+<rect x="66" y="156" width="28" height="28" rx="5" class="c-enl"/>
+<text x="80" y="175" class="t t-s t-b" text-anchor="middle">C2</text>
+<rect x="66" y="236" width="28" height="28" rx="5" class="c-enl"/>
+<text x="80" y="255" class="t t-s t-b" text-anchor="middle">C3</text>
+<rect x="66" y="316" width="28" height="28" rx="5" class="c-enl"/>
+<text x="80" y="335" class="t t-s t-b" text-anchor="middle">C4</text>
+<circle cx="300.0" cy="70.0" r="8" class="c-apl"/>
+<text x="318" y="74" class="t t-s t-b" text-anchor="start">X1</text>
+<circle cx="300.0" cy="130.0" r="8" class="c-apl"/>
+<text x="318" y="134" class="t t-s t-b" text-anchor="start">X2</text>
+<circle cx="300.0" cy="190.0" r="8" class="c-apl"/>
+<text x="318" y="194" class="t t-s t-b" text-anchor="start">X3</text>
+<circle cx="300.0" cy="250.0" r="8" class="c-apl"/>
+<text x="318" y="254" class="t t-s t-b" text-anchor="start">X4</text>
+<circle cx="300.0" cy="310.0" r="8" class="c-apl"/>
+<text x="318" y="314" class="t t-s t-b" text-anchor="start">X5</text>
+<circle cx="300.0" cy="370.0" r="8" class="c-apl"/>
+<text x="318" y="374" class="t t-s t-b" text-anchor="start">X6</text>
+<text x="80" y="372" class="t t-s t-m" text-anchor="middle">cámaras</text>
+<text x="300" y="400" class="t t-s t-m" text-anchor="middle">puntos 3D</text>
+<text x="190" y="52" class="t t-s t-m" text-anchor="middle">cada línea = una observación (u, v)</text>
+<text x="588" y="58" class="t t-s t-m" text-anchor="middle">cámaras: 6 columnas cada una</text>
+<text x="728" y="58" class="t t-s t-m" text-anchor="middle">puntos: 3 cada uno</text>
+<text x="512" y="76" class="t t-b" text-anchor="end">J</text>
+<rect x="520" y="80" width="136" height="252" rx="0" class="caja"/>
+<rect x="668" y="80" width="120" height="252" rx="0" class="caja"/>
+<rect x="521" y="81" width="32" height="16" rx="1" class="c-enl"/>
+<rect x="669" y="81" width="18" height="16" rx="1" class="c-apl"/>
+<rect x="521" y="99" width="32" height="16" rx="1" class="c-enl"/>
+<rect x="689" y="99" width="18" height="16" rx="1" class="c-apl"/>
+<rect x="521" y="117" width="32" height="16" rx="1" class="c-enl"/>
+<rect x="709" y="117" width="18" height="16" rx="1" class="c-apl"/>
+<rect x="555" y="135" width="32" height="16" rx="1" class="c-enl"/>
+<rect x="689" y="135" width="18" height="16" rx="1" class="c-apl"/>
+<rect x="555" y="153" width="32" height="16" rx="1" class="c-enl"/>
+<rect x="709" y="153" width="18" height="16" rx="1" class="c-apl"/>
+<rect x="555" y="171" width="32" height="16" rx="1" class="c-enl"/>
+<rect x="729" y="171" width="18" height="16" rx="1" class="c-apl"/>
+<rect x="589" y="189" width="32" height="16" rx="1" class="c-enl"/>
+<rect x="709" y="189" width="18" height="16" rx="1" class="c-apl"/>
+<rect x="589" y="207" width="32" height="16" rx="1" class="c-enl"/>
+<rect x="729" y="207" width="18" height="16" rx="1" class="c-apl"/>
+<rect x="589" y="225" width="32" height="16" rx="1" class="c-enl"/>
+<rect x="749" y="225" width="18" height="16" rx="1" class="c-apl"/>
+<rect x="623" y="243" width="32" height="16" rx="1" class="c-enl"/>
+<rect x="729" y="243" width="18" height="16" rx="1" class="c-apl"/>
+<rect x="623" y="261" width="32" height="16" rx="1" class="c-enl"/>
+<rect x="749" y="261" width="18" height="16" rx="1" class="c-apl"/>
+<rect x="623" y="279" width="32" height="16" rx="1" class="c-enl"/>
+<rect x="769" y="279" width="18" height="16" rx="1" class="c-apl"/>
+<rect x="589" y="297" width="32" height="16" rx="1" class="c-enl"/>
+<rect x="769" y="297" width="18" height="16" rx="1" class="c-apl"/>
+<rect x="555" y="315" width="32" height="16" rx="1" class="c-enl"/>
+<rect x="749" y="315" width="18" height="16" rx="1" class="c-apl"/>
+<text x="728" y="354" class="t t-s t-m" text-anchor="middle">el resto de la matriz son ceros</text>
+<text x="506" y="206" class="t t-s t-m" text-anchor="end">una fila por</text>
+<text x="506" y="220" class="t t-s t-m" text-anchor="end">observación</text>
+<rect x="20" y="432" width="860" height="76" rx="8" class="caja"/>
+<text x="40" y="458" class="t t-mono" text-anchor="start">mín  Σ ‖ x_ij − π( K, R_i, t_i, X_j ) ‖²</text>
+<text x="40" y="482" class="t t-s" text-anchor="start">Se resuelve con Levenberg-Marquardt: cada paso es un sistema de ecuaciones con la estructura de la figura, que se invierte por bloques.</text>
+<text x="40" y="500" class="t t-s" text-anchor="start">Lab 2: 5 cámaras y 40 puntos → 150 incógnitas, 200 observaciones (400 ecuaciones); el error baja de 20 a 0,4 px en 4 iteraciones.</text>
+</svg></div><figcaption><b>El problema del ajuste de haces.</b> A la izquierda, un grafo con cuatro cámaras (C1 a C4) y seis puntos (X1 a X6) unidos por las observaciones: cada línea es un punto visto por una cámara. A la derecha, la forma de la matriz jacobiana: una fila por observación y solo dos bloques con valores en cada una, el de su cámara (6 columnas) y el de su punto (3 columnas); el resto son ceros. Abajo, la fórmula del error de reproyección y los números del laboratorio 2: 5 cámaras y 40 puntos son 150 incógnitas y 200 observaciones (400 ecuaciones), y el error baja de unos 20 px a 0,4 en 4 iteraciones.</figcaption></figure><div class="lab" id="06-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Una reconstrucción de juguete: varias vistas de la mesa, las cámaras estimadas y la nube de puntos que aparece</h3></div><p class="hint">Seis cámaras de f = 300 orbitan la mesa en 3D a 420 mm y 55° de elevación; los 80 puntos son el borde, la base y el café de la taza, 14 puntos de su pared (a 30 y 60 mm de alto), el borde de monedas y fichas y 6 del paño. La reconstrucción no ve la verdad: la compara al final, tras alinearla con una semejanza. Con las seis vistas, σ = 0,5 px y el arranque con homografía, se registran las 6 cámaras y los 80 puntos: el error de reproyección es de 0,74 px, el error 3D de 1,54 mm y la posición de las cámaras queda a 4,4 mm. Marca «Ajuste de haces»: 276 incógnitas, 479 observaciones, 9 iteraciones, y el error baja a 0,60 px, 1,02 mm y 2,0 mm. La escala sale con |t| = 1 y el laboratorio la fija con el diámetro de la taza (72 mm, de los puntos 0 y 6 del borde): s = 364,2 contra 364,2 de la escala óptima (0,0 % de diferencia; sin el ajuste, 367,1 contra 363,1). Baja a 2 vistas: se reconstruye igual, pero con menos precisión de las cámaras. Cambia el arranque a «matriz esencial»: el resultado cambia con la semilla y con el ruido (sube σ a 2 px y pulsa «Otro ruido»), y el laboratorio avisa cuando el par inicial sale mal. La pared de la taza le da algo de relieve a la escena; sin ella, con todos los puntos casi en el plano de la mesa, la matriz esencial degenera. Arrastra la nube para girarla.</p><style>
+[id="06-lab-1"] .v6l1-par{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:12px;align-items:start}
+[id="06-lab-1"] .v6l1-par figure{margin:0;display:grid;gap:3px}
+[id="06-lab-1"] .v6l1-par figcaption{font:600 .78rem var(--f-display);color:var(--muted)}
+[id="06-lab-1"] .v6l1-par canvas{width:100%;height:auto;display:block;border-radius:6px;border:1px solid var(--line);background:var(--paper)}
+[id="06-lab-1"] #v6l1-v3{cursor:grab;touch-action:none}
+[id="06-lab-1"] .v6l1-leyenda{display:flex;flex-wrap:wrap;gap:4px 14px;font:500 .8rem var(--f-display);color:var(--muted)}
+[id="06-lab-1"] .v6l1-leyenda i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+[id="06-lab-1"] .v6l1-pasos{font:500 .8rem var(--f-mono);color:var(--muted);display:grid;gap:2px}
+@media (max-width:760px){[id="06-lab-1"] .v6l1-par{grid-template-columns:minmax(0,1fr)}}
+</style>
+<div class="ctls">
+  <label class="ctl">Vistas usadas <output id="v6l1-n-o">6</output><input id="v6l1-n" type="range" min="2" max="6" step="1" value="6" aria-label="Número de vistas usadas en la reconstrucción, de 2 a 6"></label>
+  <label class="ctl">Ruido de los puntos σ (px) <output id="v6l1-s-o">0,5</output><input id="v6l1-s" type="range" min="0" max="2" step="0.1" value="0.5" aria-label="Ruido de los puntos detectados, en píxeles"></label>
+  <label class="ctl">Ver desde la cámara <output id="v6l1-c-o">1</output><input id="v6l1-c" type="range" min="1" max="6" step="1" value="1" aria-label="Cámara cuya imagen se muestra"></label>
+</div>
+<div class="opciones">
+  <label>Arranque con<select id="v6l1-met"><option value="H" selected>homografía de la mesa (escena casi plana)</option><option value="E">matriz esencial (ocho puntos)</option></select></label>
+  <label><input type="checkbox" id="v6l1-ba"> Ajuste de haces al final</label>
+  <button type="button" id="v6l1-otro">Otro ruido (otra semilla)</button>
+</div>
+<div class="v6l1-par">
+  <figure><canvas id="v6l1-v3" width="640" height="480" tabindex="0" role="img" aria-label="Vista en tres dimensiones de la mesa: la nube de puntos reconstruida, los puntos verdaderos y las cámaras estimadas y verdaderas. Arrastra para girar"></canvas><figcaption>Nube y cámaras (arrastra para girar), alineadas con la verdad</figcaption></figure>
+  <figure><canvas id="v6l1-im" width="640" height="480" role="img" aria-label="La imagen de la cámara elegida: puntos detectados y puntos reproyectados desde la reconstrucción"></canvas><figcaption id="v6l1-imc">Lo que vio la cámara</figcaption></figure>
+</div>
+<div class="v6l1-leyenda"><span><i style="background:var(--accent)"></i>reconstruido y cámaras estimadas</span><span><i style="background:var(--muted)"></i>verdad de la escena y cámaras reales</span><span><i style="background:var(--warm)"></i>error de reproyección ×10</span></div>
+<div class="v6l1-pasos" id="v6l1-pasos" aria-live="polite"></div>
+<div class="readout" id="v6l1-out" aria-live="polite"></div>
+<p class="hint">Escena: la mesa del curso en 3D, con 80 puntos (borde, base y café de la taza de 90 mm, el borde de monedas y fichas, 14 puntos de la pared de la taza, a 30 y a 60 mm, y 6 del paño). Las seis cámaras, con f = 300 px, orbitan a 420 mm de la mesa, a 55° de elevación y acimutes de −50° a 50°; se usan en el orden −50°, 50°, −10°, 10°, −30°, 30°. Los puntos se ven sin oclusiones y con ruido normal. La reconstrucción no ve la verdad: la compara al final. Como la escala es ambigua, la nube se alinea con la verdad con una semejanza (escala, giro y traslación) solo para dibujarla y medir el error.</p></div><div class="lab" id="06-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Ajuste de haces en vivo: mira cómo baja el error de reproyección y se acomodan cámaras y puntos</h3></div><p class="hint">Se parte de la verdad torcida: cada cámara gira unos 3° y se corre unos 25 mm, y cada punto se mueve unos 15 mm. Con 5 cámaras, 40 puntos, σ = 0,5 px y la partida por omisión, el error de reproyección es de 20,5 px; pulsa «Un paso» o «Ejecutar» y baja a 1,8, a 0,41 y se detiene en 0,41 px (con σ = 0,5, el error mínimo posible es de ese orden). Mira a la derecha cómo las cruces de la estimación van cayendo sobre los puntos observados. El error 3D queda en 1,1 mm tras alinear con la verdad. Con σ = 0 llega casi a cero (0,00 px y 0,00 mm): sin ruido, hay solución exacta. Sube «Qué tan mala es la partida» a 3: parte de unos 62 px y llega al mismo mínimo en unas 5 iteraciones; no es mágico, y con partidas aún peores el método puede atascarse en un mínimo local. Con 3 cámaras y 20 puntos (78 incógnitas contra 120 ecuaciones) el ajuste es más holgado y queda un error de 1,2 mm.</p><style>
+[id="06-lab-2"] .v6l2-par{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:12px;align-items:start}
+[id="06-lab-2"] .v6l2-par figure{margin:0;display:grid;gap:3px}
+[id="06-lab-2"] .v6l2-par figcaption{font:600 .78rem var(--f-display);color:var(--muted)}
+[id="06-lab-2"] .v6l2-par canvas,[id="06-lab-2"] #v6l2-gr{width:100%;height:auto;display:block;border-radius:6px;border:1px solid var(--line);background:var(--paper)}
+[id="06-lab-2"] #v6l2-v3{cursor:grab;touch-action:none}
+[id="06-lab-2"] .v6l2-leyenda{display:flex;flex-wrap:wrap;gap:4px 14px;font:500 .8rem var(--f-display);color:var(--muted)}
+[id="06-lab-2"] .v6l2-leyenda i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+@media (max-width:760px){[id="06-lab-2"] .v6l2-par{grid-template-columns:minmax(0,1fr)}}
+</style>
+<div class="ctls">
+  <label class="ctl">Cámaras <output id="v6l2-nc-o">5</output><input id="v6l2-nc" type="range" min="3" max="6" step="1" value="5" aria-label="Número de cámaras, de 3 a 6"></label>
+  <label class="ctl">Puntos <output id="v6l2-np-o">40</output><input id="v6l2-np" type="range" min="20" max="80" step="10" value="40" aria-label="Número de puntos de la escena, de 20 a 80"></label>
+  <label class="ctl">Ruido de las observaciones σ (px) <output id="v6l2-s-o">0,5</output><input id="v6l2-s" type="range" min="0" max="2" step="0.1" value="0.5" aria-label="Ruido de las observaciones, en píxeles"></label>
+  <label class="ctl">Qué tan mala es la partida <output id="v6l2-e-o">1,0</output><input id="v6l2-e" type="range" min="0" max="3" step="0.1" value="1" aria-label="Magnitud del error con que se parte: 1 son unos 3 grados, 25 milímetros y 15 milímetros"></label>
+  <label class="ctl">Ver desde la cámara <output id="v6l2-c-o">1</output><input id="v6l2-c" type="range" min="1" max="5" step="1" value="1" aria-label="Cámara cuya imagen se muestra"></label>
+</div>
+<div class="opciones">
+  <button type="button" id="v6l2-paso">Un paso</button>
+  <button type="button" class="primary" id="v6l2-run" aria-pressed="false">Ejecutar</button>
+  <button type="button" id="v6l2-reini">Reiniciar</button>
+</div>
+<div class="v6l2-par">
+  <figure><canvas id="v6l2-v3" width="640" height="480" tabindex="0" role="img" aria-label="Las cámaras y los puntos tal como se estiman en este momento, junto a la verdad. Arrastra para girar"></canvas><figcaption>Estimación actual (azul, alineada con la verdad) y verdad (gris)</figcaption></figure>
+  <figure><canvas id="v6l2-im" width="640" height="480" role="img" aria-label="La imagen de la cámara elegida: puntos observados y puntos reproyectados desde la estimación, unidos por su error"></canvas><figcaption id="v6l2-imc">Lo que ve la cámara</figcaption></figure>
+</div>
+<div class="v6l2-leyenda"><span><i style="background:var(--accent)"></i>estimación (cámaras y puntos)</span><span><i style="background:var(--muted)"></i>verdad</span><span><i style="background:var(--warm)"></i>error de reproyección (a escala 1)</span></div>
+<figure style="margin:0;display:grid;gap:3px"><canvas id="v6l2-gr" width="640" height="200" role="img" aria-label="Gráfica del error de reproyección en cada iteración, en escala logarítmica"></canvas><figcaption style="font:600 .78rem var(--f-display);color:var(--muted)">Error de reproyección RMS por iteración (escala logarítmica)</figcaption></figure>
+<div class="readout" id="v6l2-out" aria-live="polite"></div>
+<p class="hint">Se parte de la verdad torcida: cada cámara gira y se corre, y cada punto se mueve, con la magnitud que fije el control. Cada iteración de Levenberg-Marquardt ajusta a la vez 6 incógnitas por cámara (giro y posición) y 3 por punto. Si hay observaciones con σ = 0, el error llega casi a cero; con ruido, se detiene cerca de σ, porque el ruido ya no se puede explicar con ningún acomodo. El ajuste no fija la posición, el giro ni la escala del conjunto (siete grados de libertad): por eso el error 3D se mide tras alinear con la verdad.</p></div></section>
+<section><h2>Nubes de puntos, mallas y reconstrucción densa</h2><div class="analogia"><b>Imagínalo así</b><p>El SfM clava unas cuantas tachuelas en el espacio, una por cada detalle que se pudo emparejar. Con eso se ve la forma general, pero no la superficie: es como ver un animal por sus lunares. Para tener el cuerpo hace falta mirar píxel por píxel, ya con las cámaras conocidas, y después unir los puntos con una piel.</p></div><div class="prose"><p>La salida del SfM es una <b>nube de puntos dispersa</b> (<i>sparse point cloud</i>): unos miles de puntos 3D, solo donde hubo características. Para obtener una superficie completa se sigue con el <b>estéreo de varias vistas</b> (<i>multi-view stereo</i>, MVS), que con las cámaras ya conocidas calcula una profundidad para casi cada píxel: es el estéreo del capítulo 5, hecho con muchas fotos y con restricciones entre ellas (PMVS, <i>patch-based multi-view stereo</i>, de Furukawa y Ponce, 2010, y el MVS de COLMAP, con <i>PatchMatch</i>, una técnica que propone profundidades al azar para cada pequeño parche y deja que los vecinos se las corrijan unos a otros). El resultado es una <b>nube densa</b> con millones de puntos.</p><p>Después, si se quiere una superficie, se pasa de puntos a <b>malla</b> (<i>mesh</i>): triángulos que unen los puntos, que son lo que entienden los motores gráficos y los programas de impresión 3D. La reconstrucción de superficie de Poisson (Kazhdan y otros, 2006) es la más usada: ajusta una superficie suave a los puntos y a sus normales. La malla se <b>texturiza</b> con los colores de las fotos. Las nubes se guardan en formatos como PLY (<i>polygon file format</i>), y se ven en programas gratuitos como MeshLab y CloudCompare.</p><p>La reconstrucción densa falla donde fallaba el estéreo: superficies lisas, brillantes o transparentes; y la malla, donde los datos son pocos o ruidosos: pelo, vegetación, vidrio. Es la razón del interés por las representaciones de los apartados siguientes, que reproducen las fotos sin pasar por una superficie.</p></div></section>
+<section><h2>Odometría visual</h2><div class="analogia"><b>Imagínalo así</b><p>Si caminas por un pasillo con los ojos abiertos y sin mapa, puedes decir cuánto avanzaste comparando lo que ves ahora con lo que veías hace un instante. Lo haces paso a paso, y los errores de cada paso se suman: al volver al punto de partida, tu cuenta no coincide con la realidad.</p></div><div class="prose"><p>La <b>odometría visual</b> (<i>visual odometry</i>; Nistér, Naroditsky y Bergen, 2004) usa la misma geometría para algo más pequeño: estimar cuánto se movió la cámara entre un cuadro y el siguiente. Cada par de cuadros da un movimiento relativo <span class="math">\Delta T_k</span> (con parejas de puntos y la matriz esencial, o con PnP si ya hay puntos 3D), y la pose actual es el producto de todos: <span class="math">T_k = T_{k-1}\,\Delta T_k</span>. No guarda un mapa completo ni corrige hacia atrás, y por eso es rápida.</p><p>Su problema es la <b>deriva</b> (<i>drift</i>): el pequeño error de cada paso se acumula, y tras un recorrido la trayectoria estimada se separa de la verdadera. Con una sola cámara también deriva la <b>escala</b>, porque cada movimiento entre cuadros sale con <span class="math">\lvert t\rvert = 1</span> arbitrario. Se frena con una ventana de ajuste de haces sobre los últimos cuadros, con otro sensor (la unidad de medición inercial, <i>inertial measurement unit</i>, IMU, de un teléfono) o con un par estéreo, que da la escala. La corrección grande, que es reconocer que se volvió a un lugar ya visto y arreglar toda la trayectoria, es el <b>cierre de lazo</b>, y con el mapa conforman el <b>SLAM</b>, que se trata en el <a href="https://aaramirez.github.io/robotica/temario.html" target="_blank" rel="noopener">curso de Robótica</a>.</p></div><figure class="fig fig-esquema" id="06-diagrama-5"><div class="lienzo"><svg viewBox="0 0 900 460" style="min-width:760px" role="img" aria-label="Odometría visual. Una cámara recorre un circuito cerrado y en cada cuadro se estima su movimiento relativo respecto al anterior y se compone con el resultado acumulado. La trayectoria estimada no vuelve exactamente al punto de partida: el error de cada paso se acumula y queda un hueco llamado deriva. Detectar que se vuelve a un sitio ya visto y corregir toda la trayectoria es el cierre de lazo, que forma parte del SLAM y se trata en el curso de Robótica.">
+<defs><marker id="a06d5-fl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">ODOMETRÍA VISUAL: ENCADENAR MOVIMIENTOS RELATIVOS Y SU DERIVA</text>
+<path d="M395.0 235.0L393.0 251.4L387.2 267.4L377.6 282.7L364.4 296.7L348.1 309.2L329.0 319.9L307.6 328.6L284.4 334.9L260.0 338.7L235.0 340.0L210.0 338.7L185.6 334.9L162.4 328.6L141.0 319.9L121.9 309.2L105.6 296.7L92.4 282.7L82.8 267.4L77.0 251.4L75.0 235.0L77.0 218.6L82.8 202.6L92.4 187.3L105.6 173.3L121.9 160.8L141.0 150.1L162.4 141.4L185.6 135.1L210.0 131.3L235.0 130.0L260.0 131.3L284.4 135.1L307.6 141.4L329.0 150.1L348.1 160.8L364.4 173.3L377.6 187.3L387.2 202.6L393.0 218.6L395.0 235.0" class="ln ln-d" style="stroke-width:1.6"/>
+<path d="M395.0 235.0L393.8 251.6L388.7 267.7L379.7 282.9L367.2 296.9L351.4 309.4L332.6 320.0L311.4 328.5L288.3 334.7L263.7 338.4L238.4 339.7L212.9 338.4L187.9 334.7L164.0 328.6L141.9 320.3L122.0 310.1L105.0 298.1L91.2 284.8L81.0 270.4L74.8 255.3L72.6 240.0L74.6 224.7L80.8 209.9L91.0 195.9L105.0 183.1L122.6 171.7L143.2 162.2L166.5 154.7L191.8 149.3L218.6 146.3L246.2 145.6L274.0 147.4L301.2 151.5L327.3 157.8L351.5 166.2L373.3 176.4L392.1 188.3L407.5 201.5L419.1 215.7L426.5 230.5L429.6 245.6" class="ln s-red" style="stroke-width:2.4"/>
+<circle cx="395.0" cy="235.0" r="5" class="c-enl"/>
+<circle cx="351.4" cy="309.4" r="5" class="c-enl"/>
+<circle cx="238.4" cy="339.7" r="5" class="c-enl"/>
+<circle cx="122.0" cy="310.1" r="5" class="c-enl"/>
+<circle cx="72.6" cy="240.0" r="5" class="c-enl"/>
+<circle cx="122.6" cy="171.7" r="5" class="c-enl"/>
+<circle cx="246.2" cy="145.6" r="5" class="c-enl"/>
+<circle cx="373.3" cy="176.4" r="5" class="c-enl"/>
+<circle cx="429.6" cy="245.6" r="6" class="c-apl"/>
+<circle cx="395.0" cy="235.0" r="6" class="c-fis"/>
+<text x="407" y="217" class="t t-s t-b" text-anchor="start">salida</text>
+<text x="429.6" y="285.64" class="t t-s t-b k-apl" text-anchor="middle">llegada estimada</text>
+<path d="M435.6 249.6L401.0 231.0" class="ln s-apl" style="stroke-width:2" marker-end="url(#a06d5-fl)" marker-start="url(#a06d5-fl)"/>
+<text x="235" y="229" class="t t-s t-m" text-anchor="middle">circuito de la cámara</text>
+<text x="235" y="247" class="t t-s t-m" text-anchor="middle">(línea punteada: el verdadero)</text>
+<rect x="500" y="52" width="380" height="150" rx="8" class="caja"/>
+<text x="520" y="78" class="t t-b" text-anchor="start">Cada paso, un movimiento relativo</text>
+<text x="520" y="106" class="t t-mono" text-anchor="start">T_k = T_(k−1) · ΔT_k</text>
+<text x="520" y="132" class="t t-s" text-anchor="start">ΔT_k sale de dos cuadros seguidos: emparejar puntos,</text>
+<text x="520" y="150" class="t t-s" text-anchor="start">matriz esencial (o PnP si ya hay puntos 3D) y recoverPose.</text>
+<text x="520" y="168" class="t t-s" text-anchor="start">Es una cámara que mide su propio movimiento.</text>
+<rect x="500" y="218" width="380" height="130" rx="8" class="caja"/>
+<text x="520" y="244" class="t t-b" text-anchor="start">Los errores se suman</text>
+<text x="520" y="268" class="t t-s" text-anchor="start">Un error pequeño por paso crece con la distancia</text>
+<text x="520" y="286" class="t t-s" text-anchor="start">recorrida. Con una sola cámara, la escala también</text>
+<text x="520" y="304" class="t t-s" text-anchor="start">deriva (cada ΔT sale con |t| = 1 arbitrario).</text>
+<rect x="500" y="364" width="380" height="80" rx="8" class="caja"/>
+<text x="520" y="390" class="t t-b" text-anchor="start">Cómo se frena la deriva</text>
+<text x="520" y="412" class="t t-s" text-anchor="start">Ajuste de haces sobre una ventana de cuadros, otro sensor</text>
+<text x="520" y="430" class="t t-s" text-anchor="start">(IMU) o el cierre de lazo del SLAM (curso de Robótica).</text>
+</svg></div><figcaption><b>Odometría visual y deriva.</b> Una cámara recorre un circuito cerrado (la línea punteada es la trayectoria verdadera) y en cada cuadro se estima su movimiento relativo y se compone con lo anterior: la trayectoria estimada (en azul) no vuelve al punto de salida, y queda un hueco, la deriva. A la derecha, tres recuadros: cada paso es T_k = T_(k−1) · ΔT_k; los errores se suman con la distancia recorrida y, con una cámara, también la escala; y cómo se frena (ajuste de haces sobre una ventana, otro sensor o el cierre de lazo del SLAM).</figcaption></figure></section>
+<section><h2>Representaciones nuevas: campos de radiancia neuronales (NeRF) y <i>Gaussian splatting</i></h2><div class="analogia"><b>Imagínalo así</b><p>Una maqueta de una ciudad guarda cada edificio. Una película de la ciudad guarda lo que se ve desde un recorrido. Si tuvieras una película hecha de tantas tomas que pudieras «cambiar de recorrido» y verla desde cualquier esquina, sin tener la maqueta, tendrías lo que buscan estas técnicas: reproducir lo que se vería desde un punto de vista nuevo, no una superficie.</p></div><div class="prose"><p>Dos técnicas recientes cambian el objetivo: en vez de una nube o una malla, aprenden una representación de la escena con la que se <b>dibuja</b> una foto desde un punto de vista nuevo (la <b>síntesis de vistas nuevas</b>, <i>novel view synthesis</i>). Las dos necesitan las poses de las cámaras, que casi siempre salen de un SfM como COLMAP.</p><p>Un <b>campo de radiancia neuronal</b> (<i>neural radiance field</i>, <b>NeRF</b>; Mildenhall y otros, 2020) guarda la escena como una <b>red neuronal</b> pequeña (un perceptrón multicapa, <i>multilayer perceptron</i>, MLP) que recibe una posición <span class="math">(x, y, z)</span> y una dirección de mirada y devuelve el color y la <b>densidad</b> (qué tanta materia hay allí). Para dibujar un píxel se lanza el rayo de la cámara, se toma la red en muchos puntos del rayo y se integran color y densidad con el <b>render volumétrico</b> (<i>volume rendering</i>); la red se entrena para que lo dibujado coincida con las fotos reales (un problema de optimización, como el ajuste de haces, con los pesos de la red como incógnitas). Entrenarla y dibujar con ella eran lentos en el artículo original, y desde entonces muchas variantes los aceleraron.</p><p>El <b><i>Gaussian splatting</b></i> en tres dimensiones (<b>3DGS</b>; Kerbl y otros, SIGGRAPH 2023) guarda la escena como millones de <b>gaussianas 3D</b> (nubes difusas con forma de elipsoide), cada una con posición, forma, color y opacidad. Parte de la nube dispersa del SfM, y para dibujar proyecta las gaussianas sobre la imagen y las mezcla en orden de profundidad: es <b>rasterizado</b> (el de <a href="https://aaramirez.github.io/computacion-grafica/04-rasterizado.html" target="_blank" rel="noopener">Computación gráfica</a>), no lanzado de rayos, y por eso dibuja en tiempo real. El costo es memoria: millones de gaussianas.</p></div><figure class="fig fig-comparacion" id="06-diagrama-4"><div class="lienzo"><svg viewBox="0 0 900 500" style="min-width:760px" role="img" aria-label="Cuatro maneras de guardar una escena reconstruida. Nube de puntos: puntos con color, sin superficie. Malla: triángulos que forman una superficie. Campo de radiancia neuronal, NeRF: una red neuronal que dado un punto y una dirección devuelve color y densidad, y se dibuja integrando a lo largo de cada rayo. Gaussian splatting: millones de gaussianas 3D con posición, forma, color y opacidad que se proyectan y se mezclan a gran velocidad.">
+<defs><marker id="a06d4-fl" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">CUATRO MANERAS DE GUARDAR LO RECONSTRUIDO</text>
+<rect x="20" y="52" width="200" height="330" rx="10" class="c-fis" style="fill-opacity:.55"/>
+<text x="120" y="80" class="t t-b" text-anchor="middle">Nube de puntos</text>
+<text x="120" y="100" class="t t-s t-m" text-anchor="middle">puntos 3D con color</text>
+<text x="34" y="250" class="t t-s" text-anchor="start">Sale de SfM (dispersa) o de MVS</text>
+<text x="34" y="268" class="t t-s" text-anchor="start">(densa).</text>
+<text x="34" y="286" class="t t-s" text-anchor="start">No tiene superficie: entre dos</text>
+<text x="34" y="304" class="t t-s" text-anchor="start">puntos no se sabe qué hay.</text>
+<text x="34" y="322" class="t t-s" text-anchor="start">Para medir, alinear y editar.</text>
+<rect x="240" y="52" width="200" height="330" rx="10" class="c-enl" style="fill-opacity:.55"/>
+<text x="340" y="80" class="t t-b" text-anchor="middle">Malla</text>
+<text x="340" y="100" class="t t-s t-m" text-anchor="middle">triángulos: una superficie</text>
+<text x="254" y="250" class="t t-s" text-anchor="start">Se obtiene de la nube densa</text>
+<text x="254" y="268" class="t t-s" text-anchor="start">(p. ej. Poisson).</text>
+<text x="254" y="286" class="t t-s" text-anchor="start">La entienden los motores gráficos</text>
+<text x="254" y="304" class="t t-s" text-anchor="start">(cap. 12 de Computación gráfica).</text>
+<text x="254" y="322" class="t t-s" text-anchor="start">Mala con pelo, vidrio y brillos.</text>
+<rect x="460" y="52" width="200" height="330" rx="10" class="c-red" style="fill-opacity:.55"/>
+<text x="560" y="80" class="t t-b" text-anchor="middle">NeRF (2020)</text>
+<text x="560" y="100" class="t t-s t-m" text-anchor="middle">una red: (x, y, z,</text>
+<text x="560" y="114" class="t t-s t-m" text-anchor="middle">dirección) → color y densidad</text>
+<text x="474" y="250" class="t t-s" text-anchor="start">Se entrena con las fotos y sus</text>
+<text x="474" y="268" class="t t-s" text-anchor="start">poses; se dibuja con rayos.</text>
+<text x="474" y="286" class="t t-s" text-anchor="start">Vistas nuevas muy realistas.</text>
+<text x="474" y="304" class="t t-s" text-anchor="start">La versión original: entrenar y</text>
+<text x="474" y="322" class="t t-s" text-anchor="start">dibujar son lentos.</text>
+<rect x="680" y="52" width="200" height="330" rx="10" class="c-tra" style="fill-opacity:.55"/>
+<text x="780" y="80" class="t t-b" text-anchor="middle">Gaussian splatting (2023)</text>
+<text x="780" y="100" class="t t-s t-m" text-anchor="middle">millones de gaussianas 3D</text>
+<text x="694" y="250" class="t t-s" text-anchor="start">Cada una: posición, forma, color</text>
+<text x="694" y="268" class="t t-s" text-anchor="start">y opacidad; se proyectan y suman.</text>
+<text x="694" y="286" class="t t-s" text-anchor="start">Parte de la nube de SfM.</text>
+<text x="694" y="304" class="t t-s" text-anchor="start">Dibuja en tiempo real.</text>
+<text x="694" y="322" class="t t-s" text-anchor="start">Ocupa mucha memoria.</text>
+<circle cx="88.6" cy="173.5" r="2.2" class="c-fis"/>
+<circle cx="104.4" cy="178.3" r="2.2" class="c-fis"/>
+<circle cx="135.1" cy="135.2" r="2.2" class="c-fis"/>
+<circle cx="61.6" cy="197.0" r="2.2" class="c-fis"/>
+<circle cx="91.1" cy="148.7" r="2.2" class="c-fis"/>
+<circle cx="179.5" cy="167.6" r="2.2" class="c-fis"/>
+<circle cx="160.4" cy="168.1" r="2.2" class="c-fis"/>
+<circle cx="136.7" cy="142.0" r="2.2" class="c-fis"/>
+<circle cx="136.2" cy="199.4" r="2.2" class="c-fis"/>
+<circle cx="122.8" cy="189.3" r="2.2" class="c-fis"/>
+<circle cx="140.6" cy="135.1" r="2.2" class="c-fis"/>
+<circle cx="151.0" cy="177.3" r="2.2" class="c-fis"/>
+<circle cx="96.2" cy="132.5" r="2.2" class="c-fis"/>
+<circle cx="163.9" cy="167.8" r="2.2" class="c-fis"/>
+<circle cx="146.3" cy="200.3" r="2.2" class="c-fis"/>
+<circle cx="145.7" cy="203.7" r="2.2" class="c-fis"/>
+<circle cx="107.4" cy="194.1" r="2.2" class="c-fis"/>
+<circle cx="113.4" cy="204.8" r="2.2" class="c-fis"/>
+<circle cx="165.5" cy="137.8" r="2.2" class="c-fis"/>
+<circle cx="76.3" cy="147.4" r="2.2" class="c-fis"/>
+<circle cx="175.9" cy="164.9" r="2.2" class="c-fis"/>
+<circle cx="135.2" cy="154.1" r="2.2" class="c-fis"/>
+<circle cx="120.9" cy="160.9" r="2.2" class="c-fis"/>
+<circle cx="102.1" cy="176.8" r="2.2" class="c-fis"/>
+<circle cx="130.1" cy="202.3" r="2.2" class="c-fis"/>
+<circle cx="141.8" cy="204.3" r="2.2" class="c-fis"/>
+<path d="M290.0 200.0L330.0 140.0L360.0 205.0Z" class="c-enl" style="fill-opacity:.7"/>
+<path d="M330.0 140.0L400.0 170.0L360.0 205.0Z" class="c-enl" style="fill-opacity:.7"/>
+<path d="M360.0 205.0L400.0 170.0L420.0 215.0Z" class="c-enl" style="fill-opacity:.7"/>
+<path d="M290.0 200.0L360.0 205.0L330.0 225.0Z" class="c-enl" style="fill-opacity:.7"/>
+<rect x="500" y="140" width="40" height="70" rx="4" class="c-red"/>
+<text x="520" y="180" class="t t-s t-b" text-anchor="middle">MLP</text>
+<text x="560" y="232" class="t t-s t-m" text-anchor="middle">MLP: perceptrón multicapa</text>
+<path d="M545.0 175.0L640.0 150.0" class="ln s-red" style="stroke-width:1.2" marker-end="url(#a06d4-fl)"/>
+<path d="M545.0 175.0L640.0 175.0" class="ln s-red" style="stroke-width:1.2" marker-end="url(#a06d4-fl)"/>
+<path d="M545.0 175.0L640.0 200.0" class="ln s-red" style="stroke-width:1.2" marker-end="url(#a06d4-fl)"/>
+<ellipse cx="750" cy="160" rx="26" ry="12" transform="rotate(-20 750 160)" class="c-tra" style="fill-opacity:.55"/>
+<ellipse cx="790" cy="190" rx="22" ry="10" transform="rotate(30 790 190)" class="c-tra" style="fill-opacity:.55"/>
+<ellipse cx="830" cy="150" rx="18" ry="9" transform="rotate(70 830 150)" class="c-tra" style="fill-opacity:.55"/>
+<ellipse cx="770" cy="215" rx="20" ry="8" transform="rotate(0 770 215)" class="c-tra" style="fill-opacity:.55"/>
+<ellipse cx="815" cy="205" rx="14" ry="7" transform="rotate(-40 815 205)" class="c-tra" style="fill-opacity:.55"/>
+<rect x="20" y="404" width="860" height="76" rx="8" class="caja"/>
+<text x="40" y="430" class="t t-s" text-anchor="start">La reconstrucción del cap. 6 (SfM) entrega las cámaras y una nube dispersa: el punto de partida de las otras tres.</text>
+<text x="40" y="450" class="t t-s" text-anchor="start">NeRF y Gaussian splatting no calculan una superficie: aprenden a reproducir las fotos desde cualquier punto de vista, con la pose de cada foto dada por SfM.</text>
+</svg></div><figcaption><b>Cuatro maneras de guardar lo reconstruido.</b> Cuatro columnas: la nube de puntos (puntos 3D con color, sin superficie; sale de SfM o de MVS); la malla (triángulos, una superficie, que entienden los motores gráficos; mala con pelo, vidrio y brillos); NeRF, de 2020 (una red que da color y densidad por punto y dirección, y se dibuja con rayos; vistas nuevas muy realistas, y la versión original es lenta); y Gaussian splatting, de 2023 (millones de gaussianas 3D que se proyectan y se suman; parte de la nube de SfM, dibuja en tiempo real y ocupa mucha memoria). Abajo, la nota de que el SfM entrega las cámaras y una nube dispersa que son el punto de partida de las otras tres.</figcaption></figure><div class="prose"><p>Hay que tener claro lo que son y lo que no. NeRF y 3DGS reproducen <b>cómo se ve</b> una escena, y no garantizan una geometría que se pueda medir: una malla extraída de ellos suele ser peor que la del MVS clásico. A cambio, tratan bien lo que a las mallas se les da mal: reflejos, transparencias, pelo. El tema se mueve rápido; lo que aquí está fijo son las poses de cámara y el error de reproyección que el capítulo ya conoce.</p></div><div class="ml"><b>En la práctica</b><p><b>Dónde vive esto hoy.</b> La fotogrametría (reconstruir objetos y terrenos a partir de fotos) usa SfM y MVS, y es herramienta cotidiana de topografía, arqueología y efectos visuales; COLMAP es un programa abierto y gratuito que lo hace en una computadora de escritorio. El ajuste de haces está dentro de la realidad aumentada de los teléfonos y de los sistemas de navegación de robots y drones. NeRF y Gaussian splatting se usan para capturar escenas reales (una habitación, un producto) y verlas desde cualquier punto.</p></div></section>
+<section><h2>La idea clave</h2><div class="prose"><p>El SfM recupera <b>a la vez</b> las cámaras y los puntos de una escena a partir de las parejas de puntos entre fotos, pero solo <b>salvo una semejanza</b>: la escala no sale de las imágenes. Se hace de manera incremental (par inicial, PnP, triangulación) y se afina con el <b>ajuste de haces</b>: acomodar <b>a la vez cámaras y puntos para que todo lo observado se reproyecte donde se vio</b>, con un problema de mínimos cuadrados disperso que se resuelve rápido. Sobre las cámaras y la nube resultantes se construyen las mallas, la reconstrucción densa, y las representaciones que dibujan vistas nuevas, NeRF y Gaussian splatting.</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>¿Por qué dos reconstrucciones, una al doble de la otra, no se distinguen con las fotos solas?</summary><p>Porque los píxeles dependen de los ángulos de los rayos, y al multiplicar todas las distancias por 2 los ángulos no cambian. La escala solo sale de una medida real (el diámetro de la taza, el tablero, la base de un estéreo).</p></details><details><summary>¿Cuántas incógnitas tiene el ajuste de haces con 6 cámaras y 80 puntos, y cuántas ecuaciones aporta cada observación?</summary><p><span class="math">6 \cdot 6 + 80 \cdot 3 = 276</span> incógnitas; cada observación (un punto visto en una cámara) aporta 2 ecuaciones, el <span class="math">u</span> y el <span class="math">v</span>.</p></details><details><summary>¿Por qué la matriz del ajuste de haces es dispersa y por qué eso importa?</summary><p>Cada observación depende solo de su cámara (6 columnas) y su punto (3), y el resto es cero. Con esa estructura se eliminan los puntos y queda un sistema del tamaño de las cámaras, lo que permite miles de fotos.</p></details><details><summary>Con la mesa casi plana, ¿qué arranque conviene, la esencial o la homografía, y por qué?</summary><p>La homografía. Cuando todos los puntos están casi en un plano, la esencial queda casi indeterminada y puede dar un movimiento equivocado (el laboratorio le agrega la pared de la taza para que tenga relieve), mientras que la homografía de un plano está bien determinada.</p></details><details><summary>¿Qué cambia entre el SfM incremental y la odometría visual?</summary><p>La odometría visual solo encadena movimientos entre cuadros y no corrige hacia atrás, y su error crece con la distancia (deriva); el SfM guarda todos los puntos y ajusta todo el conjunto a la vez.</p></details><details><summary>¿En qué se parecen y en qué se diferencian NeRF y Gaussian splatting?</summary><p>Los dos aprenden la escena de las fotos y las poses y dibujan vistas nuevas. NeRF usa una red y lanza rayos (en su versión original, lento); 3DGS guarda millones de gaussianas y las rasteriza, lo que permite tiempo real, a cambio de más memoria.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿Cómo aproxima Gauss-Newton la hessiana del error de reproyección con el jacobiano, y qué término descarta?<small>Pista: busca «Gauss-Newton approximation Hessian J^T J bundle adjustment».</small></li><li>¿Qué son las funciones de pérdida robustas (Huber, Cauchy) y por qué se usan en el ajuste de haces?<small>Pista: busca «robust loss function Huber bundle adjustment outliers».</small></li><li>¿Qué es el SfM global frente al incremental y qué ventajas tiene?<small>Pista: busca «global structure from motion vs incremental».</small></li><li>¿Qué es la reconstrucción de superficie de Poisson?<small>Pista: busca «Poisson surface reconstruction Kazhdan».</small></li><li>¿Qué es el render volumétrico de un NeRF y qué papel tiene la codificación posicional?<small>Pista: busca «NeRF volume rendering positional encoding».</small></li><li>¿Qué es la fusión visual-inercial (<i>visual-inertial odometry</i>) y por qué fija la escala?<small>Pista: busca «visual inertial odometry metric scale IMU».</small></li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://colmap.github.io/" target="_blank" rel="noopener">COLMAP <small>el SfM y MVS abierto que se usa como referencia, con documentación y ejemplos, en inglés</small></a><a class="vid" href="https://www.robots.ox.ac.uk/~vgg/hzbook/" target="_blank" rel="noopener">Hartley y Zisserman, <i>Multiple View Geometry in Computer Vision</i> <small>el capítulo 18 (métodos de N vistas) trata la reconstrucción con varias vistas, y el apéndice 6, el ajuste de haces, en inglés</small></a><a class="vid" href="https://ceres-solver.org/nnls_tutorial.html" target="_blank" rel="noopener">Ceres Solver: el ajuste de haces como tutorial <small>un problema real de mínimos cuadrados, con el ejemplo del ajuste de haces, en inglés</small></a><a class="vid" href="https://phototour.cs.washington.edu/" target="_blank" rel="noopener">Photo Tourism <small>el proyecto que mostró el SfM con fotos de turistas, en inglés</small></a><a class="vid" href="https://www.matthewtancik.com/nerf" target="_blank" rel="noopener">NeRF: Representing Scenes as Neural Radiance Fields <small>la página del proyecto, con el artículo y videos, en inglés</small></a><a class="vid" href="https://repo-sam.inria.fr/fungraph/3d-gaussian-splatting/" target="_blank" rel="noopener">3D Gaussian Splatting for Real-Time Radiance Field Rendering <small>la página del proyecto, en inglés</small></a><a class="vid" href="https://szeliski.org/Book/" target="_blank" rel="noopener">R. Szeliski, <i>Computer Vision: Algorithms and Applications</i>, 2.ª ed. (2022) <small>los capítulos 11 (estructura a partir del movimiento y SLAM), 13 (reconstrucción 3D) y 14 (renderizado basado en imágenes, con NeRF), gratis en línea, en inglés</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function () {
+  const raiz = document.querySelector('[id="06-lab-1"]');
+  const $ = id => raiz.querySelector("#v6l1-" + id);
+  // ===== Álgebra pequeña y optimización (común a los laboratorios de los capítulos 4, 5 y 6) =====
+// Matrices 3 x 3 por filas (arreglo de 9). Vectores de 3 como arreglos.
+function add3(a, b) { return [a[0] + b[0], a[1] + b[1], a[2] + b[2]]; }
+function sub3(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
+function esc3(a, s) { return [a[0] * s, a[1] * s, a[2] * s]; }
+function dot3(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+function cross3(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
+function norm3(a) { return Math.hypot(a[0], a[1], a[2]); }
+function unit3(a) { const n = norm3(a) || 1; return [a[0] / n, a[1] / n, a[2] / n]; }
+function mm3(A, B) {
+  const C = new Array(9).fill(0);
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { let s = 0; for (let k = 0; k < 3; k++) s += A[3 * i + k] * B[3 * k + j]; C[3 * i + j] = s; }
+  return C;
+}
+function mv3(A, v) { return [A[0] * v[0] + A[1] * v[1] + A[2] * v[2], A[3] * v[0] + A[4] * v[1] + A[5] * v[2], A[6] * v[0] + A[7] * v[1] + A[8] * v[2]]; }
+function t3(A) { return [A[0], A[3], A[6], A[1], A[4], A[7], A[2], A[5], A[8]]; }
+function id3() { return [1, 0, 0, 0, 1, 0, 0, 0, 1]; }
+function det3(A) { return A[0] * (A[4] * A[8] - A[5] * A[7]) - A[1] * (A[3] * A[8] - A[5] * A[6]) + A[2] * (A[3] * A[7] - A[4] * A[6]); }
+function inv3(A) {
+  const d = det3(A);
+  return [(A[4] * A[8] - A[5] * A[7]) / d, (A[2] * A[7] - A[1] * A[8]) / d, (A[1] * A[5] - A[2] * A[4]) / d,
+    (A[5] * A[6] - A[3] * A[8]) / d, (A[0] * A[8] - A[2] * A[6]) / d, (A[2] * A[3] - A[0] * A[5]) / d,
+    (A[3] * A[7] - A[4] * A[6]) / d, (A[1] * A[6] - A[0] * A[7]) / d, (A[0] * A[4] - A[1] * A[3]) / d];
+}
+function skew(v) { return [0, -v[2], v[1], v[2], 0, -v[0], -v[1], v[0], 0]; }
+function rotX(a) { const c = Math.cos(a), s = Math.sin(a); return [1, 0, 0, 0, c, -s, 0, s, c]; }
+function rotY(a) { const c = Math.cos(a), s = Math.sin(a); return [c, 0, s, 0, 1, 0, -s, 0, c]; }
+function rotZ(a) { const c = Math.cos(a), s = Math.sin(a); return [c, -s, 0, s, c, 0, 0, 0, 1]; }
+function rad(g) { return g * Math.PI / 180; }
+// Rodrigues: vector de rotación w (eje por ángulo) -> matriz R
+function rodrigues(w) {
+  const th = norm3(w);
+  let a, b;
+  if (th < 1e-8) { a = 1 - th * th / 6; b = 0.5 - th * th / 24; } else { a = Math.sin(th) / th; b = (1 - Math.cos(th)) / (th * th); }
+  const K = skew(w), K2 = mm3(K, K), R = id3();
+  for (let i = 0; i < 9; i++) R[i] += a * K[i] + b * K2[i];
+  return R;
+}
+// La matriz de rotación más cercana a M (descomposición polar por iteración: R <- (R + R^-T) / 2)
+function ortonormalizar(M) {
+  let R = M.slice();
+  for (let i = 0; i < 30; i++) {
+    const Ri = t3(inv3(R)), N = R.map((v, k) => 0.5 * (v + Ri[k]));
+    let d = 0; for (let k = 0; k < 9; k++) d += Math.abs(N[k] - R[k]);
+    R = N; if (d < 1e-13) break;
+  }
+  return R;
+}
+// Ángulo (en grados) de la rotación que lleva A a B
+function anguloEntre(A, B) {
+  const R = mm3(A, t3(B)), c = Math.max(-1, Math.min(1, (R[0] + R[4] + R[8] - 1) / 2));
+  return Math.acos(c) * 180 / Math.PI;
+}
+
+// ----- Valores propios de una matriz simétrica n x n (Jacobi). A por filas (n*n). -----
+// Devuelve {val: [..], vec: [[..], ..]} con val ascendente y vec[k] el vector propio k (unitario).
+function jacobi(A, n) {
+  const a = Float64Array.from(A), v = new Float64Array(n * n);
+  for (let i = 0; i < n; i++) v[i * n + i] = 1;
+  for (let barrido = 0; barrido < 60; barrido++) {
+    let off = 0;
+    for (let p = 0; p < n; p++) for (let q = p + 1; q < n; q++) off += a[p * n + q] * a[p * n + q];
+    if (off < 1e-26) break;
+    for (let p = 0; p < n; p++) for (let q = p + 1; q < n; q++) {
+      const apq = a[p * n + q]; if (Math.abs(apq) < 1e-300) continue;
+      const th = (a[q * n + q] - a[p * n + p]) / (2 * apq);
+      const t = (th >= 0 ? 1 : -1) / (Math.abs(th) + Math.sqrt(th * th + 1)), c = 1 / Math.sqrt(t * t + 1), s = t * c;
+      for (let k = 0; k < n; k++) { const akp = a[k * n + p], akq = a[k * n + q]; a[k * n + p] = c * akp - s * akq; a[k * n + q] = s * akp + c * akq; }
+      for (let k = 0; k < n; k++) { const apk = a[p * n + k], aqk = a[q * n + k]; a[p * n + k] = c * apk - s * aqk; a[q * n + k] = s * apk + c * aqk; }
+      for (let k = 0; k < n; k++) { const vkp = v[k * n + p], vkq = v[k * n + q]; v[k * n + p] = c * vkp - s * vkq; v[k * n + q] = s * vkp + c * vkq; }
+    }
+  }
+  const idx = [...Array(n).keys()].sort((i, j) => a[i * n + i] - a[j * n + j]);
+  return { val: idx.map(i => a[i * n + i]), vec: idx.map(i => Array.from({ length: n }, (_, k) => v[k * n + i])) };
+}
+// Solución de A x = 0 con ||x|| = 1 para A de m filas x n columnas (el vector propio menor de A^T A): lo que hace la SVD
+function nucleoMinimo(A, m, n) {
+  const AtA = new Float64Array(n * n);
+  for (let r = 0; r < m; r++) for (let i = 0; i < n; i++) { const ai = A[r * n + i]; if (ai === 0) continue; for (let j = i; j < n; j++) AtA[i * n + j] += ai * A[r * n + j]; }
+  for (let i = 0; i < n; i++) for (let j = 0; j < i; j++) AtA[i * n + j] = AtA[j * n + i];
+  return jacobi(AtA, n).vec[0];
+}
+// SVD de una matriz 3 x 3: M = U diag(s) V^T, con s descendente. U, V por filas.
+function svd3(M) {
+  const MtM = mm3(t3(M), M), e = jacobi(MtM, 3), s = [], V = new Array(9), U = new Array(9);
+  for (let k = 0; k < 3; k++) { const j = 2 - k; s[k] = Math.sqrt(Math.max(0, e.val[j])); for (let i = 0; i < 3; i++) V[3 * i + k] = e.vec[j][i]; }
+  for (let k = 0; k < 3; k++) {
+    const col = mv3(M, [V[k], V[3 + k], V[6 + k]]);
+    if (s[k] > 1e-6 * s[0] && s[k] > 1e-12) for (let i = 0; i < 3; i++) U[3 * i + k] = col[i] / s[k]; // un valor singular casi nulo (rango 2, como E) no sirve para dividir
+    else { const a = [U[0], U[3], U[6]], b = [U[1], U[4], U[7]], c = cross3(a, b); for (let i = 0; i < 3; i++) U[3 * i + k] = c[i]; }
+  }
+  return { U, s, V };
+}
+
+// ----- Sistema lineal denso A x = b (Gauss con pivote); A por filas n*n. Devuelve null si es singular. -----
+function resolver(A, b, n) {
+  const M = Float64Array.from(A), x = Float64Array.from(b);
+  for (let i = 0; i < n; i++) {
+    let p = i; for (let k = i + 1; k < n; k++) if (Math.abs(M[k * n + i]) > Math.abs(M[p * n + i])) p = k;
+    if (Math.abs(M[p * n + i]) < 1e-18) return null;
+    if (p !== i) { for (let j = 0; j < n; j++) { const t = M[i * n + j]; M[i * n + j] = M[p * n + j]; M[p * n + j] = t; } const t = x[i]; x[i] = x[p]; x[p] = t; }
+    for (let k = i + 1; k < n; k++) {
+      const f = M[k * n + i] / M[i * n + i]; if (f === 0) continue;
+      for (let j = i; j < n; j++) M[k * n + j] -= f * M[i * n + j];
+      x[k] -= f * x[i];
+    }
+  }
+  for (let i = n - 1; i >= 0; i--) { let s = x[i]; for (let j = i + 1; j < n; j++) s -= M[i * n + j] * x[j]; x[i] = s / M[i * n + i]; }
+  return x;
+}
+
+// ----- Levenberg-Marquardt con jacobiano numérico -----
+// crearLM(x0, f, {mu0, recentrar}): f(x) devuelve el arreglo de residuos. paso() hace una iteración y dice si bajó el costo.
+// recentrar(x) (opcional) se llama tras aceptar un paso: sirve para absorber en la rotación base los giros pequeños de x.
+function crearLM(x0, f, opc) {
+  opc = opc || {};
+  let x = Float64Array.from(x0), r = f(x), costo = 0, mu = opc.mu0 || 1e-3;
+  for (let i = 0; i < r.length; i++) costo += r[i] * r[i];
+  const n = x.length, m = r.length;
+  return {
+    get x() { return x; }, get r() { return r; }, get costo() { return costo; }, get mu() { return mu; },
+    rms() { return Math.sqrt(costo / Math.max(1, m)); },
+    paso() {
+      const J = new Float64Array(m * n);
+      for (let j = 0; j < n; j++) {
+        const h = 1e-6 * Math.max(1, Math.abs(x[j])), xj = x[j];
+        x[j] = xj + h; const r2 = f(x); x[j] = xj;
+        for (let i = 0; i < m; i++) J[i * n + j] = (r2[i] - r[i]) / h;
+      }
+      const A = new Float64Array(n * n), g = new Float64Array(n);
+      for (let i = 0; i < m; i++) { const ri = r[i]; for (let j = 0; j < n; j++) { const jij = J[i * n + j]; if (jij === 0) continue; g[j] += jij * ri; for (let k = j; k < n; k++) A[j * n + k] += jij * J[i * n + k]; } }
+      for (let j = 0; j < n; j++) for (let k = 0; k < j; k++) A[j * n + k] = A[k * n + j];
+      for (let intento = 0; intento < 14; intento++) {
+        const B = Float64Array.from(A); for (let j = 0; j < n; j++) B[j * n + j] += mu * (A[j * n + j] + 1e-9);
+        const d = resolver(B, g.map(v => -v), n);
+        if (d) {
+          const xn = x.map((v, j) => v + d[j]), rn = f(xn); let cn = 0; for (let i = 0; i < m; i++) cn += rn[i] * rn[i];
+          if (isFinite(cn) && cn < costo) { x = xn; r = rn; costo = cn; mu = Math.max(mu / 3, 1e-10); if (opc.recentrar) opc.recentrar(x); return true; }
+        }
+        mu *= 4;
+      }
+      return false;
+    },
+  };
+}
+
+// ----- Azar con semilla (mulberry32, el del curso) -----
+function azar(semilla) {
+  let a = semilla >>> 0;
+  return function () { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+function normal(rnd) { const u = Math.max(rnd(), 1e-12), v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
+// Formato con coma decimal y punto de miles
+function nf(x, d) { const s = Math.abs(x).toFixed(d).split("."); s[0] = s[0].replace(/\B(?=(\d{3})+(?!\d))/g, "."); return (x < 0 && Math.abs(x) >= Math.pow(10, -d) / 2 ? "−" : "") + s.join(","); }
+
+// ===== Cámara con distorsión (modelo de Brown, como OpenCV), homografías, Zhang y pose =====
+// cam = {fx, fy, cx, cy, k1, k2, p1, p2}. Puntos de la cámara: Z hacia adelante, X a la derecha, Y hacia abajo.
+const CAM0 = { fx: 300, fy: 300, cx: 160, cy: 120, k1: 0, k2: 0, p1: 0, p2: 0 };
+function matrizK(c) { return [c.fx, 0, c.cx, 0, c.fy, c.cy, 0, 0, 1]; }
+function distorsionar(x, y, c) { // normalizadas ideales -> normalizadas distorsionadas
+  const r2 = x * x + y * y, ra = 1 + c.k1 * r2 + c.k2 * r2 * r2;
+  return [x * ra + 2 * c.p1 * x * y + c.p2 * (r2 + 2 * x * x), y * ra + c.p1 * (r2 + 2 * y * y) + 2 * c.p2 * x * y];
+}
+function proyectar(P, c) { // punto 3D en el sistema de la cámara -> píxel (con distorsión)
+  const d = distorsionar(P[0] / P[2], P[1] / P[2], c);
+  return [c.fx * d[0] + c.cx, c.fy * d[1] + c.cy];
+}
+function quitarDistorsion(u, v, c) { // píxel distorsionado -> (x, y) normalizadas ideales, por iteración de punto fijo
+  const xd = (u - c.cx) / c.fx, yd = (v - c.cy) / c.fy;
+  let x = xd, y = yd;
+  for (let i = 0; i < 25; i++) {
+    const r2 = x * x + y * y, ra = 1 + c.k1 * r2 + c.k2 * r2 * r2;
+    x = (xd - (2 * c.p1 * x * y + c.p2 * (r2 + 2 * x * x))) / ra;
+    y = (yd - (c.p1 * (r2 + 2 * y * y) + 2 * c.p2 * x * y)) / ra;
+  }
+  return [x, y];
+}
+function aCamara(R, t, P) { const v = mv3(R, P); return [v[0] + t[0], v[1] + t[1], v[2] + t[2]]; }
+
+// ----- Homografía por DLT normalizado (Hartley): dst ~ H src, con puntos 2D -----
+function normalizarPuntos(pts) {
+  const n = pts.length; let mx = 0, my = 0;
+  for (const p of pts) { mx += p[0]; my += p[1]; } mx /= n; my /= n;
+  let d = 0; for (const p of pts) d += Math.hypot(p[0] - mx, p[1] - my); d /= n;
+  const s = Math.SQRT2 / (d || 1);
+  return { T: [s, 0, -s * mx, 0, s, -s * my, 0, 0, 1], q: pts.map(p => [s * (p[0] - mx), s * (p[1] - my)]) };
+}
+// Solución de A x = 0 con las columnas escaladas (mejora el condicionamiento)
+function nucleoEscalado(A, m, n) {
+  const c = new Float64Array(n).fill(0);
+  for (let r = 0; r < m; r++) for (let j = 0; j < n; j++) c[j] += A[r * n + j] * A[r * n + j];
+  for (let j = 0; j < n; j++) c[j] = Math.sqrt(c[j]) || 1;
+  const B = new Float64Array(m * n);
+  for (let r = 0; r < m; r++) for (let j = 0; j < n; j++) B[r * n + j] = A[r * n + j] / c[j];
+  return nucleoMinimo(B, m, n).map((v, j) => v / c[j]);
+}
+function homografiaDLT(src, dst) {
+  const ns = normalizarPuntos(src), nd = normalizarPuntos(dst), n = src.length, A = new Float64Array(2 * n * 9);
+  for (let i = 0; i < n; i++) {
+    const [x, y] = ns.q[i], [u, v] = nd.q[i], r = 18 * i;
+    A.set([-x, -y, -1, 0, 0, 0, u * x, u * y, u], r);
+    A.set([0, 0, 0, -x, -y, -1, v * x, v * y, v], r + 9);
+  }
+  const h = nucleoMinimo(A, 2 * n, 9), H = mm3(inv3(nd.T), mm3(Array.from(h), ns.T));
+  const s = H[8] || 1; return H.map(v => v / s);
+}
+function aplicarH(H, p) { const w = H[6] * p[0] + H[7] * p[1] + H[8]; return [(H[0] * p[0] + H[1] * p[1] + H[2]) / w, (H[3] * p[0] + H[4] * p[1] + H[5]) / w]; }
+
+// ----- Zhang (2000): K a partir de las homografías de un plano -----
+function vij(H, i, j) {
+  const a = [H[i], H[3 + i], H[6 + i]], b = [H[j], H[3 + j], H[6 + j]];
+  return [a[0] * b[0], a[0] * b[1] + a[1] * b[0], a[1] * b[1], a[2] * b[0] + a[0] * b[2], a[2] * b[1] + a[1] * b[2], a[2] * b[2]];
+}
+function intrinsecosZhang(Hs) {
+  const A = new Float64Array(2 * Hs.length * 6);
+  Hs.forEach((H, k) => {
+    const v12 = vij(H, 0, 1), v11 = vij(H, 0, 0), v22 = vij(H, 1, 1);
+    A.set(v12, 12 * k); A.set(v11.map((v, j) => v - v22[j]), 12 * k + 6);
+  });
+  let b = nucleoEscalado(A, 2 * Hs.length, 6);
+  if (b[0] < 0) b = b.map(v => -v);
+  const [B11, B12, B22, B13, B23, B33] = b, den = B11 * B22 - B12 * B12;
+  const v0 = (B12 * B13 - B11 * B23) / den, lam = B33 - (B13 * B13 + v0 * (B12 * B13 - B11 * B23)) / B11;
+  const alfa = Math.sqrt(lam / B11), beta = Math.sqrt(lam * B11 / den), gamma = -B12 * alfa * alfa * beta / lam, u0 = gamma * v0 / beta - B13 * alfa * alfa / lam;
+  return { fx: alfa, fy: beta, s: gamma, cx: u0, cy: v0, B: b };
+}
+// R y t de un plano Z = 0 a partir de su homografía H = K [r1 r2 t] y de K
+function poseDeH(H, c) {
+  const Ki = inv3(matrizK(c)), h1 = mv3(Ki, [H[0], H[3], H[6]]), h2 = mv3(Ki, [H[1], H[4], H[7]]), h3 = mv3(Ki, [H[2], H[5], H[8]]);
+  const lam = 2 / (norm3(h1) + norm3(h2));
+  let r1 = esc3(h1, lam), r2 = esc3(h2, lam), t = esc3(h3, lam);
+  if (t[2] < 0) { r1 = esc3(r1, -1); r2 = esc3(r2, -1); t = esc3(t, -1); }
+  const r3 = cross3(r1, r2);
+  const R = ortonormalizar([r1[0], r2[0], r3[0], r1[1], r2[1], r3[1], r1[2], r2[2], r3[2]]);
+  return { R, t };
+}
+
+// ----- Pose de una cámara a partir de puntos 3D y 2D (PnP iterativo, partiendo de una pose inicial) -----
+function errorPose(R, t, P3, uv, c) {
+  let s = 0; for (let i = 0; i < P3.length; i++) { const p = proyectar(aCamara(R, t, P3[i]), c); s += (p[0] - uv[i][0]) ** 2 + (p[1] - uv[i][1]) ** 2; }
+  return Math.sqrt(s / P3.length);
+}
+function refinarPose(R0, t0, P3, uv, c, iter) {
+  let base = R0.slice();
+  const f = x => {
+    const R = mm3(rodrigues([x[0], x[1], x[2]]), base), t = [x[3], x[4], x[5]], r = new Float64Array(2 * P3.length);
+    for (let i = 0; i < P3.length; i++) { const p = proyectar(aCamara(R, t, P3[i]), c); r[2 * i] = p[0] - uv[i][0]; r[2 * i + 1] = p[1] - uv[i][1]; }
+    return r;
+  };
+  const lm = crearLM([0, 0, 0, t0[0], t0[1], t0[2]], f, { recentrar(x) { base = mm3(rodrigues([x[0], x[1], x[2]]), base); x[0] = x[1] = x[2] = 0; } });
+  let n = 0; for (; n < (iter || 15); n++) if (!lm.paso()) break;
+  const x = lm.x; return { R: base, t: [x[3], x[4], x[5]], rms: errorPose(base, [x[3], x[4], x[5]], P3, uv, c), iter: n };
+}
+
+// ----- Calibración con tablero -----
+const TAB = { cols: 9, filas: 6, lado: 25 };
+function puntosTablero() { const p = []; for (let j = 0; j < TAB.filas; j++) for (let i = 0; i < TAB.cols; i++) p.push([i * TAB.lado, j * TAB.lado, 0]); return p; }
+const OBJ = puntosTablero();
+// Vistas simuladas del tablero. Devuelve [{R, t, uv (con ruido y distorsión)}] con todas las esquinas dentro de la imagen.
+function generarVistas(n, camReal, sigma, semilla) {
+  const rnd = azar(semilla), vistas = [], cen = [(TAB.cols - 1) * TAB.lado / 2, (TAB.filas - 1) * TAB.lado / 2, 0];
+  let intentos = 0;
+  while (vistas.length < n && intentos++ < 4000) {
+    const ax = rad((rnd() * 2 - 1) * 32), ay = rad((rnd() * 2 - 1) * 32), az = rad((rnd() * 2 - 1) * 25);
+    const R = mm3(rotZ(az), mm3(rotX(ax), rotY(ay)));
+    const dist = 260 + rnd() * 160, tc = [(rnd() * 2 - 1) * 50, (rnd() * 2 - 1) * 35, dist];
+    const t = sub3(tc, mv3(R, cen));
+    const uv = []; let ok = true;
+    for (const P of OBJ) { const p = proyectar(aCamara(R, t, P), camReal); if (p[0] < 6 || p[0] > 314 || p[1] < 6 || p[1] > 234) { ok = false; break; } uv.push(p); }
+    if (!ok) continue;
+    const ruido = uv.map(p => [p[0] + sigma * normal(rnd), p[1] + sigma * normal(rnd)]);
+    vistas.push({ R, t, uv: ruido, uvLimpio: uv });
+  }
+  return vistas;
+}
+// Zhang completo: homografías -> K (forma cerrada) -> poses -> refinamiento no lineal de K, distorsión y poses
+// opc.k2: estimar también k2; opc.refinar: false = solo la forma cerrada. Devuelve {lineal, cam, poses, rms0, rms}
+function rmsVistas(vistas, poses, c) {
+  let s = 0, n = 0;
+  vistas.forEach((v, i) => OBJ.forEach((P, j) => { const p = proyectar(aCamara(poses[i].R, poses[i].t, P), c); s += (p[0] - v.uv[j][0]) ** 2 + (p[1] - v.uv[j][1]) ** 2; n++; }));
+  return Math.sqrt(s / n);
+}
+function calibrarZhang(vistas, opc) {
+  opc = opc || {};
+  const src = OBJ.map(p => [p[0], p[1]]), Hs = vistas.map(v => homografiaDLT(src, v.uv));
+  let z = intrinsecosZhang(Hs);
+  if (!(z.fx > 20 && z.fy > 20 && isFinite(z.cx) && isFinite(z.cy))) z = { fx: 300, fy: 300, cx: 160, cy: 120, s: 0 }; // degenerado: parte de algo razonable
+  const lineal = { fx: z.fx, fy: z.fy, cx: z.cx, cy: z.cy, k1: 0, k2: 0, p1: 0, p2: 0 };
+  let poses = Hs.map(H => poseDeH(H, lineal));
+  const rms0 = rmsVistas(vistas, poses, lineal);
+  if (opc.refinar === false) return { lineal, cam: lineal, poses, rms0, rms: rms0, iter: 0 };
+  const n = vistas.length, base = poses.map(p => ({ R: p.R.slice(), t: p.t.slice() }));
+  const camDe = x => ({ fx: x[0], fy: x[1], cx: x[2], cy: x[3], k1: x[4], k2: opc.k2 === false ? 0 : x[5], p1: 0, p2: 0 });
+  const f = x => {
+    const c = camDe(x), r = new Float64Array(n * OBJ.length * 2); let q = 0;
+    for (let i = 0; i < n; i++) {
+      const o = 6 + 6 * i, R = mm3(rodrigues([x[o], x[o + 1], x[o + 2]]), base[i].R), t = [x[o + 3], x[o + 4], x[o + 5]];
+      for (let j = 0; j < OBJ.length; j++) { const p = proyectar(aCamara(R, t, OBJ[j]), c); r[q++] = p[0] - vistas[i].uv[j][0]; r[q++] = p[1] - vistas[i].uv[j][1]; }
+    }
+    return r;
+  };
+  const x0 = new Float64Array(6 + 6 * n); x0.set([lineal.fx, lineal.fy, lineal.cx, lineal.cy, 0, 0]);
+  base.forEach((b, i) => x0.set(b.t, 6 + 6 * i + 3));
+  const lm = crearLM(x0, f, { recentrar(x) { for (let i = 0; i < n; i++) { const o = 6 + 6 * i; base[i].R = mm3(rodrigues([x[o], x[o + 1], x[o + 2]]), base[i].R); x[o] = x[o + 1] = x[o + 2] = 0; } } });
+  let it = 0; for (; it < (opc.iter || 40); it++) if (!lm.paso()) break;
+  const x = lm.x, cam = camDe(x);
+  poses = base.map((b, i) => ({ R: b.R, t: [x[6 + 6 * i + 3], x[6 + 6 * i + 4], x[6 + 6 * i + 5]] }));
+  return { lineal, cam, poses, rms0, rms: rmsVistas(vistas, poses, cam), iter: it };
+}
+
+// ----- Cámara orbital en un mundo con Z hacia arriba -----
+// Mira desde (acimut, elevación, distancia) al punto T; la parte de arriba de la imagen apunta al techo; giro = giro sobre el eje óptico (grados).
+function camaraOrbital(acimutDeg, elevDeg, D, T, giroDeg) {
+  const a = rad(acimutDeg), e = rad(elevDeg), C = [T[0] + D * Math.sin(a) * Math.cos(e), T[1] - D * Math.cos(a) * Math.cos(e), T[2] + D * Math.sin(e)];
+  const z = unit3(sub3(T, C));
+  let up = [0, 0, 1], u = sub3(up, esc3(z, dot3(up, z)));
+  if (norm3(u) < 1e-6) { up = [Math.sin(a), Math.cos(a), 0]; u = sub3(up, esc3(z, dot3(up, z))); }
+  const y = esc3(unit3(u), -1), x = cross3(y, z);
+  let R = [x[0], x[1], x[2], y[0], y[1], y[2], z[0], z[1], z[2]];
+  if (giroDeg) R = mm3(rotZ(rad(giroDeg)), R);
+  return { R, t: esc3(mv3(R, C), -1), C };
+}
+
+// ===== La mesa del curso como escena: muestreo plano (cap. 4) y trazado de rayos con relieve (cap. 5) =====
+// Mesa: imagen de 320 x 240, cámara a 300 mm, f = 300 px, centro (160, 120): sobre la mesa 1 px = 1 mm.
+// Coordenadas de la mesa (xt, yt) en mm, como los píxeles de la imagen del curso; en 3D, X = xt - 160, Y = yt - 120, Z = 300 - altura.
+const COL = { plateada: [196, 198, 204], dorada: [212, 172, 82], roja: [196, 48, 52], azul: [44, 88, 196], verde: [40, 140, 70], taza: [232, 232, 226], cafe: [78, 50, 34] };
+const MESA = [
+  { id: "M1", tipo: "moneda", color: "plateada", x: 60, y: 55, r: 13 }, { id: "M2", tipo: "moneda", color: "dorada", x: 112, y: 48, r: 12 },
+  { id: "M3", tipo: "moneda", color: "plateada", x: 78, y: 112, r: 13 }, { id: "M4", tipo: "moneda", color: "plateada", x: 150, y: 178, r: 12 },
+  { id: "M5", tipo: "moneda", color: "dorada", x: 173, y: 182, r: 13 }, { id: "M6", tipo: "moneda", color: "plateada", x: 262, y: 200, r: 12 },
+  { id: "roja", tipo: "ficha", color: "roja", x: 245, y: 42, r: 10 }, { id: "azul", tipo: "ficha", color: "azul", x: 290, y: 118, r: 10 },
+  { id: "verde", tipo: "ficha", color: "verde", x: 36, y: 196, r: 10 }, { id: "taza", tipo: "taza", color: "taza", x: 196, y: 92, r: 36, rIn: 27 },
+];
+const ALTO_OBJ = { moneda: 2, ficha: 4, taza: 90 }; // mm (cap. 5 y 6)
+const F_CURSO = 300, W_IMG = 320, H_IMG = 240, B_CURSO = 60;
+
+// El marcador ArUco DICT_4X4_50, id 0 (bits internos, 1 = blanco): hoja de 68 mm con el marcador de 60 mm en (125, 125)
+const ARUCO_ID0 = [[1, 0, 1, 1], [0, 1, 0, 1], [0, 0, 1, 1], [0, 0, 1, 0]];
+const MARCA = { x: 125, y: 125, lado: 60, hoja: 68 };
+
+// Color de la mesa vista desde arriba (plana) en el punto (xt, yt) de la mesa; sin ruido
+function colorMesa(xt, yt, opc) {
+  const dc = Math.hypot(xt - 160, yt - 120) / 200, k = 1 + 0.25 * (1 - dc * dc);
+  let r = 38 * k, g = 46 * k, b = 58 * k;
+  if (opc && opc.rejilla) { // líneas cada 25 mm, de 1,2 mm de ancho
+    const ax = Math.abs(((xt % 25) + 25) % 25 - 12.5), ay = Math.abs(((yt % 25) + 25) % 25 - 12.5), d = Math.min(12.5 - ax, 12.5 - ay), a = Math.min(1, Math.max(0, 0.7 - d)) * 0.5;
+    r += (170 - r) * a; g += (175 - g) * a; b += (190 - b) * a;
+  }
+  if (opc && opc.marca) {
+    const dx = xt - MARCA.x, dy = yt - MARCA.y, h = MARCA.hoja / 2, m = MARCA.lado / 2;
+    if (Math.abs(dx) < h && Math.abs(dy) < h) {
+      let v = 232;
+      if (Math.abs(dx) < m && Math.abs(dy) < m) {
+        const ci = Math.min(5, Math.floor((dx + m) / 10)), cj = Math.min(5, Math.floor((dy + m) / 10));
+        v = (ci === 0 || cj === 0 || ci === 5 || cj === 5) ? 18 : (ARUCO_ID0[cj - 1][ci - 1] ? 232 : 18);
+      }
+      r = g = b = v;
+    }
+  }
+  for (const o of MESA) {
+    const d = Math.hypot(xt - o.x, yt - o.y); if (d > o.r + 1) continue;
+    const cob = Math.min(1, Math.max(0, o.r - d + 0.5)); if (cob <= 0) continue;
+    let col = COL[o.color];
+    if (o.tipo === "taza") { const cin = Math.min(1, Math.max(0, o.rIn - d + 0.5)); col = col.map((v, i) => v * (1 - cin) + COL.cafe[i] * cin); }
+    const sh = 1 - 0.15 * (d / o.r) * (d / o.r);
+    r = r * (1 - cob) + col[0] * sh * cob; g = g * (1 - cob) + col[1] * sh * cob; b = b * (1 - cob) + col[2] * sh * cob;
+  }
+  return [r, g, b];
+}
+
+// ----- Grano del paño y de los objetos (para que el estéreo tenga de qué agarrarse) -----
+function hash2(i, j, s) { let h = (Math.imul(i, 374761393) + Math.imul(j, 668265263) + Math.imul(s, 1442695041)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; return (h >>> 0) / 4294967296; }
+function valorRuido(x, y, s) {
+  const i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+  const a = hash2(i, j, s), b = hash2(i + 1, j, s), c = hash2(i, j + 1, s), d = hash2(i + 1, j + 1, s);
+  return 2 * (a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v) - 1;
+}
+function grano(X, Y) { return 0.75 * valorRuido(X / 3.2, Y / 3.2, 1) + 0.55 * valorRuido(X / 1.9, Y / 1.9, 2); }
+
+// Trazado de rayos de la mesa con relieve. R: mundo -> cámara (por filas), C: centro de la cámara en el mundo (mm; el mundo es la
+// cámara izquierda: X derecha, Y abajo, Z adelante; la mesa está en Z = 300).
+// Devuelve {datos: RGBA, z: Float32Array con la profundidad Z del primer punto que ve cada píxel}
+function renderMesa3D(R, C, opc) {
+  opc = opc || {};
+  const W = W_IMG, H = H_IMG, f = F_CURSO, sigma = opc.ruido != null ? opc.ruido : 2, rnd = azar(opc.semilla || 42);
+  const Rt = t3(R), datos = new Uint8ClampedArray(W * H * 4), zs = new Float32Array(W * H);
+  const objs = MESA.map(o => { const h = ALTO_OBJ[o.tipo]; return { X0: o.x - 160, Y0: o.y - 120, r: o.r, rIn: o.rIn || 0, zt: 300 - h, tipo: o.tipo, col: COL[o.color] }; });
+  for (let v = 0; v < H; v++) for (let u = 0; u < W; u++) {
+    const a = (u + 0.5 - 160) / f, b = (v + 0.5 - 120) / f;
+    const dx = Rt[0] * a + Rt[1] * b + Rt[2], dy = Rt[3] * a + Rt[4] * b + Rt[5], dz = Rt[6] * a + Rt[7] * b + Rt[8];
+    let mejor = (300 - C[2]) / dz, tipo = -1, oi = -1, hx = 0, hy = 0;
+    if (!(mejor > 0)) mejor = 1e9;
+    for (let k = 0; k < objs.length; k++) {
+      const o = objs[k], t1 = (o.zt - C[2]) / dz;
+      if (t1 > 0 && t1 < mejor) { const px = C[0] + t1 * dx - o.X0, py = C[1] + t1 * dy - o.Y0; if (px * px + py * py <= o.r * o.r) { mejor = t1; tipo = 1; oi = k; hx = px; hy = py; } }
+      const A = dx * dx + dy * dy, ox = C[0] - o.X0, oy = C[1] - o.Y0, Bq = 2 * (ox * dx + oy * dy), Cq = ox * ox + oy * oy - o.r * o.r, disc = Bq * Bq - 4 * A * Cq;
+      if (A > 1e-12 && disc > 0) {
+        const t2 = (-Bq - Math.sqrt(disc)) / (2 * A);
+        if (t2 > 0 && t2 < mejor) { const zh = C[2] + t2 * dz; if (zh >= o.zt - 1e-6 && zh <= 300 + 1e-6) { mejor = t2; tipo = 2; oi = k; } }
+      }
+    }
+    let r, g, bl;
+    const X = C[0] + mejor * dx, Y = C[1] + mejor * dy;
+    if (tipo === 1) {
+      const o = objs[oi], d = Math.hypot(hx, hy);
+      let col = o.col; if (o.tipo === "taza") { const cin = Math.min(1, Math.max(0, o.rIn - d + 0.5)); col = col.map((q, i) => q * (1 - cin) + COL.cafe[i] * cin); }
+      const sh = 1 - 0.15 * (d / o.r) * (d / o.r), gr = 9 * grano(X, Y);
+      r = col[0] * sh + gr; g = col[1] * sh + gr; bl = col[2] * sh + gr;
+    } else if (tipo === 2) {
+      const col = objs[oi].col, gr = 6 * grano(X * 0.7 + Y, (C[2] + mejor * dz) * 1.3);
+      r = col[0] * 0.55 + gr; g = col[1] * 0.55 + gr; bl = col[2] * 0.55 + gr;
+    } else {
+      const xt = X + 160, yt = Y + 120, dc = Math.hypot(xt - 160, yt - 120) / 200, k = 1 + 0.25 * (1 - dc * dc), gr = 10 * grano(X, Y);
+      r = 38 * k + gr; g = 46 * k + gr; bl = 58 * k + gr;
+    }
+    const j = 4 * (v * W + u);
+    datos[j] = r + sigma * normal(rnd); datos[j + 1] = g + sigma * normal(rnd); datos[j + 2] = bl + sigma * normal(rnd); datos[j + 3] = 255;
+    zs[v * W + u] = C[2] + mejor * dz;
+  }
+  return { datos, z: zs };
+}
+
+// ===== Geometría epipolar, ocho puntos, triangulación y correspondencia por bloques =====
+const K_CURSO = [300, 0, 160, 0, 300, 120, 0, 0, 1];
+// E = [t]x R y F = K'^-T E K^-1 para dos cámaras con la misma K. Convención: X' = R X + t y x'^T F x = 0.
+function esencial(R, t) { return mm3(skew(t), R); }
+function fundamentalDe(R, t, K) { const Ki = inv3(K || K_CURSO); return mm3(t3(Ki), mm3(esencial(R, t), Ki)); }
+// Recta ax + by + c = 0 (normalizada para que (a, b) sea unitario) de la matriz F aplicada al punto x
+function rectaEpipolar(F, x) {
+  const l = mv3(F, [x[0], x[1], 1]), n = Math.hypot(l[0], l[1]) || 1; return [l[0] / n, l[1] / n, l[2] / n];
+}
+function distRecta(l, p) { return Math.abs(l[0] * p[0] + l[1] * p[1] + l[2]) / (Math.hypot(l[0], l[1]) || 1); }
+// Error epipolar simétrico medio (px) de F sobre pares (x1[i], x2[i])
+function errorEpipolar(F, x1, x2) {
+  const Ft = t3(F); let s = 0;
+  for (let i = 0; i < x1.length; i++) s += 0.5 * (distRecta(mv3(F, [x1[i][0], x1[i][1], 1]), x2[i]) + distRecta(mv3(Ft, [x2[i][0], x2[i][1], 1]), x1[i]));
+  return s / x1.length;
+}
+// Algoritmo de los ocho puntos (o más): x2^T F x1 = 0. Con normalizar = true es la versión de Hartley (1997).
+function ochoPuntos(x1, x2, normalizar) {
+  const n = x1.length;
+  let q1 = x1, q2 = x2, T1 = id3(), T2 = id3();
+  if (normalizar) { const a = normalizarPuntos(x1), b = normalizarPuntos(x2); q1 = a.q; q2 = b.q; T1 = a.T; T2 = b.T; }
+  const A = new Float64Array(n * 9);
+  for (let i = 0; i < n; i++) { const [u1, v1] = q1[i], [u2, v2] = q2[i]; A.set([u2 * u1, u2 * v1, u2, v2 * u1, v2 * v1, v2, u1, v1, 1], 9 * i); }
+  let F = Array.from(nucleoMinimo(A, n, 9));
+  const d = svd3(F); // imponer rango 2: la tercera cantidad singular a cero
+  const S = [d.s[0], 0, 0, 0, d.s[1], 0, 0, 0, 0];
+  F = mm3(d.U, mm3(S, t3(d.V)));
+  F = mm3(t3(T2), mm3(F, T1));
+  const nf = Math.hypot(...F); return F.map(v => v / nf);
+}
+// Triangulación lineal (DLT) con varias vistas. Ps: matrices 3 x 4 por filas (12); xs: [[u, v], ...]. Devuelve [X, Y, Z].
+function triangular(Ps, xs) {
+  const A = new Float64Array(Ps.length * 2 * 4);
+  Ps.forEach((P, k) => {
+    for (let j = 0; j < 4; j++) { A[8 * k + j] = xs[k][0] * P[8 + j] - P[j]; A[8 * k + 4 + j] = xs[k][1] * P[8 + j] - P[4 + j]; }
+  });
+  const X = nucleoMinimo(A, Ps.length * 2, 4); return [X[0] / X[3], X[1] / X[3], X[2] / X[3]];
+}
+function matrizP(K, R, t) { const KR = mm3(K, R), Kt = mv3(K, t); return [KR[0], KR[1], KR[2], Kt[0], KR[3], KR[4], KR[5], Kt[1], KR[6], KR[7], KR[8], Kt[2]]; }
+
+// ----- Correspondencia por bloques (SAD) con comprobación izquierda-derecha -----
+// L, R: grises Float32Array de W x H. Ventana win x win (impar). Disparidades de dmin a dmax. Devuelve {d: Float32Array (NaN = hueco), costo}
+function bloquesSAD(L, R, W, H, win, dmin, dmax, lr) {
+  const N = W * H, rad = win >> 1, mejor = new Float32Array(N).fill(Infinity), dL = new Float32Array(N).fill(NaN);
+  const mejorR = new Float32Array(N).fill(Infinity), dR = new Float32Array(N).fill(NaN);
+  const dif = new Float32Array(N), II = new Float32Array((W + 1) * (H + 1)), sum = new Float32Array(N);
+  for (let d = dmin; d <= dmax; d++) {
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const xr = x - d; dif[y * W + x] = xr >= 0 ? Math.abs(L[y * W + x] - R[y * W + xr]) : 255 * 0.5; }
+    for (let y = 0; y < H; y++) { let fila = 0; for (let x = 0; x < W; x++) { fila += dif[y * W + x]; II[(y + 1) * (W + 1) + x + 1] = II[y * (W + 1) + x + 1] + fila; } }
+    for (let y = 0; y < H; y++) {
+      const y0 = Math.max(0, y - rad), y1 = Math.min(H - 1, y + rad);
+      for (let x = 0; x < W; x++) {
+        const x0 = Math.max(0, x - rad), x1 = Math.min(W - 1, x + rad), a = (y1 - y0 + 1) * (x1 - x0 + 1);
+        const s = (II[(y1 + 1) * (W + 1) + x1 + 1] - II[y0 * (W + 1) + x1 + 1] - II[(y1 + 1) * (W + 1) + x0] + II[y0 * (W + 1) + x0]) / a;
+        const i = y * W + x;
+        if (s < mejor[i]) { mejor[i] = s; dL[i] = d; }
+        const xr = x - d; if (xr >= 0 && s < mejorR[y * W + xr]) { mejorR[y * W + xr] = s; dR[y * W + xr] = d; }
+      }
+    }
+  }
+  if (lr) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x, d = dL[i], xr = x - d;
+    if (!(xr >= 0) || !(Math.abs(dR[y * W + xr] - d) <= 1)) dL[i] = NaN;
+  }
+  return { d: dL, costo: mejor };
+}
+
+// ===== Estructura a partir del movimiento: escena de juguete, reconstrucción incremental y ajuste de haces =====
+// Mundo: el de la mesa, con origen en su centro. X a la derecha, Y hacia arriba de la mesa (hacia el fondo de la imagen), Z hacia el techo.
+// Cámaras: R, t llevan un punto del mundo a la cámara (X_cam = R X + t); la cámara mira hacia +Z_cam, x a la derecha, y hacia abajo.
+function puntosMesa3D(semilla) {
+  const rnd = azar(semilla || 7), P = [];
+  const poner = (xt, yt, h, tag) => P.push({ X: [xt - 160, -(yt - 120), h], tag });
+  const taza = MESA.find(o => o.id === "taza");
+  for (let k = 0; k < 12; k++) { const a = 2 * Math.PI * k / 12; poner(taza.x + 36 * Math.cos(a), taza.y + 36 * Math.sin(a), 90, "borde de la taza"); }
+  for (let k = 0; k < 6; k++) { const a = 2 * Math.PI * (k + 0.5) / 6; poner(taza.x + 36 * Math.cos(a), taza.y + 36 * Math.sin(a), 0, "pie de la taza"); }
+  for (let k = 0; k < 6; k++) { const a = 2 * Math.PI * k / 6; poner(taza.x + 27 * Math.cos(a), taza.y + 27 * Math.sin(a), 90, "café"); }
+  for (const o of MESA) if (o.tipo !== "taza") for (let k = 0; k < 4; k++) { const a = Math.PI / 4 + Math.PI / 2 * k; poner(o.x + o.r * Math.cos(a), o.y + o.r * Math.sin(a), ALTO_OBJ[o.tipo], o.tipo); }
+  for (let k = 0; k < 6; k++) poner(20 + rnd() * 280, 20 + rnd() * 200, 0, "paño");
+  // la pared de la taza a 30 y a 60 mm: 7 puntos por nivel, para que la escena no sea casi plana (la matriz esencial lo necesita)
+  for (const [h, desf] of [[30, 0.25], [60, 0.75]]) for (let k = 0; k < 7; k++) { const a = 2 * Math.PI * (k + desf) / 7; poner(taza.x + 36 * Math.cos(a), taza.y + 36 * Math.sin(a), h, "pared de la taza"); }
+  return P;
+}
+function centroDe(c) { return esc3(mv3(t3(c.R), c.t), -1); }
+// Observaciones: obs[i][j] = [u, v] o null si el punto j cae fuera de la imagen de la cámara i
+function observar(camaras, puntos, camK, sigma, semilla) {
+  const rnd = azar(semilla || 42);
+  return camaras.map(c => puntos.map(p => {
+    const P = aCamara(c.R, c.t, p.X); if (P[2] < 50) return null;
+    const q = proyectar(P, camK), u = q[0] + sigma * normal(rnd), v = q[1] + sigma * normal(rnd);
+    return (u > 4 && u < 316 && v > 4 && v < 236) ? [u, v] : null;
+  }));
+}
+function aNormalizadas(uv, camK) { return [(uv[0] - camK.cx) / camK.fx, (uv[1] - camK.cy) / camK.fy]; }
+// Distancia de Sampson (en px) de los pares normalizados (x1, x2) a una matriz esencial E
+function sampson(E, a, b, f) {
+  const Ea = mv3(E, [a[0], a[1], 1]), Etb = mv3(t3(E), [b[0], b[1], 1]), num = b[0] * Ea[0] + b[1] * Ea[1] + Ea[2], den = Ea[0] * Ea[0] + Ea[1] * Ea[1] + Etb[0] * Etb[0] + Etb[1] * Etb[1];
+  return f * Math.abs(num) / Math.sqrt(den || 1e-30);
+}
+// Descompone E en (R, t) y elige entre las cuatro soluciones la que deja más puntos delante de las dos cámaras
+function descomponerE(E0, x1, x2) {
+  const s0 = svd3(E0); let U = s0.U.slice(), V = s0.V.slice();
+  if (det3(U) < 0) for (let i = 0; i < 3; i++) U[3 * i + 2] = -U[3 * i + 2];
+  if (det3(V) < 0) for (let i = 0; i < 3; i++) V[3 * i + 2] = -V[3 * i + 2];
+  const W = [0, -1, 0, 1, 0, 0, 0, 0, 1], Wt = t3(W), Rs = [mm3(U, mm3(W, t3(V))), mm3(U, mm3(Wt, t3(V)))], u3 = [U[2], U[5], U[8]];
+  let mejor = null;
+  for (const R of Rs) for (const sg of [1, -1]) {
+    const t = esc3(u3, sg), P1 = matrizP(id3(), id3(), [0, 0, 0]), P2 = matrizP(id3(), R, t), X = []; let frente = 0;
+    for (let i = 0; i < x1.length; i++) { const Xi = triangular([P1, P2], [x1[i], x2[i]]), z2 = mv3(R, Xi)[2] + t[2]; X.push(Xi); if (Xi[2] > 0 && z2 > 0) frente++; }
+    if (!mejor || frente > mejor.frente) mejor = { R, t, X, frente };
+  }
+  return mejor;
+}
+function esencialDeOcho(a, b) { // ocho puntos (o más) con singulares (1, 1, 0)
+  const F = ochoPuntos(a, b, true), s = svd3(F), m = (s.s[0] + s.s[1]) / 2;
+  return mm3(s.U, mm3([m, 0, 0, 0, m, 0, 0, 0, 0], t3(s.V)));
+}
+// Pose inicial a partir de dos vistas: RANSAC con ocho puntos sobre la matriz esencial, con puntuación MSAC
+// (cada punto cuesta min(error de Sampson, umbral)^2; gana la hipótesis de menor costo total). No reajusta con los inliers.
+// x1, x2: coordenadas normalizadas. Devuelve {R, t (|t| = 1), X (en la cámara 1), frente, inliers, iter}
+function parInicial(x1, x2, f, semilla, umb) {
+  const n = x1.length, rnd = azar(semilla || 42), umbral = umb || 1.5, N = 2000;
+  let mejorC = Infinity, mejorE = null;
+  for (let it = 0; it < N; it++) {
+    const ix = []; while (ix.length < 8) { const k = Math.floor(rnd() * n); if (!ix.includes(k)) ix.push(k); }
+    const E = esencialDeOcho(ix.map(k => x1[k]), ix.map(k => x2[k]));
+    let c = 0; for (let i = 0; i < n; i++) { const e = Math.min(sampson(E, x1[i], x2[i], f), umbral); c += e * e; }
+    if (c < mejorC) { mejorC = c; mejorE = E; }
+  }
+  let dentro = 0; for (let i = 0; i < n; i++) if (sampson(mejorE, x1[i], x2[i], f) < umbral) dentro++;
+  const r = descomponerE(mejorE, x1, x2); r.inliers = dentro; r.iter = N; return r;
+}
+// Descomposición de una homografía calibrada H = R + t n^T (plano visto por dos cámaras): hasta cuatro soluciones (Faugeras y Lustman)
+function descomponerH(H0) {
+  let s = svd3(H0); const H = H0.map(v => v / s.s[1]); s = svd3(H);
+  const [s1, , s3] = s.s, col = (M, k) => [M[k], M[3 + k], M[6 + k]], v1 = col(s.V, 0), v2 = col(s.V, 1), v3 = col(s.V, 2);
+  const den2 = s1 * s1 - s3 * s3; if (den2 < 1e-9) return [];
+  const a = Math.sqrt(Math.max(0, s1 * s1 - 1)), c = Math.sqrt(Math.max(0, 1 - s3 * s3)), den = Math.sqrt(den2), sols = [];
+  const cols = (x, y, z) => [x[0], y[0], z[0], x[1], y[1], z[1], x[2], y[2], z[2]];
+  for (const sg of [1, -1]) {
+    const n = add3(esc3(v1, a / den), esc3(v3, sg * c / den)), w = sub3(esc3(v1, c / den), esc3(v3, sg * a / den));
+    const Hv2 = mv3(H, v2), Hw = mv3(H, w), R = mm3(cols(Hv2, Hw, cross3(Hv2, Hw)), t3(cols(v2, w, cross3(v2, w))));
+    for (const sn of [1, -1]) { const nn = esc3(n, sn); sols.push({ R, t: mv3(sub3m(H, R), nn), n: nn }); }
+  }
+  return sols;
+}
+function sub3m(A, B) { return A.map((v, i) => v - B[i]); }
+// Mediana
+function mediana1(a) { const b = a.slice().sort((x, y) => x - y); return b[b.length >> 1]; }
+// Pose inicial para una escena casi plana (la mesa): RANSAC con cuatro puntos sobre la homografía y descomposición de H
+function parInicialPlano(x1, x2, f, semilla, umb) {
+  const n = x1.length, rnd = azar(semilla || 42), umbral = umb || 2.0, N = 150;
+  const err = (H, i) => { const q = aplicarH(H, x1[i]); return f * Math.hypot(q[0] - x2[i][0], q[1] - x2[i][1]); };
+  let mejorN = -1, mejorH = null;
+  for (let it = 0; it < N; it++) {
+    const ix = []; while (ix.length < 4) { const k = Math.floor(rnd() * n); if (!ix.includes(k)) ix.push(k); }
+    const H = homografiaDLT(ix.map(k => x1[k]), ix.map(k => x2[k]));
+    if (!H.every(isFinite)) continue;
+    let c = 0; for (let i = 0; i < n; i++) if (err(H, i) < umbral) c++;
+    if (c > mejorN) { mejorN = c; mejorH = H; }
+  }
+  const dentro = []; for (let i = 0; i < n; i++) if (err(mejorH, i) < umbral) dentro.push(i);
+  let H = dentro.length >= 6 ? homografiaDLT(dentro.map(k => x1[k]), dentro.map(k => x2[k])) : mejorH;
+  // el signo de H: el tercer componente de H x1 debe ser positivo
+  let pos = 0; for (const i of dentro) if (H[6] * x1[i][0] + H[7] * x1[i][1] + H[8] > 0) pos++;
+  if (pos < dentro.length / 2) H = H.map(v => -v);
+  let mejor = null;
+  for (const sol of descomponerH(H)) {
+    const tn = norm3(sol.t); if (!(tn > 1e-9)) continue;
+    const t = esc3(sol.t, 1 / tn), P1 = matrizP(id3(), id3(), [0, 0, 0]), P2 = matrizP(id3(), sol.R, t), X = [], er = []; let frente = 0;
+    for (let i = 0; i < n; i++) {
+      const Xi = triangular([P1, P2], [x1[i], x2[i]]), c2 = aCamara(sol.R, t, Xi), q1 = [Xi[0] / Xi[2], Xi[1] / Xi[2]], q2 = [c2[0] / c2[2], c2[1] / c2[2]];
+      X.push(Xi); if (Xi[2] > 0 && c2[2] > 0) frente++;
+      er.push(f * (Math.hypot(q1[0] - x1[i][0], q1[1] - x1[i][1]) + Math.hypot(q2[0] - x2[i][0], q2[1] - x2[i][1])) / 2);
+    }
+    const med = mediana1(er), cand = { R: sol.R, t, X, frente, med, inliers: dentro.length, iter: N };
+    if (!mejor || frente > mejor.frente + 2 || (Math.abs(frente - mejor.frente) <= 2 && med < mejor.med)) mejor = cand;
+  }
+  return mejor;
+}
+// PnP lineal (DLT) en coordenadas normalizadas: X3 (>= 6 puntos 3D) y xn (sus proyecciones normalizadas)
+function pnpDLT(X3, xn) {
+  const n = X3.length, A = new Float64Array(2 * n * 12);
+  for (let i = 0; i < n; i++) {
+    const [X, Y, Z] = X3[i], [x, y] = xn[i];
+    A.set([X, Y, Z, 1, 0, 0, 0, 0, -x * X, -x * Y, -x * Z, -x], 24 * i); A.set([0, 0, 0, 0, X, Y, Z, 1, -y * X, -y * Y, -y * Z, -y], 24 * i + 12);
+  }
+  let p = Array.from(nucleoEscalado(A, 2 * n, 12));
+  let M = [p[0], p[1], p[2], p[4], p[5], p[6], p[8], p[9], p[10]];
+  if (det3(M) < 0) { p = p.map(v => -v); M = M.map(v => -v); }
+  const s = Math.cbrt(det3(M)), R = ortonormalizar(M.map(v => v / s)), t = [p[3] / s, p[7] / s, p[11] / s];
+  return { R, t };
+}
+// Reconstrucción incremental. obs[i][j]; usa las cámaras 0..nVistas-1. Devuelve {cams: [{R, t}], pts: [X | null], pasos: [texto]}
+function reconstruirIncremental(obs, nVistas, camK, opc) {
+  opc = opc || {};
+  const nP = obs[0].length, pts = new Array(nP).fill(null), cams = [], pasos = [];
+  const x0 = [], x1 = [], idx = [];
+  for (let j = 0; j < nP; j++) if (obs[0][j] && obs[1][j]) { idx.push(j); x0.push(aNormalizadas(obs[0][j], camK)); x1.push(aNormalizadas(obs[1][j], camK)); }
+  const um = Math.max(opc.metodo === "E" ? 1.5 : 2.0, 3 * (opc.sigma || 0));
+  const ini = opc.metodo === "E" ? parInicial(x0, x1, camK.fx, opc.semilla, um) : parInicialPlano(x0, x1, camK.fx, opc.semilla, um);
+  cams.push({ R: id3(), t: [0, 0, 0] }); cams.push({ R: ini.R, t: ini.t });
+  idx.forEach((j, k) => { if (ini.X[k][2] > 0) pts[j] = ini.X[k]; });
+  pasos.push(`Par 1-2: ${opc.metodo === "E" ? "matriz esencial" : "homografía de la mesa"} con RANSAC (${ini.inliers} de ${idx.length} coherentes); ${ini.frente} puntos delante de las dos cámaras. |t| = 1 (la escala es arbitraria).`);
+  const triangularNuevos = () => {
+    let nuevos = 0;
+    for (let j = 0; j < nP; j++) {
+      if (pts[j]) continue;
+      const Ps = [], xs = []; cams.forEach((c, i) => { if (obs[i][j]) { Ps.push(matrizP(id3(), c.R, c.t)); xs.push(aNormalizadas(obs[i][j], camK)); } });
+      if (Ps.length < 2) continue;
+      const X = triangular(Ps, xs), ok = cams.every((c, i) => !obs[i][j] || mv3(c.R, X)[2] + c.t[2] > 0);
+      if (ok && isFinite(X[0])) { pts[j] = X; nuevos++; }
+    }
+    return nuevos;
+  };
+  triangularNuevos();
+  for (let i = 2; i < nVistas; i++) {
+    const X3 = [], xn = [], uv = [];
+    for (let j = 0; j < nP; j++) if (pts[j] && obs[i][j]) { X3.push(pts[j]); xn.push(aNormalizadas(obs[i][j], camK)); uv.push(obs[i][j]); }
+    if (X3.length < 6) { pasos.push(`Vista ${i + 1}: solo ${X3.length} puntos conocidos; no se puede registrar.`); break; }
+    const p0 = pnpDLT(X3, xn), r = refinarPose(p0.R, p0.t, X3, uv, camK, 20);
+    cams.push({ R: r.R, t: r.t });
+    const nuevos = triangularNuevos();
+    pasos.push(`Vista ${i + 1}: PnP con ${X3.length} puntos (error ${nf(r.rms, 2)} px); puntos nuevos triangulados: ${nuevos}.`);
+  }
+  return { cams, pts, pasos };
+}
+
+// ----- Ajuste de haces -----
+// cams: [{R, t}], pts: [[X, Y, Z] | null], obs[i][j]. Incógnitas: por cámara (giro 3, t 3) y por punto reconstruido (X, Y, Z).
+// Cada observación solo depende de una cámara y de un punto: el jacobiano es ralo y se arma observación por observación.
+function crearAjuste(cams, pts, obs, camK) {
+  const nc = cams.length, ids = []; pts.forEach((p, j) => { if (p) ids.push(j); });
+  let C = cams.map(c => ({ R: c.R.slice(), t: c.t.slice() })), X = ids.map(j => pts[j].slice());
+  const lista = [];
+  for (let i = 0; i < nc; i++) ids.forEach((j, k) => { if (obs[i][j]) lista.push([i, k, obs[i][j][0], obs[i][j][1]]); });
+  const N = 6 * nc + 3 * ids.length;
+  const resid = (R, t, P, u, v) => { const q = proyectar(aCamara(R, t, P), camK); return [q[0] - u, q[1] - v]; };
+  const costoDe = (Cs, Xs) => { let s = 0; for (const [i, k, u, v] of lista) { const r = resid(Cs[i].R, Cs[i].t, Xs[k], u, v); s += r[0] * r[0] + r[1] * r[1]; } return s; };
+  let costo = costoDe(C, X), mu = 1e-3;
+  const lm = {
+    get costo() { return costo; },
+    rms() { return Math.sqrt(costo / Math.max(1, 2 * lista.length)); },
+    paso() {
+      const A = new Float64Array(N * N), g = new Float64Array(N), h = 1e-6;
+      for (const [i, k, u, v] of lista) {
+        const c = C[i], P = X[k], r0 = resid(c.R, c.t, P, u, v), J = [[], []]; // 2 x 9: giro(3), t(3), punto(3)
+        for (let q = 0; q < 9; q++) {
+          let R = c.R, t = c.t, Q = P;
+          if (q < 3) { const w = [0, 0, 0]; w[q] = h; R = mm3(rodrigues(w), c.R); }
+          else if (q < 6) { t = c.t.slice(); t[q - 3] += h; } else { Q = P.slice(); Q[q - 6] += h; }
+          const r1 = resid(R, t, Q, u, v); J[0].push((r1[0] - r0[0]) / h); J[1].push((r1[1] - r0[1]) / h);
+        }
+        const ix = []; for (let q = 0; q < 6; q++) ix.push(6 * i + q); for (let q = 0; q < 3; q++) ix.push(6 * nc + 3 * k + q);
+        for (let a = 0; a < 9; a++) {
+          g[ix[a]] += J[0][a] * r0[0] + J[1][a] * r0[1];
+          for (let b = 0; b < 9; b++) A[ix[a] * N + ix[b]] += J[0][a] * J[0][b] + J[1][a] * J[1][b];
+        }
+      }
+      for (let intento = 0; intento < 14; intento++) {
+        const B = Float64Array.from(A); for (let a = 0; a < N; a++) B[a * N + a] += mu * (A[a * N + a] + 1e-9);
+        const d = resolver(B, g.map(v => -v), N);
+        if (d) {
+          const Cn = C.map((c, i) => ({ R: mm3(rodrigues([d[6 * i], d[6 * i + 1], d[6 * i + 2]]), c.R), t: [c.t[0] + d[6 * i + 3], c.t[1] + d[6 * i + 4], c.t[2] + d[6 * i + 5]] }));
+          const Xn = X.map((p, k) => [p[0] + d[6 * nc + 3 * k], p[1] + d[6 * nc + 3 * k + 1], p[2] + d[6 * nc + 3 * k + 2]]);
+          const cn = costoDe(Cn, Xn);
+          if (isFinite(cn) && cn < costo) { C = Cn; X = Xn; costo = cn; mu = Math.max(mu / 3, 1e-10); return true; }
+        }
+        mu *= 4;
+      }
+      return false;
+    },
+  };
+  function actual() { return { cams: C.map(c => ({ R: c.R.slice(), t: c.t.slice() })), pts: pts.map((p, j) => { const k = ids.indexOf(j); return k < 0 ? null : X[k].slice(); }) }; }
+  return { lm, actual, nObs: lista.length, nParam: N };
+}
+// Semejanza (escala, rotación, traslación) que lleva los puntos A sobre los B (Umeyama, 1991): B ~ s R A + t
+function umeyama(A, B) {
+  const n = A.length, ma = [0, 0, 0], mb = [0, 0, 0];
+  for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { ma[k] += A[i][k] / n; mb[k] += B[i][k] / n; }
+  const S = new Array(9).fill(0); let va = 0;
+  for (let i = 0; i < n; i++) { const a = sub3(A[i], ma), b = sub3(B[i], mb); va += dot3(a, a) / n; for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) S[3 * r + c] += b[r] * a[c] / n; }
+  const d = svd3(S), D = [1, 1, det3(mm3(d.U, t3(d.V))) < 0 ? -1 : 1], R = mm3(d.U, mm3([D[0], 0, 0, 0, D[1], 0, 0, 0, D[2]], t3(d.V)));
+  const s = (d.s[0] * D[0] + d.s[1] * D[1] + d.s[2] * D[2]) / va, t = sub3(mb, esc3(mv3(R, ma), s));
+  return { s, R, t };
+}
+function aplicarSem(S, p) { return add3(esc3(mv3(S.R, p), S.s), S.t); }
+
+// ===== Visor 3D mínimo: órbita con el puntero, puntos, líneas y polígonos =====
+// El mundo tiene Z hacia arriba. El lienzo es de ancho x alto; f es la focal virtual del visor.
+function crearVisor(canvas, opc) {
+  opc = opc || {};
+  const ctx = canvas.getContext("2d"), W = canvas.width, H = canvas.height, f = opc.f || 0.9 * W;
+  const V = { az: opc.az != null ? opc.az : 25, el: opc.el != null ? opc.el : 38, dist: opc.dist || 760, blanco: opc.blanco || [0, 0, 40] };
+  let escena = null, arr = null, colores = null;
+  function camaraV() {
+    const a = rad(V.az), e = rad(V.el), C = [V.blanco[0] + V.dist * Math.sin(a) * Math.cos(e), V.blanco[1] - V.dist * Math.cos(a) * Math.cos(e), V.blanco[2] + V.dist * Math.sin(e)];
+    const z = unit3(sub3(V.blanco, C)), u = sub3([0, 0, 1], esc3(z, z[2])), y = esc3(unit3(u), -1), x = cross3(y, z);
+    return { C, R: [x[0], x[1], x[2], y[0], y[1], y[2], z[0], z[1], z[2]] };
+  }
+  function dibujar(esc, col) {
+    if (esc) escena = esc; if (col) colores = col; if (!escena) return;
+    const cam = camaraV(), pr = P => { const q = mv3(cam.R, sub3(P, cam.C)); return q[2] > 5 ? [W / 2 + f * q[0] / q[2], H / 2 + f * q[1] / q[2], q[2]] : null; };
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, W, H); ctx.fillStyle = colores.paper; ctx.fillRect(0, 0, W, H);
+    ctx.lineJoin = "round"; ctx.lineCap = "round";
+    for (const l of escena.lineas || []) {
+      const a = pr(l.a), b = pr(l.b); if (!a || !b) continue;
+      ctx.strokeStyle = l.color; ctx.lineWidth = l.w || 1; ctx.setLineDash(l.disc ? [4, 4] : []); ctx.globalAlpha = l.alfa == null ? 1 : l.alfa;
+      ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+    }
+    ctx.setLineDash([]); ctx.globalAlpha = 1;
+    const pts = (escena.puntos || []).map(p => ({ p, q: pr(p.p) })).filter(o => o.q).sort((a, b) => b.q[2] - a.q[2]);
+    for (const { p, q } of pts) {
+      const r = (p.r || 3) * Math.min(1.6, Math.max(0.6, 700 / q[2]));
+      ctx.beginPath(); ctx.arc(q[0], q[1], r, 0, 2 * Math.PI);
+      if (p.hueco) { ctx.strokeStyle = p.color; ctx.lineWidth = 1.4; ctx.stroke(); } else { ctx.fillStyle = p.color; ctx.fill(); }
+    }
+    ctx.font = `600 12px ${colores.fam}`; ctx.textBaseline = "middle";
+    for (const t of escena.textos || []) { const q = pr(t.p); if (!q) continue; ctx.fillStyle = t.color; ctx.fillText(t.s, q[0] + 5, q[1] - 5); }
+  }
+  canvas.addEventListener("pointerdown", e => { arr = { x: e.clientX, y: e.clientY, az: V.az, el: V.el }; canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener("pointermove", e => { if (!arr) return; V.az = arr.az - (e.clientX - arr.x) * 0.5; V.el = Math.max(5, Math.min(89, arr.el + (e.clientY - arr.y) * 0.4)); dibujar(); });
+  canvas.addEventListener("pointerup", () => { arr = null; });
+  canvas.addEventListener("keydown", e => { const m = { ArrowLeft: [-6, 0], ArrowRight: [6, 0], ArrowUp: [0, 4], ArrowDown: [0, -4] }[e.key]; if (m) { e.preventDefault(); V.az += m[0]; V.el = Math.max(5, Math.min(89, V.el + m[1])); dibujar(); } });
+  return { dibujar, V };
+}
+// Pirámide de una cámara (centro C, rotación R mundo->cámara): líneas del centro a las esquinas de la imagen y el marco, a la distancia s
+function piramide(C, R, camK, s, color, w, disc) {
+  const Rt = t3(R), esq = [[0, 0], [320, 0], [320, 240], [0, 240]].map(([u, v]) => add3(C, mv3(Rt, [(u - camK.cx) / camK.fx * s, (v - camK.cy) / camK.fy * s, s]))), L = [];
+  for (let k = 0; k < 4; k++) { L.push({ a: C, b: esq[k], color, w, disc }); L.push({ a: esq[k], b: esq[(k + 1) % 4], color, w, disc }); }
+  return L;
+}
+
+  const E = { n: 6, s: 0.5, c: 1, met: "H", ba: false, sem: 42 };
+  const ORD = [-50, 50, -10, 10, -30, 30], camsV = ORD.map(a => camaraOrbital(a, 55, 420, [0, 0, 30])), P = puntosMesa3D(7);
+  const K = CAM0, cvIm = $("im"), xIm = cvIm.getContext("2d"), visor = crearVisor($("v3"), { az: 20, el: 32, dist: 1050, blanco: [0, 0, 120] });
+  let obs = null, rec = null, ajust = null, S = null, idx = [], info = {};
+  function colores() { const s = getComputedStyle(raiz), g = n => s.getPropertyValue(n).trim(); return { ink: g("--ink"), muted: g("--muted"), line: g("--line"), paper: g("--paper"), accent: g("--accent"), warm: g("--warm"), good: g("--good"), fam: g("--f-display") || "sans-serif" }; }
+  function rms(cs, ps) { let s = 0, n = 0; cs.forEach((c, i) => ps.forEach((p, j) => { if (p && obs[i] && obs[i][j]) { const q = proyectar(aCamara(c.R, c.t, p), K); s += (q[0] - obs[i][j][0]) ** 2 + (q[1] - obs[i][j][1]) ** 2; n++; } })); return n ? Math.sqrt(s / n) : NaN; }
+  function calcular() {
+    obs = observar(camsV.slice(0, E.n), P, K, E.s, E.sem); rec = null; S = null; info = {};
+    try { rec = reconstruirIncremental(obs, E.n, K, { metodo: E.met, semilla: E.sem, sigma: E.s }); } catch (e) { rec = null; info.fallo = e.message; }
+    if (rec) {
+      info.rep0 = rms(rec.cams, rec.pts);
+      if (E.ba && rec.cams.length >= 2) {
+        const aj = crearAjuste(rec.cams, rec.pts, obs.slice(0, rec.cams.length), K); let it = 0; while (it < 40 && aj.lm.paso()) it++;
+        const a = aj.actual(); rec = { cams: a.cams, pts: a.pts, pasos: rec.pasos.concat([`Ajuste de haces: ${aj.nParam} incógnitas, ${aj.nObs} observaciones, ${it} iteraciones; error de reproyección ${nf(info.rep0, 2)} → ${nf(aj.lm.rms(), 2)} px.`]) }; info.it = it;
+      }
+      info.rep = rms(rec.cams, rec.pts);
+      idx = rec.pts.map((p, j) => p ? j : -1).filter(j => j >= 0);
+      if (idx.length >= 4 && rec.cams.length >= 2) {
+        S = umeyama(idx.map(j => rec.pts[j]), idx.map(j => P[j].X));
+        let e = 0; idx.forEach(j => { e += norm3(sub3(aplicarSem(S, rec.pts[j]), P[j].X)) ** 2; }); info.e3 = Math.sqrt(e / idx.length);
+        const cc = rec.cams.map(c => centroDe(c)); let ec = 0; cc.forEach((c, i) => { ec += norm3(sub3(aplicarSem(S, c), camsV[i].C)) ** 2; }); info.ec = Math.sqrt(ec / cc.length);
+        const a = rec.pts[0], b = rec.pts[6]; if (a && b) { info.dTaza = norm3(sub3(a, b)); info.sTaza = 72 / info.dTaza; }
+      }
+    }
+    dibujar(); lectura();
+  }
+  function dibujar() {
+    const c = colores(), esc = { lineas: [], puntos: [], textos: [] };
+    const A = 160, B = 120; // la mesa: 320 x 240 mm
+    for (const [x0, y0, x1, y1] of [[-A, -B, A, -B], [A, -B, A, B], [A, B, -A, B], [-A, B, -A, -B]]) esc.lineas.push({ a: [x0, y0, 0], b: [x1, y1, 0], color: c.line, w: 1.4 });
+    const taza = MESA.find(o => o.id === "taza"), tx = taza.x - 160, ty = -(taza.y - 120);
+    for (let k = 0; k < 24; k++) for (const z of [0, 90]) { const a0 = 2 * Math.PI * k / 24, a1 = 2 * Math.PI * (k + 1) / 24; esc.lineas.push({ a: [tx + 36 * Math.cos(a0), ty + 36 * Math.sin(a0), z], b: [tx + 36 * Math.cos(a1), ty + 36 * Math.sin(a1), z], color: c.line, w: 1.2 }); }
+    P.forEach(p => esc.puntos.push({ p: p.X, color: c.muted, r: 3.2, hueco: true }));
+    camsV.slice(0, E.n).forEach((cm, i) => { piramide(cm.C, cm.R, K, 60, c.muted, 1, true).forEach(l => esc.lineas.push(l)); esc.textos.push({ p: cm.C, s: String(i + 1), color: c.muted }); });
+    if (rec && S) {
+      for (const j of idx) esc.puntos.push({ p: aplicarSem(S, rec.pts[j]), color: c.accent, r: 2.6 });
+      rec.cams.forEach((cm, i) => { const Cc = aplicarSem(S, centroDe(cm)), Rn = mm3(cm.R, t3(S.R)); piramide(Cc, Rn, K, 60, c.accent, 1.6, false).forEach(l => esc.lineas.push(l)); esc.textos.push({ p: Cc, s: String(i + 1), color: c.accent }); });
+    }
+    visor.dibujar(esc, c); dibujarImagen();
+  }
+  function dibujarImagen() {
+    const c = colores(), i = Math.min(E.c, E.n) - 1;
+    xIm.setTransform(2, 0, 0, 2, 0, 0); xIm.clearRect(0, 0, 320, 240); xIm.fillStyle = c.paper; xIm.fillRect(0, 0, 320, 240);
+    xIm.strokeStyle = c.line; xIm.lineWidth = 0.6; for (let g = 1; g < 8; g++) { xIm.beginPath(); xIm.moveTo(g * 40, 0); xIm.lineTo(g * 40, 240); xIm.stroke(); } for (let g = 1; g < 6; g++) { xIm.beginPath(); xIm.moveTo(0, g * 40); xIm.lineTo(320, g * 40); xIm.stroke(); }
+    // el contorno de la taza (verdad) para orientarse
+    const taza = MESA.find(o => o.id === "taza"), q = [];
+    for (const z of [0, 90]) { xIm.beginPath(); for (let k = 0; k <= 36; k++) { const a = 2 * Math.PI * k / 36, p = proyectar(aCamara(camsV[i].R, camsV[i].t, [taza.x - 160 + 36 * Math.cos(a), -(taza.y - 120 + 36 * Math.sin(a)), z]), K); k ? xIm.lineTo(p[0], p[1]) : xIm.moveTo(p[0], p[1]); } xIm.strokeStyle = c.line; xIm.lineWidth = 1; xIm.stroke(); }
+    P.forEach((p, j) => {
+      const o = obs[i] && obs[i][j]; if (!o) return;
+      xIm.fillStyle = c.muted; xIm.beginPath(); xIm.arc(o[0], o[1], 2, 0, 7); xIm.fill();
+      if (rec && rec.cams[i] && rec.pts[j]) {
+        const q2 = proyectar(aCamara(rec.cams[i].R, rec.cams[i].t, rec.pts[j]), K), ex = q2[0] - o[0], ey = q2[1] - o[1];
+        xIm.strokeStyle = c.warm; xIm.lineWidth = 1; xIm.beginPath(); xIm.moveTo(o[0], o[1]); xIm.lineTo(o[0] + 10 * ex, o[1] + 10 * ey); xIm.stroke();
+        xIm.strokeStyle = c.accent; xIm.lineWidth = 1.2; xIm.beginPath(); xIm.moveTo(q2[0] - 2.5, q2[1]); xIm.lineTo(q2[0] + 2.5, q2[1]); xIm.moveTo(q2[0], q2[1] - 2.5); xIm.lineTo(q2[0], q2[1] + 2.5); xIm.stroke();
+      }
+    });
+    $("imc").textContent = `Cámara ${i + 1}: puntos detectados (gris) y reproyectados (cruces); error ×10`;
+  }
+  function lectura() {
+    $("pasos").innerHTML = rec ? rec.pasos.map(p => `<span>${p}</span>`).join("") : "";
+    if (!rec || !S) { $("out").innerHTML = `<span><span class="warn">${info.fallo ? "La reconstrucción falló: " + info.fallo : "No se pudo reconstruir lo bastante: pocos puntos delante de las cámaras."}</span> Con la matriz esencial, una mesa casi plana es una escena degenerada: prueba el arranque con la homografía.</span>`; return; }
+    if (!(info.rep < 2.5 * E.s + 1.5)) { $("out").innerHTML = `<span><span class="warn">La reconstrucción no es coherente: el error de reproyección es de ${nf(info.rep, 1)} px, muy por encima del ruido.</span> El par inicial salió mal (con una mesa casi plana y ruido, la matriz esencial de ocho puntos puede elegir una pose equivocada) y todo lo que viene después hereda el error. Prueba otro ruido, menos ruido o el arranque con la homografía.</span>`; return; }
+    const ok = rec.cams.length === E.n, sTaza = info.sTaza;
+    $("out").innerHTML = `<span>Cámaras registradas: ${rec.cams.length} de ${E.n}. Puntos 3D: ${idx.length} de ${P.length}. Error de reproyección: <b class="${info.rep < 1.2 * Math.max(E.s, 0.3) + 0.3 ? "ok" : "warn"}">${nf(info.rep, 2)} px</b>${E.ba ? "" : " (sin ajuste de haces)"}.<br>` +
+      `Error 3D de la nube (tras alinear con una semejanza): <b>${nf(info.e3, 2)} mm</b>. Error de la posición de las cámaras: ${nf(info.ec, 2)} mm.<br>` +
+      `Escala: la reconstrucción nace con |t| = 1 entre las dos primeras cámaras. La semejanza que la alinea con la mesa multiplica todo por s = ${nf(S.s, 1)} para pasarlo a milímetros.` +
+      (sTaza ? `<br>Con una sola medida conocida, el diámetro de la taza (72 mm), sale s = 72 / ${nf(info.dTaza, 4)} = ${nf(sTaza, 1)}: ${nf(100 * Math.abs(sTaza - S.s) / S.s, 1)} % de diferencia con la escala óptima.` : "") +
+      (ok ? "" : `<br><span class="warn">No se logró registrar todas las cámaras.</span>`) + `</span>`;
+  }
+  const lig = (id, k, fmt, tras) => { const el = $(id); el.addEventListener("input", () => { E[k] = parseFloat(el.value); $(id + "-o").textContent = fmt(E[k]); tras(); }); };
+  lig("n", "n", v => nf(v, 0), () => { $("c").max = E.n; if (E.c > E.n) { E.c = E.n; $("c").value = E.n; $("c-o").textContent = E.n; } calcular(); });
+  lig("s", "s", v => nf(v, 1), calcular);
+  lig("c", "c", v => nf(v, 0), dibujarImagen);
+  $("met").addEventListener("change", e => { E.met = e.target.value; calcular(); });
+  $("ba").addEventListener("change", e => { E.ba = e.target.checked; calcular(); });
+  $("otro").addEventListener("click", () => { E.sem += 1; calcular(); });
+  calcular();
+})();
+</script>
+<script>
+(function () {
+  const raiz = document.querySelector('[id="06-lab-2"]');
+  const $ = id => raiz.querySelector("#v6l2-" + id);
+  // ===== Álgebra pequeña y optimización (común a los laboratorios de los capítulos 4, 5 y 6) =====
+// Matrices 3 x 3 por filas (arreglo de 9). Vectores de 3 como arreglos.
+function add3(a, b) { return [a[0] + b[0], a[1] + b[1], a[2] + b[2]]; }
+function sub3(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
+function esc3(a, s) { return [a[0] * s, a[1] * s, a[2] * s]; }
+function dot3(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+function cross3(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
+function norm3(a) { return Math.hypot(a[0], a[1], a[2]); }
+function unit3(a) { const n = norm3(a) || 1; return [a[0] / n, a[1] / n, a[2] / n]; }
+function mm3(A, B) {
+  const C = new Array(9).fill(0);
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { let s = 0; for (let k = 0; k < 3; k++) s += A[3 * i + k] * B[3 * k + j]; C[3 * i + j] = s; }
+  return C;
+}
+function mv3(A, v) { return [A[0] * v[0] + A[1] * v[1] + A[2] * v[2], A[3] * v[0] + A[4] * v[1] + A[5] * v[2], A[6] * v[0] + A[7] * v[1] + A[8] * v[2]]; }
+function t3(A) { return [A[0], A[3], A[6], A[1], A[4], A[7], A[2], A[5], A[8]]; }
+function id3() { return [1, 0, 0, 0, 1, 0, 0, 0, 1]; }
+function det3(A) { return A[0] * (A[4] * A[8] - A[5] * A[7]) - A[1] * (A[3] * A[8] - A[5] * A[6]) + A[2] * (A[3] * A[7] - A[4] * A[6]); }
+function inv3(A) {
+  const d = det3(A);
+  return [(A[4] * A[8] - A[5] * A[7]) / d, (A[2] * A[7] - A[1] * A[8]) / d, (A[1] * A[5] - A[2] * A[4]) / d,
+    (A[5] * A[6] - A[3] * A[8]) / d, (A[0] * A[8] - A[2] * A[6]) / d, (A[2] * A[3] - A[0] * A[5]) / d,
+    (A[3] * A[7] - A[4] * A[6]) / d, (A[1] * A[6] - A[0] * A[7]) / d, (A[0] * A[4] - A[1] * A[3]) / d];
+}
+function skew(v) { return [0, -v[2], v[1], v[2], 0, -v[0], -v[1], v[0], 0]; }
+function rotX(a) { const c = Math.cos(a), s = Math.sin(a); return [1, 0, 0, 0, c, -s, 0, s, c]; }
+function rotY(a) { const c = Math.cos(a), s = Math.sin(a); return [c, 0, s, 0, 1, 0, -s, 0, c]; }
+function rotZ(a) { const c = Math.cos(a), s = Math.sin(a); return [c, -s, 0, s, c, 0, 0, 0, 1]; }
+function rad(g) { return g * Math.PI / 180; }
+// Rodrigues: vector de rotación w (eje por ángulo) -> matriz R
+function rodrigues(w) {
+  const th = norm3(w);
+  let a, b;
+  if (th < 1e-8) { a = 1 - th * th / 6; b = 0.5 - th * th / 24; } else { a = Math.sin(th) / th; b = (1 - Math.cos(th)) / (th * th); }
+  const K = skew(w), K2 = mm3(K, K), R = id3();
+  for (let i = 0; i < 9; i++) R[i] += a * K[i] + b * K2[i];
+  return R;
+}
+// La matriz de rotación más cercana a M (descomposición polar por iteración: R <- (R + R^-T) / 2)
+function ortonormalizar(M) {
+  let R = M.slice();
+  for (let i = 0; i < 30; i++) {
+    const Ri = t3(inv3(R)), N = R.map((v, k) => 0.5 * (v + Ri[k]));
+    let d = 0; for (let k = 0; k < 9; k++) d += Math.abs(N[k] - R[k]);
+    R = N; if (d < 1e-13) break;
+  }
+  return R;
+}
+// Ángulo (en grados) de la rotación que lleva A a B
+function anguloEntre(A, B) {
+  const R = mm3(A, t3(B)), c = Math.max(-1, Math.min(1, (R[0] + R[4] + R[8] - 1) / 2));
+  return Math.acos(c) * 180 / Math.PI;
+}
+
+// ----- Valores propios de una matriz simétrica n x n (Jacobi). A por filas (n*n). -----
+// Devuelve {val: [..], vec: [[..], ..]} con val ascendente y vec[k] el vector propio k (unitario).
+function jacobi(A, n) {
+  const a = Float64Array.from(A), v = new Float64Array(n * n);
+  for (let i = 0; i < n; i++) v[i * n + i] = 1;
+  for (let barrido = 0; barrido < 60; barrido++) {
+    let off = 0;
+    for (let p = 0; p < n; p++) for (let q = p + 1; q < n; q++) off += a[p * n + q] * a[p * n + q];
+    if (off < 1e-26) break;
+    for (let p = 0; p < n; p++) for (let q = p + 1; q < n; q++) {
+      const apq = a[p * n + q]; if (Math.abs(apq) < 1e-300) continue;
+      const th = (a[q * n + q] - a[p * n + p]) / (2 * apq);
+      const t = (th >= 0 ? 1 : -1) / (Math.abs(th) + Math.sqrt(th * th + 1)), c = 1 / Math.sqrt(t * t + 1), s = t * c;
+      for (let k = 0; k < n; k++) { const akp = a[k * n + p], akq = a[k * n + q]; a[k * n + p] = c * akp - s * akq; a[k * n + q] = s * akp + c * akq; }
+      for (let k = 0; k < n; k++) { const apk = a[p * n + k], aqk = a[q * n + k]; a[p * n + k] = c * apk - s * aqk; a[q * n + k] = s * apk + c * aqk; }
+      for (let k = 0; k < n; k++) { const vkp = v[k * n + p], vkq = v[k * n + q]; v[k * n + p] = c * vkp - s * vkq; v[k * n + q] = s * vkp + c * vkq; }
+    }
+  }
+  const idx = [...Array(n).keys()].sort((i, j) => a[i * n + i] - a[j * n + j]);
+  return { val: idx.map(i => a[i * n + i]), vec: idx.map(i => Array.from({ length: n }, (_, k) => v[k * n + i])) };
+}
+// Solución de A x = 0 con ||x|| = 1 para A de m filas x n columnas (el vector propio menor de A^T A): lo que hace la SVD
+function nucleoMinimo(A, m, n) {
+  const AtA = new Float64Array(n * n);
+  for (let r = 0; r < m; r++) for (let i = 0; i < n; i++) { const ai = A[r * n + i]; if (ai === 0) continue; for (let j = i; j < n; j++) AtA[i * n + j] += ai * A[r * n + j]; }
+  for (let i = 0; i < n; i++) for (let j = 0; j < i; j++) AtA[i * n + j] = AtA[j * n + i];
+  return jacobi(AtA, n).vec[0];
+}
+// SVD de una matriz 3 x 3: M = U diag(s) V^T, con s descendente. U, V por filas.
+function svd3(M) {
+  const MtM = mm3(t3(M), M), e = jacobi(MtM, 3), s = [], V = new Array(9), U = new Array(9);
+  for (let k = 0; k < 3; k++) { const j = 2 - k; s[k] = Math.sqrt(Math.max(0, e.val[j])); for (let i = 0; i < 3; i++) V[3 * i + k] = e.vec[j][i]; }
+  for (let k = 0; k < 3; k++) {
+    const col = mv3(M, [V[k], V[3 + k], V[6 + k]]);
+    if (s[k] > 1e-12) for (let i = 0; i < 3; i++) U[3 * i + k] = col[i] / s[k];
+    else { const a = [U[0], U[3], U[6]], b = [U[1], U[4], U[7]], c = cross3(a, b); for (let i = 0; i < 3; i++) U[3 * i + k] = c[i]; }
+  }
+  return { U, s, V };
+}
+
+// ----- Sistema lineal denso A x = b (Gauss con pivote); A por filas n*n. Devuelve null si es singular. -----
+function resolver(A, b, n) {
+  const M = Float64Array.from(A), x = Float64Array.from(b);
+  for (let i = 0; i < n; i++) {
+    let p = i; for (let k = i + 1; k < n; k++) if (Math.abs(M[k * n + i]) > Math.abs(M[p * n + i])) p = k;
+    if (Math.abs(M[p * n + i]) < 1e-18) return null;
+    if (p !== i) { for (let j = 0; j < n; j++) { const t = M[i * n + j]; M[i * n + j] = M[p * n + j]; M[p * n + j] = t; } const t = x[i]; x[i] = x[p]; x[p] = t; }
+    for (let k = i + 1; k < n; k++) {
+      const f = M[k * n + i] / M[i * n + i]; if (f === 0) continue;
+      for (let j = i; j < n; j++) M[k * n + j] -= f * M[i * n + j];
+      x[k] -= f * x[i];
+    }
+  }
+  for (let i = n - 1; i >= 0; i--) { let s = x[i]; for (let j = i + 1; j < n; j++) s -= M[i * n + j] * x[j]; x[i] = s / M[i * n + i]; }
+  return x;
+}
+
+// ----- Levenberg-Marquardt con jacobiano numérico -----
+// crearLM(x0, f, {mu0, recentrar}): f(x) devuelve el arreglo de residuos. paso() hace una iteración y dice si bajó el costo.
+// recentrar(x) (opcional) se llama tras aceptar un paso: sirve para absorber en la rotación base los giros pequeños de x.
+function crearLM(x0, f, opc) {
+  opc = opc || {};
+  let x = Float64Array.from(x0), r = f(x), costo = 0, mu = opc.mu0 || 1e-3;
+  for (let i = 0; i < r.length; i++) costo += r[i] * r[i];
+  const n = x.length, m = r.length;
+  return {
+    get x() { return x; }, get r() { return r; }, get costo() { return costo; }, get mu() { return mu; },
+    rms() { return Math.sqrt(costo / Math.max(1, m)); },
+    paso() {
+      const J = new Float64Array(m * n);
+      for (let j = 0; j < n; j++) {
+        const h = 1e-6 * Math.max(1, Math.abs(x[j])), xj = x[j];
+        x[j] = xj + h; const r2 = f(x); x[j] = xj;
+        for (let i = 0; i < m; i++) J[i * n + j] = (r2[i] - r[i]) / h;
+      }
+      const A = new Float64Array(n * n), g = new Float64Array(n);
+      for (let i = 0; i < m; i++) { const ri = r[i]; for (let j = 0; j < n; j++) { const jij = J[i * n + j]; if (jij === 0) continue; g[j] += jij * ri; for (let k = j; k < n; k++) A[j * n + k] += jij * J[i * n + k]; } }
+      for (let j = 0; j < n; j++) for (let k = 0; k < j; k++) A[j * n + k] = A[k * n + j];
+      for (let intento = 0; intento < 14; intento++) {
+        const B = Float64Array.from(A); for (let j = 0; j < n; j++) B[j * n + j] += mu * (A[j * n + j] + 1e-9);
+        const d = resolver(B, g.map(v => -v), n);
+        if (d) {
+          const xn = x.map((v, j) => v + d[j]), rn = f(xn); let cn = 0; for (let i = 0; i < m; i++) cn += rn[i] * rn[i];
+          if (isFinite(cn) && cn < costo) { x = xn; r = rn; costo = cn; mu = Math.max(mu / 3, 1e-10); if (opc.recentrar) opc.recentrar(x); return true; }
+        }
+        mu *= 4;
+      }
+      return false;
+    },
+  };
+}
+
+// ----- Azar con semilla (mulberry32, el del curso) -----
+function azar(semilla) {
+  let a = semilla >>> 0;
+  return function () { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+function normal(rnd) { const u = Math.max(rnd(), 1e-12), v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
+// Formato con coma decimal y punto de miles
+function nf(x, d) { const s = Math.abs(x).toFixed(d).split("."); s[0] = s[0].replace(/\B(?=(\d{3})+(?!\d))/g, "."); return (x < 0 && Math.abs(x) >= Math.pow(10, -d) / 2 ? "−" : "") + s.join(","); }
+
+// ===== Cámara con distorsión (modelo de Brown, como OpenCV), homografías, Zhang y pose =====
+// cam = {fx, fy, cx, cy, k1, k2, p1, p2}. Puntos de la cámara: Z hacia adelante, X a la derecha, Y hacia abajo.
+const CAM0 = { fx: 300, fy: 300, cx: 160, cy: 120, k1: 0, k2: 0, p1: 0, p2: 0 };
+function matrizK(c) { return [c.fx, 0, c.cx, 0, c.fy, c.cy, 0, 0, 1]; }
+function distorsionar(x, y, c) { // normalizadas ideales -> normalizadas distorsionadas
+  const r2 = x * x + y * y, ra = 1 + c.k1 * r2 + c.k2 * r2 * r2;
+  return [x * ra + 2 * c.p1 * x * y + c.p2 * (r2 + 2 * x * x), y * ra + c.p1 * (r2 + 2 * y * y) + 2 * c.p2 * x * y];
+}
+function proyectar(P, c) { // punto 3D en el sistema de la cámara -> píxel (con distorsión)
+  const d = distorsionar(P[0] / P[2], P[1] / P[2], c);
+  return [c.fx * d[0] + c.cx, c.fy * d[1] + c.cy];
+}
+function quitarDistorsion(u, v, c) { // píxel distorsionado -> (x, y) normalizadas ideales, por iteración de punto fijo
+  const xd = (u - c.cx) / c.fx, yd = (v - c.cy) / c.fy;
+  let x = xd, y = yd;
+  for (let i = 0; i < 25; i++) {
+    const r2 = x * x + y * y, ra = 1 + c.k1 * r2 + c.k2 * r2 * r2;
+    x = (xd - (2 * c.p1 * x * y + c.p2 * (r2 + 2 * x * x))) / ra;
+    y = (yd - (c.p1 * (r2 + 2 * y * y) + 2 * c.p2 * x * y)) / ra;
+  }
+  return [x, y];
+}
+function aCamara(R, t, P) { const v = mv3(R, P); return [v[0] + t[0], v[1] + t[1], v[2] + t[2]]; }
+
+// ----- Homografía por DLT normalizado (Hartley): dst ~ H src, con puntos 2D -----
+function normalizarPuntos(pts) {
+  const n = pts.length; let mx = 0, my = 0;
+  for (const p of pts) { mx += p[0]; my += p[1]; } mx /= n; my /= n;
+  let d = 0; for (const p of pts) d += Math.hypot(p[0] - mx, p[1] - my); d /= n;
+  const s = Math.SQRT2 / (d || 1);
+  return { T: [s, 0, -s * mx, 0, s, -s * my, 0, 0, 1], q: pts.map(p => [s * (p[0] - mx), s * (p[1] - my)]) };
+}
+// Solución de A x = 0 con las columnas escaladas (mejora el condicionamiento)
+function nucleoEscalado(A, m, n) {
+  const c = new Float64Array(n).fill(0);
+  for (let r = 0; r < m; r++) for (let j = 0; j < n; j++) c[j] += A[r * n + j] * A[r * n + j];
+  for (let j = 0; j < n; j++) c[j] = Math.sqrt(c[j]) || 1;
+  const B = new Float64Array(m * n);
+  for (let r = 0; r < m; r++) for (let j = 0; j < n; j++) B[r * n + j] = A[r * n + j] / c[j];
+  return nucleoMinimo(B, m, n).map((v, j) => v / c[j]);
+}
+function homografiaDLT(src, dst) {
+  const ns = normalizarPuntos(src), nd = normalizarPuntos(dst), n = src.length, A = new Float64Array(2 * n * 9);
+  for (let i = 0; i < n; i++) {
+    const [x, y] = ns.q[i], [u, v] = nd.q[i], r = 18 * i;
+    A.set([-x, -y, -1, 0, 0, 0, u * x, u * y, u], r);
+    A.set([0, 0, 0, -x, -y, -1, v * x, v * y, v], r + 9);
+  }
+  const h = nucleoMinimo(A, 2 * n, 9), H = mm3(inv3(nd.T), mm3(Array.from(h), ns.T));
+  const s = H[8] || 1; return H.map(v => v / s);
+}
+function aplicarH(H, p) { const w = H[6] * p[0] + H[7] * p[1] + H[8]; return [(H[0] * p[0] + H[1] * p[1] + H[2]) / w, (H[3] * p[0] + H[4] * p[1] + H[5]) / w]; }
+
+// ----- Zhang (2000): K a partir de las homografías de un plano -----
+function vij(H, i, j) {
+  const a = [H[i], H[3 + i], H[6 + i]], b = [H[j], H[3 + j], H[6 + j]];
+  return [a[0] * b[0], a[0] * b[1] + a[1] * b[0], a[1] * b[1], a[2] * b[0] + a[0] * b[2], a[2] * b[1] + a[1] * b[2], a[2] * b[2]];
+}
+function intrinsecosZhang(Hs) {
+  const A = new Float64Array(2 * Hs.length * 6);
+  Hs.forEach((H, k) => {
+    const v12 = vij(H, 0, 1), v11 = vij(H, 0, 0), v22 = vij(H, 1, 1);
+    A.set(v12, 12 * k); A.set(v11.map((v, j) => v - v22[j]), 12 * k + 6);
+  });
+  let b = nucleoEscalado(A, 2 * Hs.length, 6);
+  if (b[0] < 0) b = b.map(v => -v);
+  const [B11, B12, B22, B13, B23, B33] = b, den = B11 * B22 - B12 * B12;
+  const v0 = (B12 * B13 - B11 * B23) / den, lam = B33 - (B13 * B13 + v0 * (B12 * B13 - B11 * B23)) / B11;
+  const alfa = Math.sqrt(lam / B11), beta = Math.sqrt(lam * B11 / den), gamma = -B12 * alfa * alfa * beta / lam, u0 = gamma * v0 / beta - B13 * alfa * alfa / lam;
+  return { fx: alfa, fy: beta, s: gamma, cx: u0, cy: v0, B: b };
+}
+// R y t de un plano Z = 0 a partir de su homografía H = K [r1 r2 t] y de K
+function poseDeH(H, c) {
+  const Ki = inv3(matrizK(c)), h1 = mv3(Ki, [H[0], H[3], H[6]]), h2 = mv3(Ki, [H[1], H[4], H[7]]), h3 = mv3(Ki, [H[2], H[5], H[8]]);
+  const lam = 2 / (norm3(h1) + norm3(h2));
+  let r1 = esc3(h1, lam), r2 = esc3(h2, lam), t = esc3(h3, lam);
+  if (t[2] < 0) { r1 = esc3(r1, -1); r2 = esc3(r2, -1); t = esc3(t, -1); }
+  const r3 = cross3(r1, r2);
+  const R = ortonormalizar([r1[0], r2[0], r3[0], r1[1], r2[1], r3[1], r1[2], r2[2], r3[2]]);
+  return { R, t };
+}
+
+// ----- Pose de una cámara a partir de puntos 3D y 2D (PnP iterativo, partiendo de una pose inicial) -----
+function errorPose(R, t, P3, uv, c) {
+  let s = 0; for (let i = 0; i < P3.length; i++) { const p = proyectar(aCamara(R, t, P3[i]), c); s += (p[0] - uv[i][0]) ** 2 + (p[1] - uv[i][1]) ** 2; }
+  return Math.sqrt(s / P3.length);
+}
+function refinarPose(R0, t0, P3, uv, c, iter) {
+  let base = R0.slice();
+  const f = x => {
+    const R = mm3(rodrigues([x[0], x[1], x[2]]), base), t = [x[3], x[4], x[5]], r = new Float64Array(2 * P3.length);
+    for (let i = 0; i < P3.length; i++) { const p = proyectar(aCamara(R, t, P3[i]), c); r[2 * i] = p[0] - uv[i][0]; r[2 * i + 1] = p[1] - uv[i][1]; }
+    return r;
+  };
+  const lm = crearLM([0, 0, 0, t0[0], t0[1], t0[2]], f, { recentrar(x) { base = mm3(rodrigues([x[0], x[1], x[2]]), base); x[0] = x[1] = x[2] = 0; } });
+  let n = 0; for (; n < (iter || 15); n++) if (!lm.paso()) break;
+  const x = lm.x; return { R: base, t: [x[3], x[4], x[5]], rms: errorPose(base, [x[3], x[4], x[5]], P3, uv, c), iter: n };
+}
+
+// ----- Calibración con tablero -----
+const TAB = { cols: 9, filas: 6, lado: 25 };
+function puntosTablero() { const p = []; for (let j = 0; j < TAB.filas; j++) for (let i = 0; i < TAB.cols; i++) p.push([i * TAB.lado, j * TAB.lado, 0]); return p; }
+const OBJ = puntosTablero();
+// Vistas simuladas del tablero. Devuelve [{R, t, uv (con ruido y distorsión)}] con todas las esquinas dentro de la imagen.
+function generarVistas(n, camReal, sigma, semilla) {
+  const rnd = azar(semilla), vistas = [], cen = [(TAB.cols - 1) * TAB.lado / 2, (TAB.filas - 1) * TAB.lado / 2, 0];
+  let intentos = 0;
+  while (vistas.length < n && intentos++ < 4000) {
+    const ax = rad((rnd() * 2 - 1) * 32), ay = rad((rnd() * 2 - 1) * 32), az = rad((rnd() * 2 - 1) * 25);
+    const R = mm3(rotZ(az), mm3(rotX(ax), rotY(ay)));
+    const dist = 260 + rnd() * 160, tc = [(rnd() * 2 - 1) * 50, (rnd() * 2 - 1) * 35, dist];
+    const t = sub3(tc, mv3(R, cen));
+    const uv = []; let ok = true;
+    for (const P of OBJ) { const p = proyectar(aCamara(R, t, P), camReal); if (p[0] < 6 || p[0] > 314 || p[1] < 6 || p[1] > 234) { ok = false; break; } uv.push(p); }
+    if (!ok) continue;
+    const ruido = uv.map(p => [p[0] + sigma * normal(rnd), p[1] + sigma * normal(rnd)]);
+    vistas.push({ R, t, uv: ruido, uvLimpio: uv });
+  }
+  return vistas;
+}
+// Zhang completo: homografías -> K (forma cerrada) -> poses -> refinamiento no lineal de K, distorsión y poses
+// opc.k2: estimar también k2; opc.refinar: false = solo la forma cerrada. Devuelve {lineal, cam, poses, rms0, rms}
+function rmsVistas(vistas, poses, c) {
+  let s = 0, n = 0;
+  vistas.forEach((v, i) => OBJ.forEach((P, j) => { const p = proyectar(aCamara(poses[i].R, poses[i].t, P), c); s += (p[0] - v.uv[j][0]) ** 2 + (p[1] - v.uv[j][1]) ** 2; n++; }));
+  return Math.sqrt(s / n);
+}
+function calibrarZhang(vistas, opc) {
+  opc = opc || {};
+  const src = OBJ.map(p => [p[0], p[1]]), Hs = vistas.map(v => homografiaDLT(src, v.uv));
+  let z = intrinsecosZhang(Hs);
+  if (!(z.fx > 20 && z.fy > 20 && isFinite(z.cx) && isFinite(z.cy))) z = { fx: 300, fy: 300, cx: 160, cy: 120, s: 0 }; // degenerado: parte de algo razonable
+  const lineal = { fx: z.fx, fy: z.fy, cx: z.cx, cy: z.cy, k1: 0, k2: 0, p1: 0, p2: 0 };
+  let poses = Hs.map(H => poseDeH(H, lineal));
+  const rms0 = rmsVistas(vistas, poses, lineal);
+  if (opc.refinar === false) return { lineal, cam: lineal, poses, rms0, rms: rms0, iter: 0 };
+  const n = vistas.length, base = poses.map(p => ({ R: p.R.slice(), t: p.t.slice() }));
+  const camDe = x => ({ fx: x[0], fy: x[1], cx: x[2], cy: x[3], k1: x[4], k2: opc.k2 === false ? 0 : x[5], p1: 0, p2: 0 });
+  const f = x => {
+    const c = camDe(x), r = new Float64Array(n * OBJ.length * 2); let q = 0;
+    for (let i = 0; i < n; i++) {
+      const o = 6 + 6 * i, R = mm3(rodrigues([x[o], x[o + 1], x[o + 2]]), base[i].R), t = [x[o + 3], x[o + 4], x[o + 5]];
+      for (let j = 0; j < OBJ.length; j++) { const p = proyectar(aCamara(R, t, OBJ[j]), c); r[q++] = p[0] - vistas[i].uv[j][0]; r[q++] = p[1] - vistas[i].uv[j][1]; }
+    }
+    return r;
+  };
+  const x0 = new Float64Array(6 + 6 * n); x0.set([lineal.fx, lineal.fy, lineal.cx, lineal.cy, 0, 0]);
+  base.forEach((b, i) => x0.set(b.t, 6 + 6 * i + 3));
+  const lm = crearLM(x0, f, { recentrar(x) { for (let i = 0; i < n; i++) { const o = 6 + 6 * i; base[i].R = mm3(rodrigues([x[o], x[o + 1], x[o + 2]]), base[i].R); x[o] = x[o + 1] = x[o + 2] = 0; } } });
+  let it = 0; for (; it < (opc.iter || 40); it++) if (!lm.paso()) break;
+  const x = lm.x, cam = camDe(x);
+  poses = base.map((b, i) => ({ R: b.R, t: [x[6 + 6 * i + 3], x[6 + 6 * i + 4], x[6 + 6 * i + 5]] }));
+  return { lineal, cam, poses, rms0, rms: rmsVistas(vistas, poses, cam), iter: it };
+}
+
+// ----- Cámara orbital en un mundo con Z hacia arriba -----
+// Mira desde (acimut, elevación, distancia) al punto T; la parte de arriba de la imagen apunta al techo; giro = giro sobre el eje óptico (grados).
+function camaraOrbital(acimutDeg, elevDeg, D, T, giroDeg) {
+  const a = rad(acimutDeg), e = rad(elevDeg), C = [T[0] + D * Math.sin(a) * Math.cos(e), T[1] - D * Math.cos(a) * Math.cos(e), T[2] + D * Math.sin(e)];
+  const z = unit3(sub3(T, C));
+  let up = [0, 0, 1], u = sub3(up, esc3(z, dot3(up, z)));
+  if (norm3(u) < 1e-6) { up = [Math.sin(a), Math.cos(a), 0]; u = sub3(up, esc3(z, dot3(up, z))); }
+  const y = esc3(unit3(u), -1), x = cross3(y, z);
+  let R = [x[0], x[1], x[2], y[0], y[1], y[2], z[0], z[1], z[2]];
+  if (giroDeg) R = mm3(rotZ(rad(giroDeg)), R);
+  return { R, t: esc3(mv3(R, C), -1), C };
+}
+
+// ===== La mesa del curso como escena: muestreo plano (cap. 4) y trazado de rayos con relieve (cap. 5) =====
+// Mesa: imagen de 320 x 240, cámara a 300 mm, f = 300 px, centro (160, 120): sobre la mesa 1 px = 1 mm.
+// Coordenadas de la mesa (xt, yt) en mm, como los píxeles de la imagen del curso; en 3D, X = xt - 160, Y = yt - 120, Z = 300 - altura.
+const COL = { plateada: [196, 198, 204], dorada: [212, 172, 82], roja: [196, 48, 52], azul: [44, 88, 196], verde: [40, 140, 70], taza: [232, 232, 226], cafe: [78, 50, 34] };
+const MESA = [
+  { id: "M1", tipo: "moneda", color: "plateada", x: 60, y: 55, r: 13 }, { id: "M2", tipo: "moneda", color: "dorada", x: 112, y: 48, r: 12 },
+  { id: "M3", tipo: "moneda", color: "plateada", x: 78, y: 112, r: 13 }, { id: "M4", tipo: "moneda", color: "plateada", x: 150, y: 178, r: 12 },
+  { id: "M5", tipo: "moneda", color: "dorada", x: 173, y: 182, r: 13 }, { id: "M6", tipo: "moneda", color: "plateada", x: 262, y: 200, r: 12 },
+  { id: "roja", tipo: "ficha", color: "roja", x: 245, y: 42, r: 10 }, { id: "azul", tipo: "ficha", color: "azul", x: 290, y: 118, r: 10 },
+  { id: "verde", tipo: "ficha", color: "verde", x: 36, y: 196, r: 10 }, { id: "taza", tipo: "taza", color: "taza", x: 196, y: 92, r: 36, rIn: 27 },
+];
+const ALTO_OBJ = { moneda: 2, ficha: 4, taza: 90 }; // mm (cap. 5 y 6)
+const F_CURSO = 300, W_IMG = 320, H_IMG = 240, B_CURSO = 60;
+
+// El marcador ArUco DICT_4X4_50, id 0 (bits internos, 1 = blanco): hoja de 68 mm con el marcador de 60 mm en (125, 125)
+const ARUCO_ID0 = [[1, 0, 1, 1], [0, 1, 0, 1], [0, 0, 1, 1], [0, 0, 1, 0]];
+const MARCA = { x: 125, y: 125, lado: 60, hoja: 68 };
+
+// Color de la mesa vista desde arriba (plana) en el punto (xt, yt) de la mesa; sin ruido
+function colorMesa(xt, yt, opc) {
+  const dc = Math.hypot(xt - 160, yt - 120) / 200, k = 1 + 0.25 * (1 - dc * dc);
+  let r = 38 * k, g = 46 * k, b = 58 * k;
+  if (opc && opc.rejilla) { // líneas cada 25 mm, de 1,2 mm de ancho
+    const ax = Math.abs(((xt % 25) + 25) % 25 - 12.5), ay = Math.abs(((yt % 25) + 25) % 25 - 12.5), d = Math.min(12.5 - ax, 12.5 - ay), a = Math.min(1, Math.max(0, 0.7 - d)) * 0.5;
+    r += (170 - r) * a; g += (175 - g) * a; b += (190 - b) * a;
+  }
+  if (opc && opc.marca) {
+    const dx = xt - MARCA.x, dy = yt - MARCA.y, h = MARCA.hoja / 2, m = MARCA.lado / 2;
+    if (Math.abs(dx) < h && Math.abs(dy) < h) {
+      let v = 232;
+      if (Math.abs(dx) < m && Math.abs(dy) < m) {
+        const ci = Math.min(5, Math.floor((dx + m) / 10)), cj = Math.min(5, Math.floor((dy + m) / 10));
+        v = (ci === 0 || cj === 0 || ci === 5 || cj === 5) ? 18 : (ARUCO_ID0[cj - 1][ci - 1] ? 232 : 18);
+      }
+      r = g = b = v;
+    }
+  }
+  for (const o of MESA) {
+    const d = Math.hypot(xt - o.x, yt - o.y); if (d > o.r + 1) continue;
+    const cob = Math.min(1, Math.max(0, o.r - d + 0.5)); if (cob <= 0) continue;
+    let col = COL[o.color];
+    if (o.tipo === "taza") { const cin = Math.min(1, Math.max(0, o.rIn - d + 0.5)); col = col.map((v, i) => v * (1 - cin) + COL.cafe[i] * cin); }
+    const sh = 1 - 0.15 * (d / o.r) * (d / o.r);
+    r = r * (1 - cob) + col[0] * sh * cob; g = g * (1 - cob) + col[1] * sh * cob; b = b * (1 - cob) + col[2] * sh * cob;
+  }
+  return [r, g, b];
+}
+
+// ----- Grano del paño y de los objetos (para que el estéreo tenga de qué agarrarse) -----
+function hash2(i, j, s) { let h = (Math.imul(i, 374761393) + Math.imul(j, 668265263) + Math.imul(s, 1442695041)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; return (h >>> 0) / 4294967296; }
+function valorRuido(x, y, s) {
+  const i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+  const a = hash2(i, j, s), b = hash2(i + 1, j, s), c = hash2(i, j + 1, s), d = hash2(i + 1, j + 1, s);
+  return 2 * (a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v) - 1;
+}
+function grano(X, Y) { return 0.75 * valorRuido(X / 3.2, Y / 3.2, 1) + 0.55 * valorRuido(X / 1.9, Y / 1.9, 2); }
+
+// Trazado de rayos de la mesa con relieve. R: mundo -> cámara (por filas), C: centro de la cámara en el mundo (mm; el mundo es la
+// cámara izquierda: X derecha, Y abajo, Z adelante; la mesa está en Z = 300).
+// Devuelve {datos: RGBA, z: Float32Array con la profundidad Z del primer punto que ve cada píxel}
+function renderMesa3D(R, C, opc) {
+  opc = opc || {};
+  const W = W_IMG, H = H_IMG, f = F_CURSO, sigma = opc.ruido != null ? opc.ruido : 2, rnd = azar(opc.semilla || 42);
+  const Rt = t3(R), datos = new Uint8ClampedArray(W * H * 4), zs = new Float32Array(W * H);
+  const objs = MESA.map(o => { const h = ALTO_OBJ[o.tipo]; return { X0: o.x - 160, Y0: o.y - 120, r: o.r, rIn: o.rIn || 0, zt: 300 - h, tipo: o.tipo, col: COL[o.color] }; });
+  for (let v = 0; v < H; v++) for (let u = 0; u < W; u++) {
+    const a = (u + 0.5 - 160) / f, b = (v + 0.5 - 120) / f;
+    const dx = Rt[0] * a + Rt[1] * b + Rt[2], dy = Rt[3] * a + Rt[4] * b + Rt[5], dz = Rt[6] * a + Rt[7] * b + Rt[8];
+    let mejor = (300 - C[2]) / dz, tipo = -1, oi = -1, hx = 0, hy = 0;
+    if (!(mejor > 0)) mejor = 1e9;
+    for (let k = 0; k < objs.length; k++) {
+      const o = objs[k], t1 = (o.zt - C[2]) / dz;
+      if (t1 > 0 && t1 < mejor) { const px = C[0] + t1 * dx - o.X0, py = C[1] + t1 * dy - o.Y0; if (px * px + py * py <= o.r * o.r) { mejor = t1; tipo = 1; oi = k; hx = px; hy = py; } }
+      const A = dx * dx + dy * dy, ox = C[0] - o.X0, oy = C[1] - o.Y0, Bq = 2 * (ox * dx + oy * dy), Cq = ox * ox + oy * oy - o.r * o.r, disc = Bq * Bq - 4 * A * Cq;
+      if (A > 1e-12 && disc > 0) {
+        const t2 = (-Bq - Math.sqrt(disc)) / (2 * A);
+        if (t2 > 0 && t2 < mejor) { const zh = C[2] + t2 * dz; if (zh >= o.zt - 1e-6 && zh <= 300 + 1e-6) { mejor = t2; tipo = 2; oi = k; } }
+      }
+    }
+    let r, g, bl;
+    const X = C[0] + mejor * dx, Y = C[1] + mejor * dy;
+    if (tipo === 1) {
+      const o = objs[oi], d = Math.hypot(hx, hy);
+      let col = o.col; if (o.tipo === "taza") { const cin = Math.min(1, Math.max(0, o.rIn - d + 0.5)); col = col.map((q, i) => q * (1 - cin) + COL.cafe[i] * cin); }
+      const sh = 1 - 0.15 * (d / o.r) * (d / o.r), gr = 9 * grano(X, Y);
+      r = col[0] * sh + gr; g = col[1] * sh + gr; bl = col[2] * sh + gr;
+    } else if (tipo === 2) {
+      const col = objs[oi].col, gr = 6 * grano(X * 0.7 + Y, (C[2] + mejor * dz) * 1.3);
+      r = col[0] * 0.55 + gr; g = col[1] * 0.55 + gr; bl = col[2] * 0.55 + gr;
+    } else {
+      const xt = X + 160, yt = Y + 120, dc = Math.hypot(xt - 160, yt - 120) / 200, k = 1 + 0.25 * (1 - dc * dc), gr = 10 * grano(X, Y);
+      r = 38 * k + gr; g = 46 * k + gr; bl = 58 * k + gr;
+    }
+    const j = 4 * (v * W + u);
+    datos[j] = r + sigma * normal(rnd); datos[j + 1] = g + sigma * normal(rnd); datos[j + 2] = bl + sigma * normal(rnd); datos[j + 3] = 255;
+    zs[v * W + u] = C[2] + mejor * dz;
+  }
+  return { datos, z: zs };
+}
+
+// ===== Geometría epipolar, ocho puntos, triangulación y correspondencia por bloques =====
+const K_CURSO = [300, 0, 160, 0, 300, 120, 0, 0, 1];
+// E = [t]x R y F = K'^-T E K^-1 para dos cámaras con la misma K. Convención: X' = R X + t y x'^T F x = 0.
+function esencial(R, t) { return mm3(skew(t), R); }
+function fundamentalDe(R, t, K) { const Ki = inv3(K || K_CURSO); return mm3(t3(Ki), mm3(esencial(R, t), Ki)); }
+// Recta ax + by + c = 0 (normalizada para que (a, b) sea unitario) de la matriz F aplicada al punto x
+function rectaEpipolar(F, x) {
+  const l = mv3(F, [x[0], x[1], 1]), n = Math.hypot(l[0], l[1]) || 1; return [l[0] / n, l[1] / n, l[2] / n];
+}
+function distRecta(l, p) { return Math.abs(l[0] * p[0] + l[1] * p[1] + l[2]) / (Math.hypot(l[0], l[1]) || 1); }
+// Error epipolar simétrico medio (px) de F sobre pares (x1[i], x2[i])
+function errorEpipolar(F, x1, x2) {
+  const Ft = t3(F); let s = 0;
+  for (let i = 0; i < x1.length; i++) s += 0.5 * (distRecta(mv3(F, [x1[i][0], x1[i][1], 1]), x2[i]) + distRecta(mv3(Ft, [x2[i][0], x2[i][1], 1]), x1[i]));
+  return s / x1.length;
+}
+// Algoritmo de los ocho puntos (o más): x2^T F x1 = 0. Con normalizar = true es la versión de Hartley (1997).
+function ochoPuntos(x1, x2, normalizar) {
+  const n = x1.length;
+  let q1 = x1, q2 = x2, T1 = id3(), T2 = id3();
+  if (normalizar) { const a = normalizarPuntos(x1), b = normalizarPuntos(x2); q1 = a.q; q2 = b.q; T1 = a.T; T2 = b.T; }
+  const A = new Float64Array(n * 9);
+  for (let i = 0; i < n; i++) { const [u1, v1] = q1[i], [u2, v2] = q2[i]; A.set([u2 * u1, u2 * v1, u2, v2 * u1, v2 * v1, v2, u1, v1, 1], 9 * i); }
+  let F = Array.from(nucleoMinimo(A, n, 9));
+  const d = svd3(F); // imponer rango 2: la tercera cantidad singular a cero
+  const S = [d.s[0], 0, 0, 0, d.s[1], 0, 0, 0, 0];
+  F = mm3(d.U, mm3(S, t3(d.V)));
+  F = mm3(t3(T2), mm3(F, T1));
+  const nf = Math.hypot(...F); return F.map(v => v / nf);
+}
+// Triangulación lineal (DLT) con varias vistas. Ps: matrices 3 x 4 por filas (12); xs: [[u, v], ...]. Devuelve [X, Y, Z].
+function triangular(Ps, xs) {
+  const A = new Float64Array(Ps.length * 2 * 4);
+  Ps.forEach((P, k) => {
+    for (let j = 0; j < 4; j++) { A[8 * k + j] = xs[k][0] * P[8 + j] - P[j]; A[8 * k + 4 + j] = xs[k][1] * P[8 + j] - P[4 + j]; }
+  });
+  const X = nucleoMinimo(A, Ps.length * 2, 4); return [X[0] / X[3], X[1] / X[3], X[2] / X[3]];
+}
+function matrizP(K, R, t) { const KR = mm3(K, R), Kt = mv3(K, t); return [KR[0], KR[1], KR[2], Kt[0], KR[3], KR[4], KR[5], Kt[1], KR[6], KR[7], KR[8], Kt[2]]; }
+
+// ----- Correspondencia por bloques (SAD) con comprobación izquierda-derecha -----
+// L, R: grises Float32Array de W x H. Ventana win x win (impar). Disparidades de dmin a dmax. Devuelve {d: Float32Array (NaN = hueco), costo}
+function bloquesSAD(L, R, W, H, win, dmin, dmax, lr) {
+  const N = W * H, rad = win >> 1, mejor = new Float32Array(N).fill(Infinity), dL = new Float32Array(N).fill(NaN);
+  const mejorR = new Float32Array(N).fill(Infinity), dR = new Float32Array(N).fill(NaN);
+  const dif = new Float32Array(N), II = new Float32Array((W + 1) * (H + 1)), sum = new Float32Array(N);
+  for (let d = dmin; d <= dmax; d++) {
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const xr = x - d; dif[y * W + x] = xr >= 0 ? Math.abs(L[y * W + x] - R[y * W + xr]) : 255 * 0.5; }
+    for (let y = 0; y < H; y++) { let fila = 0; for (let x = 0; x < W; x++) { fila += dif[y * W + x]; II[(y + 1) * (W + 1) + x + 1] = II[y * (W + 1) + x + 1] + fila; } }
+    for (let y = 0; y < H; y++) {
+      const y0 = Math.max(0, y - rad), y1 = Math.min(H - 1, y + rad);
+      for (let x = 0; x < W; x++) {
+        const x0 = Math.max(0, x - rad), x1 = Math.min(W - 1, x + rad), a = (y1 - y0 + 1) * (x1 - x0 + 1);
+        const s = (II[(y1 + 1) * (W + 1) + x1 + 1] - II[y0 * (W + 1) + x1 + 1] - II[(y1 + 1) * (W + 1) + x0] + II[y0 * (W + 1) + x0]) / a;
+        const i = y * W + x;
+        if (s < mejor[i]) { mejor[i] = s; dL[i] = d; }
+        const xr = x - d; if (xr >= 0 && s < mejorR[y * W + xr]) { mejorR[y * W + xr] = s; dR[y * W + xr] = d; }
+      }
+    }
+  }
+  if (lr) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x, d = dL[i], xr = x - d;
+    if (!(xr >= 0) || !(Math.abs(dR[y * W + xr] - d) <= 1)) dL[i] = NaN;
+  }
+  return { d: dL, costo: mejor };
+}
+
+// ===== Estructura a partir del movimiento: escena de juguete, reconstrucción incremental y ajuste de haces =====
+// Mundo: el de la mesa, con origen en su centro. X a la derecha, Y hacia arriba de la mesa (hacia el fondo de la imagen), Z hacia el techo.
+// Cámaras: R, t llevan un punto del mundo a la cámara (X_cam = R X + t); la cámara mira hacia +Z_cam, x a la derecha, y hacia abajo.
+function puntosMesa3D(semilla) {
+  const rnd = azar(semilla || 7), P = [];
+  const poner = (xt, yt, h, tag) => P.push({ X: [xt - 160, -(yt - 120), h], tag });
+  const taza = MESA.find(o => o.id === "taza");
+  for (let k = 0; k < 12; k++) { const a = 2 * Math.PI * k / 12; poner(taza.x + 36 * Math.cos(a), taza.y + 36 * Math.sin(a), 90, "borde de la taza"); }
+  for (let k = 0; k < 6; k++) { const a = 2 * Math.PI * (k + 0.5) / 6; poner(taza.x + 36 * Math.cos(a), taza.y + 36 * Math.sin(a), 0, "pie de la taza"); }
+  for (let k = 0; k < 6; k++) { const a = 2 * Math.PI * k / 6; poner(taza.x + 27 * Math.cos(a), taza.y + 27 * Math.sin(a), 90, "café"); }
+  for (const o of MESA) if (o.tipo !== "taza") for (let k = 0; k < 4; k++) { const a = Math.PI / 4 + Math.PI / 2 * k; poner(o.x + o.r * Math.cos(a), o.y + o.r * Math.sin(a), ALTO_OBJ[o.tipo], o.tipo); }
+  for (let k = 0; k < 20; k++) poner(20 + rnd() * 280, 20 + rnd() * 200, 0, "paño");
+  return P;
+}
+function centroDe(c) { return esc3(mv3(t3(c.R), c.t), -1); }
+// Observaciones: obs[i][j] = [u, v] o null si el punto j cae fuera de la imagen de la cámara i
+function observar(camaras, puntos, camK, sigma, semilla) {
+  const rnd = azar(semilla || 42);
+  return camaras.map(c => puntos.map(p => {
+    const P = aCamara(c.R, c.t, p.X); if (P[2] < 50) return null;
+    const q = proyectar(P, camK), u = q[0] + sigma * normal(rnd), v = q[1] + sigma * normal(rnd);
+    return (u > 4 && u < 316 && v > 4 && v < 236) ? [u, v] : null;
+  }));
+}
+function aNormalizadas(uv, camK) { return [(uv[0] - camK.cx) / camK.fx, (uv[1] - camK.cy) / camK.fy]; }
+// Distancia de Sampson (en px) de los pares normalizados (x1, x2) a una matriz esencial E
+function sampson(E, a, b, f) {
+  const Ea = mv3(E, [a[0], a[1], 1]), Etb = mv3(t3(E), [b[0], b[1], 1]), num = b[0] * Ea[0] + b[1] * Ea[1] + Ea[2], den = Ea[0] * Ea[0] + Ea[1] * Ea[1] + Etb[0] * Etb[0] + Etb[1] * Etb[1];
+  return f * Math.abs(num) / Math.sqrt(den || 1e-30);
+}
+// Descompone E en (R, t) y elige entre las cuatro soluciones la que deja más puntos delante de las dos cámaras
+function descomponerE(E0, x1, x2) {
+  const s0 = svd3(E0); let U = s0.U.slice(), V = s0.V.slice();
+  if (det3(U) < 0) for (let i = 0; i < 3; i++) U[3 * i + 2] = -U[3 * i + 2];
+  if (det3(V) < 0) for (let i = 0; i < 3; i++) V[3 * i + 2] = -V[3 * i + 2];
+  const W = [0, -1, 0, 1, 0, 0, 0, 0, 1], Wt = t3(W), Rs = [mm3(U, mm3(W, t3(V))), mm3(U, mm3(Wt, t3(V)))], u3 = [U[2], U[5], U[8]];
+  let mejor = null;
+  for (const R of Rs) for (const sg of [1, -1]) {
+    const t = esc3(u3, sg), P1 = matrizP(id3(), id3(), [0, 0, 0]), P2 = matrizP(id3(), R, t), X = []; let frente = 0;
+    for (let i = 0; i < x1.length; i++) { const Xi = triangular([P1, P2], [x1[i], x2[i]]), z2 = mv3(R, Xi)[2] + t[2]; X.push(Xi); if (Xi[2] > 0 && z2 > 0) frente++; }
+    if (!mejor || frente > mejor.frente) mejor = { R, t, X, frente };
+  }
+  return mejor;
+}
+function esencialDeOcho(a, b) { // ocho puntos (o más) con singulares (1, 1, 0)
+  const F = ochoPuntos(a, b, true), s = svd3(F), m = (s.s[0] + s.s[1]) / 2;
+  return mm3(s.U, mm3([m, 0, 0, 0, m, 0, 0, 0, 0], t3(s.V)));
+}
+// Pose inicial a partir de dos vistas: RANSAC con ocho puntos sobre la matriz esencial y reajuste con los inliers.
+// x1, x2: coordenadas normalizadas. Devuelve {R, t (|t| = 1), X (en la cámara 1), frente, inliers, iter}
+function parInicial(x1, x2, f, semilla, umb) {
+  const n = x1.length, rnd = azar(semilla || 42), umbral = umb || 1.5, N = 400;
+  let mejorN = -1, mejorE = null;
+  for (let it = 0; it < N; it++) {
+    const ix = []; while (ix.length < 8) { const k = Math.floor(rnd() * n); if (!ix.includes(k)) ix.push(k); }
+    const E = esencialDeOcho(ix.map(k => x1[k]), ix.map(k => x2[k]));
+    let c = 0; for (let i = 0; i < n; i++) if (sampson(E, x1[i], x2[i], f) < umbral) c++;
+    if (c > mejorN) { mejorN = c; mejorE = E; }
+  }
+  const dentro = []; for (let i = 0; i < n; i++) if (sampson(mejorE, x1[i], x2[i], f) < umbral) dentro.push(i);
+  const E = mejorE;
+  const r = descomponerE(E, x1, x2); r.inliers = dentro.length; r.iter = N; return r;
+}
+// Descomposición de una homografía calibrada H = R + t n^T (plano visto por dos cámaras): hasta cuatro soluciones (Faugeras y Lustman)
+function descomponerH(H0) {
+  let s = svd3(H0); const H = H0.map(v => v / s.s[1]); s = svd3(H);
+  const [s1, , s3] = s.s, col = (M, k) => [M[k], M[3 + k], M[6 + k]], v1 = col(s.V, 0), v2 = col(s.V, 1), v3 = col(s.V, 2);
+  const den2 = s1 * s1 - s3 * s3; if (den2 < 1e-9) return [];
+  const a = Math.sqrt(Math.max(0, s1 * s1 - 1)), c = Math.sqrt(Math.max(0, 1 - s3 * s3)), den = Math.sqrt(den2), sols = [];
+  const cols = (x, y, z) => [x[0], y[0], z[0], x[1], y[1], z[1], x[2], y[2], z[2]];
+  for (const sg of [1, -1]) {
+    const n = add3(esc3(v1, a / den), esc3(v3, sg * c / den)), w = sub3(esc3(v1, c / den), esc3(v3, sg * a / den));
+    const Hv2 = mv3(H, v2), Hw = mv3(H, w), R = mm3(cols(Hv2, Hw, cross3(Hv2, Hw)), t3(cols(v2, w, cross3(v2, w))));
+    for (const sn of [1, -1]) { const nn = esc3(n, sn); sols.push({ R, t: mv3(sub3m(H, R), nn), n: nn }); }
+  }
+  return sols;
+}
+function sub3m(A, B) { return A.map((v, i) => v - B[i]); }
+// Mediana
+function mediana1(a) { const b = a.slice().sort((x, y) => x - y); return b[b.length >> 1]; }
+// Pose inicial para una escena casi plana (la mesa): RANSAC con cuatro puntos sobre la homografía y descomposición de H
+function parInicialPlano(x1, x2, f, semilla, umb) {
+  const n = x1.length, rnd = azar(semilla || 42), umbral = umb || 2.0, N = 150;
+  const err = (H, i) => { const q = aplicarH(H, x1[i]); return f * Math.hypot(q[0] - x2[i][0], q[1] - x2[i][1]); };
+  let mejorN = -1, mejorH = null;
+  for (let it = 0; it < N; it++) {
+    const ix = []; while (ix.length < 4) { const k = Math.floor(rnd() * n); if (!ix.includes(k)) ix.push(k); }
+    const H = homografiaDLT(ix.map(k => x1[k]), ix.map(k => x2[k]));
+    if (!H.every(isFinite)) continue;
+    let c = 0; for (let i = 0; i < n; i++) if (err(H, i) < umbral) c++;
+    if (c > mejorN) { mejorN = c; mejorH = H; }
+  }
+  const dentro = []; for (let i = 0; i < n; i++) if (err(mejorH, i) < umbral) dentro.push(i);
+  let H = dentro.length >= 6 ? homografiaDLT(dentro.map(k => x1[k]), dentro.map(k => x2[k])) : mejorH;
+  // el signo de H: el tercer componente de H x1 debe ser positivo
+  let pos = 0; for (const i of dentro) if (H[6] * x1[i][0] + H[7] * x1[i][1] + H[8] > 0) pos++;
+  if (pos < dentro.length / 2) H = H.map(v => -v);
+  let mejor = null;
+  for (const sol of descomponerH(H)) {
+    const tn = norm3(sol.t); if (!(tn > 1e-9)) continue;
+    const t = esc3(sol.t, 1 / tn), P1 = matrizP(id3(), id3(), [0, 0, 0]), P2 = matrizP(id3(), sol.R, t), X = [], er = []; let frente = 0;
+    for (let i = 0; i < n; i++) {
+      const Xi = triangular([P1, P2], [x1[i], x2[i]]), c2 = aCamara(sol.R, t, Xi), q1 = [Xi[0] / Xi[2], Xi[1] / Xi[2]], q2 = [c2[0] / c2[2], c2[1] / c2[2]];
+      X.push(Xi); if (Xi[2] > 0 && c2[2] > 0) frente++;
+      er.push(f * (Math.hypot(q1[0] - x1[i][0], q1[1] - x1[i][1]) + Math.hypot(q2[0] - x2[i][0], q2[1] - x2[i][1])) / 2);
+    }
+    const med = mediana1(er), cand = { R: sol.R, t, X, frente, med, inliers: dentro.length, iter: N };
+    if (!mejor || frente > mejor.frente + 2 || (Math.abs(frente - mejor.frente) <= 2 && med < mejor.med)) mejor = cand;
+  }
+  return mejor;
+}
+// PnP lineal (DLT) en coordenadas normalizadas: X3 (>= 6 puntos 3D) y xn (sus proyecciones normalizadas)
+function pnpDLT(X3, xn) {
+  const n = X3.length, A = new Float64Array(2 * n * 12);
+  for (let i = 0; i < n; i++) {
+    const [X, Y, Z] = X3[i], [x, y] = xn[i];
+    A.set([X, Y, Z, 1, 0, 0, 0, 0, -x * X, -x * Y, -x * Z, -x], 24 * i); A.set([0, 0, 0, 0, X, Y, Z, 1, -y * X, -y * Y, -y * Z, -y], 24 * i + 12);
+  }
+  let p = Array.from(nucleoEscalado(A, 2 * n, 12));
+  let M = [p[0], p[1], p[2], p[4], p[5], p[6], p[8], p[9], p[10]];
+  if (det3(M) < 0) { p = p.map(v => -v); M = M.map(v => -v); }
+  const s = Math.cbrt(det3(M)), R = ortonormalizar(M.map(v => v / s)), t = [p[3] / s, p[7] / s, p[11] / s];
+  return { R, t };
+}
+// Reconstrucción incremental. obs[i][j]; usa las cámaras 0..nVistas-1. Devuelve {cams: [{R, t}], pts: [X | null], pasos: [texto]}
+function reconstruirIncremental(obs, nVistas, camK, opc) {
+  opc = opc || {};
+  const nP = obs[0].length, pts = new Array(nP).fill(null), cams = [], pasos = [];
+  const x0 = [], x1 = [], idx = [];
+  for (let j = 0; j < nP; j++) if (obs[0][j] && obs[1][j]) { idx.push(j); x0.push(aNormalizadas(obs[0][j], camK)); x1.push(aNormalizadas(obs[1][j], camK)); }
+  const um = Math.max(opc.metodo === "E" ? 1.5 : 2.0, 3 * (opc.sigma || 0));
+  const ini = opc.metodo === "E" ? parInicial(x0, x1, camK.fx, opc.semilla, um) : parInicialPlano(x0, x1, camK.fx, opc.semilla, um);
+  cams.push({ R: id3(), t: [0, 0, 0] }); cams.push({ R: ini.R, t: ini.t });
+  idx.forEach((j, k) => { if (ini.X[k][2] > 0) pts[j] = ini.X[k]; });
+  pasos.push(`Par 1-2: ${opc.metodo === "E" ? "matriz esencial" : "homografía de la mesa"} con RANSAC (${ini.inliers} de ${idx.length} coherentes); ${ini.frente} puntos delante de las dos cámaras. |t| = 1 (la escala es arbitraria).`);
+  const triangularNuevos = () => {
+    let nuevos = 0;
+    for (let j = 0; j < nP; j++) {
+      if (pts[j]) continue;
+      const Ps = [], xs = []; cams.forEach((c, i) => { if (obs[i][j]) { Ps.push(matrizP(id3(), c.R, c.t)); xs.push(aNormalizadas(obs[i][j], camK)); } });
+      if (Ps.length < 2) continue;
+      const X = triangular(Ps, xs), ok = cams.every((c, i) => !obs[i][j] || mv3(c.R, X)[2] + c.t[2] > 0);
+      if (ok && isFinite(X[0])) { pts[j] = X; nuevos++; }
+    }
+    return nuevos;
+  };
+  triangularNuevos();
+  for (let i = 2; i < nVistas; i++) {
+    const X3 = [], xn = [], uv = [];
+    for (let j = 0; j < nP; j++) if (pts[j] && obs[i][j]) { X3.push(pts[j]); xn.push(aNormalizadas(obs[i][j], camK)); uv.push(obs[i][j]); }
+    if (X3.length < 6) { pasos.push(`Vista ${i + 1}: solo ${X3.length} puntos conocidos; no se puede registrar.`); break; }
+    const p0 = pnpDLT(X3, xn), r = refinarPose(p0.R, p0.t, X3, uv, camK, 20);
+    cams.push({ R: r.R, t: r.t });
+    const nuevos = triangularNuevos();
+    pasos.push(`Vista ${i + 1}: PnP con ${X3.length} puntos (error ${nf(r.rms, 2)} px); puntos nuevos triangulados: ${nuevos}.`);
+  }
+  return { cams, pts, pasos };
+}
+
+// ----- Ajuste de haces -----
+// cams: [{R, t}], pts: [[X, Y, Z] | null], obs[i][j]. Incógnitas: por cámara (giro 3, t 3) y por punto reconstruido (X, Y, Z).
+// Cada observación solo depende de una cámara y de un punto: el jacobiano es ralo y se arma observación por observación.
+function crearAjuste(cams, pts, obs, camK) {
+  const nc = cams.length, ids = []; pts.forEach((p, j) => { if (p) ids.push(j); });
+  let C = cams.map(c => ({ R: c.R.slice(), t: c.t.slice() })), X = ids.map(j => pts[j].slice());
+  const lista = [];
+  for (let i = 0; i < nc; i++) ids.forEach((j, k) => { if (obs[i][j]) lista.push([i, k, obs[i][j][0], obs[i][j][1]]); });
+  const N = 6 * nc + 3 * ids.length;
+  const resid = (R, t, P, u, v) => { const q = proyectar(aCamara(R, t, P), camK); return [q[0] - u, q[1] - v]; };
+  const costoDe = (Cs, Xs) => { let s = 0; for (const [i, k, u, v] of lista) { const r = resid(Cs[i].R, Cs[i].t, Xs[k], u, v); s += r[0] * r[0] + r[1] * r[1]; } return s; };
+  let costo = costoDe(C, X), mu = 1e-3;
+  const lm = {
+    get costo() { return costo; },
+    rms() { return Math.sqrt(costo / Math.max(1, 2 * lista.length)); },
+    paso() {
+      const A = new Float64Array(N * N), g = new Float64Array(N), h = 1e-6;
+      for (const [i, k, u, v] of lista) {
+        const c = C[i], P = X[k], r0 = resid(c.R, c.t, P, u, v), J = [[], []]; // 2 x 9: giro(3), t(3), punto(3)
+        for (let q = 0; q < 9; q++) {
+          let R = c.R, t = c.t, Q = P;
+          if (q < 3) { const w = [0, 0, 0]; w[q] = h; R = mm3(rodrigues(w), c.R); }
+          else if (q < 6) { t = c.t.slice(); t[q - 3] += h; } else { Q = P.slice(); Q[q - 6] += h; }
+          const r1 = resid(R, t, Q, u, v); J[0].push((r1[0] - r0[0]) / h); J[1].push((r1[1] - r0[1]) / h);
+        }
+        const ix = []; for (let q = 0; q < 6; q++) ix.push(6 * i + q); for (let q = 0; q < 3; q++) ix.push(6 * nc + 3 * k + q);
+        for (let a = 0; a < 9; a++) {
+          g[ix[a]] += J[0][a] * r0[0] + J[1][a] * r0[1];
+          for (let b = 0; b < 9; b++) A[ix[a] * N + ix[b]] += J[0][a] * J[0][b] + J[1][a] * J[1][b];
+        }
+      }
+      for (let intento = 0; intento < 14; intento++) {
+        const B = Float64Array.from(A); for (let a = 0; a < N; a++) B[a * N + a] += mu * (A[a * N + a] + 1e-9);
+        const d = resolver(B, g.map(v => -v), N);
+        if (d) {
+          const Cn = C.map((c, i) => ({ R: mm3(rodrigues([d[6 * i], d[6 * i + 1], d[6 * i + 2]]), c.R), t: [c.t[0] + d[6 * i + 3], c.t[1] + d[6 * i + 4], c.t[2] + d[6 * i + 5]] }));
+          const Xn = X.map((p, k) => [p[0] + d[6 * nc + 3 * k], p[1] + d[6 * nc + 3 * k + 1], p[2] + d[6 * nc + 3 * k + 2]]);
+          const cn = costoDe(Cn, Xn);
+          if (isFinite(cn) && cn < costo) { C = Cn; X = Xn; costo = cn; mu = Math.max(mu / 3, 1e-10); return true; }
+        }
+        mu *= 4;
+      }
+      return false;
+    },
+  };
+  function actual() { return { cams: C.map(c => ({ R: c.R.slice(), t: c.t.slice() })), pts: pts.map((p, j) => { const k = ids.indexOf(j); return k < 0 ? null : X[k].slice(); }) }; }
+  return { lm, actual, nObs: lista.length, nParam: N };
+}
+// Semejanza (escala, rotación, traslación) que lleva los puntos A sobre los B (Umeyama, 1991): B ~ s R A + t
+function umeyama(A, B) {
+  const n = A.length, ma = [0, 0, 0], mb = [0, 0, 0];
+  for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { ma[k] += A[i][k] / n; mb[k] += B[i][k] / n; }
+  const S = new Array(9).fill(0); let va = 0;
+  for (let i = 0; i < n; i++) { const a = sub3(A[i], ma), b = sub3(B[i], mb); va += dot3(a, a) / n; for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) S[3 * r + c] += b[r] * a[c] / n; }
+  const d = svd3(S), D = [1, 1, det3(mm3(d.U, t3(d.V))) < 0 ? -1 : 1], R = mm3(d.U, mm3([D[0], 0, 0, 0, D[1], 0, 0, 0, D[2]], t3(d.V)));
+  const s = (d.s[0] * D[0] + d.s[1] * D[1] + d.s[2] * D[2]) / va, t = sub3(mb, esc3(mv3(R, ma), s));
+  return { s, R, t };
+}
+function aplicarSem(S, p) { return add3(esc3(mv3(S.R, p), S.s), S.t); }
+
+// ===== Visor 3D mínimo: órbita con el puntero, puntos, líneas y polígonos =====
+// El mundo tiene Z hacia arriba. El lienzo es de ancho x alto; f es la focal virtual del visor.
+function crearVisor(canvas, opc) {
+  opc = opc || {};
+  const ctx = canvas.getContext("2d"), W = canvas.width, H = canvas.height, f = opc.f || 0.9 * W;
+  const V = { az: opc.az != null ? opc.az : 25, el: opc.el != null ? opc.el : 38, dist: opc.dist || 760, blanco: opc.blanco || [0, 0, 40] };
+  let escena = null, arr = null, colores = null;
+  function camaraV() {
+    const a = rad(V.az), e = rad(V.el), C = [V.blanco[0] + V.dist * Math.sin(a) * Math.cos(e), V.blanco[1] - V.dist * Math.cos(a) * Math.cos(e), V.blanco[2] + V.dist * Math.sin(e)];
+    const z = unit3(sub3(V.blanco, C)), u = sub3([0, 0, 1], esc3(z, z[2])), y = esc3(unit3(u), -1), x = cross3(y, z);
+    return { C, R: [x[0], x[1], x[2], y[0], y[1], y[2], z[0], z[1], z[2]] };
+  }
+  function dibujar(esc, col) {
+    if (esc) escena = esc; if (col) colores = col; if (!escena) return;
+    const cam = camaraV(), pr = P => { const q = mv3(cam.R, sub3(P, cam.C)); return q[2] > 5 ? [W / 2 + f * q[0] / q[2], H / 2 + f * q[1] / q[2], q[2]] : null; };
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, W, H); ctx.fillStyle = colores.paper; ctx.fillRect(0, 0, W, H);
+    ctx.lineJoin = "round"; ctx.lineCap = "round";
+    for (const l of escena.lineas || []) {
+      const a = pr(l.a), b = pr(l.b); if (!a || !b) continue;
+      ctx.strokeStyle = l.color; ctx.lineWidth = l.w || 1; ctx.setLineDash(l.disc ? [4, 4] : []); ctx.globalAlpha = l.alfa == null ? 1 : l.alfa;
+      ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+    }
+    ctx.setLineDash([]); ctx.globalAlpha = 1;
+    const pts = (escena.puntos || []).map(p => ({ p, q: pr(p.p) })).filter(o => o.q).sort((a, b) => b.q[2] - a.q[2]);
+    for (const { p, q } of pts) {
+      const r = (p.r || 3) * Math.min(1.6, Math.max(0.6, 700 / q[2]));
+      ctx.beginPath(); ctx.arc(q[0], q[1], r, 0, 2 * Math.PI);
+      if (p.hueco) { ctx.strokeStyle = p.color; ctx.lineWidth = 1.4; ctx.stroke(); } else { ctx.fillStyle = p.color; ctx.fill(); }
+    }
+    ctx.font = `600 12px ${colores.fam}`; ctx.textBaseline = "middle";
+    for (const t of escena.textos || []) { const q = pr(t.p); if (!q) continue; ctx.fillStyle = t.color; ctx.fillText(t.s, q[0] + 5, q[1] - 5); }
+  }
+  canvas.addEventListener("pointerdown", e => { arr = { x: e.clientX, y: e.clientY, az: V.az, el: V.el }; canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener("pointermove", e => { if (!arr) return; V.az = arr.az - (e.clientX - arr.x) * 0.5; V.el = Math.max(5, Math.min(89, arr.el + (e.clientY - arr.y) * 0.4)); dibujar(); });
+  canvas.addEventListener("pointerup", () => { arr = null; });
+  canvas.addEventListener("keydown", e => { const m = { ArrowLeft: [-6, 0], ArrowRight: [6, 0], ArrowUp: [0, 4], ArrowDown: [0, -4] }[e.key]; if (m) { e.preventDefault(); V.az += m[0]; V.el = Math.max(5, Math.min(89, V.el + m[1])); dibujar(); } });
+  return { dibujar, V };
+}
+// Pirámide de una cámara (centro C, rotación R mundo->cámara): líneas del centro a las esquinas de la imagen y el marco, a la distancia s
+function piramide(C, R, camK, s, color, w, disc) {
+  const Rt = t3(R), esq = [[0, 0], [320, 0], [320, 240], [0, 240]].map(([u, v]) => add3(C, mv3(Rt, [(u - camK.cx) / camK.fx * s, (v - camK.cy) / camK.fy * s, s]))), L = [];
+  for (let k = 0; k < 4; k++) { L.push({ a: C, b: esq[k], color, w, disc }); L.push({ a: esq[k], b: esq[(k + 1) % 4], color, w, disc }); }
+  return L;
+}
+
+  const E = { nc: 5, np: 40, s: 0.5, e: 1, c: 1 };
+  const ORD = [-50, 50, -10, 10, -30, 30], K = CAM0, TODOS = puntosMesa3D(7);
+  const cvIm = $("im"), xIm = cvIm.getContext("2d"), cvG = $("gr"), xG = cvG.getContext("2d"), visor = crearVisor($("v3"), { az: 20, el: 32, dist: 1050, blanco: [0, 0, 120] });
+  let verdad = null, pts = null, obs = null, aj = null, ini = null, hist = [], corre = false, timer = 0, terminado = false;
+  function colores() { const s = getComputedStyle(raiz), g = n => s.getPropertyValue(n).trim(); return { ink: g("--ink"), muted: g("--muted"), line: g("--line"), paper: g("--paper"), accent: g("--accent"), warm: g("--warm"), good: g("--good"), fam: g("--f-display") || "sans-serif" }; }
+  function preparar() {
+    clearInterval(timer); corre = false; terminado = false; $("run").setAttribute("aria-pressed", false); $("run").textContent = "Ejecutar";
+    verdad = ORD.slice(0, E.nc).map(a => camaraOrbital(a, 55, 420, [0, 0, 30]));
+    const paso = TODOS.length / E.np; pts = []; for (let k = 0; k < E.np; k++) pts.push(TODOS[Math.floor(k * paso)]);
+    obs = observar(verdad, pts, K, E.s, 42);
+    const rnd = azar(11), cams = verdad.map(c => {
+      const eje = unit3([normal(rnd), normal(rnd), normal(rnd)]), ang = rad(3) * E.e * Math.abs(normal(rnd)), R = mm3(rodrigues(esc3(eje, ang)), c.R);
+      const C = add3(c.C, [25 * E.e * normal(rnd), 25 * E.e * normal(rnd), 25 * E.e * normal(rnd)]);
+      return { R, t: esc3(mv3(R, C), -1) };
+    });
+    const p3 = pts.map(p => add3(p.X, [15 * E.e * normal(rnd), 15 * E.e * normal(rnd), 15 * E.e * normal(rnd)]));
+    ini = { cams, pts: p3 }; aj = crearAjuste(cams, p3, obs, K); hist = [aj.lm.rms()]; refrescar();
+  }
+  function medir() {
+    const a = aj.actual(), S = umeyama(a.pts, pts.map(p => p.X)); let e3 = 0, e0 = 0;
+    a.pts.forEach((p, k) => { e3 += norm3(sub3(aplicarSem(S, p), pts[k].X)) ** 2; e0 += norm3(sub3(p, pts[k].X)) ** 2; });
+    let ec = 0; a.cams.forEach((c, i) => { ec += norm3(sub3(aplicarSem(S, centroDe(c)), verdad[i].C)) ** 2; });
+    return { a, S, e3: Math.sqrt(e3 / a.pts.length), e0: Math.sqrt(e0 / a.pts.length), ec: Math.sqrt(ec / a.cams.length) };
+  }
+  function refrescar() {
+    const c = colores(), m = medir(), esc = { lineas: [], puntos: [], textos: [] };
+    const A = 160, B = 120;
+    for (const [x0, y0, x1, y1] of [[-A, -B, A, -B], [A, -B, A, B], [A, B, -A, B], [-A, B, -A, -B]]) esc.lineas.push({ a: [x0, y0, 0], b: [x1, y1, 0], color: c.line, w: 1.4 });
+    pts.forEach(p => esc.puntos.push({ p: p.X, color: c.muted, r: 3.2, hueco: true }));
+    verdad.forEach((cm, i) => { piramide(cm.C, cm.R, K, 60, c.muted, 1, true).forEach(l => esc.lineas.push(l)); });
+    m.a.pts.forEach(p => esc.puntos.push({ p: aplicarSem(m.S, p), color: c.accent, r: 2.6 }));
+    m.a.cams.forEach((cm, i) => { const Cc = aplicarSem(m.S, centroDe(cm)); piramide(Cc, mm3(cm.R, t3(m.S.R)), K, 60, c.accent, 1.6, false).forEach(l => esc.lineas.push(l)); esc.textos.push({ p: Cc, s: String(i + 1), color: c.accent }); });
+    visor.dibujar(esc, c); imagen(m); grafica(c); lectura(m);
+  }
+  function imagen(m) {
+    const c = colores(), i = Math.min(E.c, E.nc) - 1;
+    xIm.setTransform(2, 0, 0, 2, 0, 0); xIm.clearRect(0, 0, 320, 240); xIm.fillStyle = c.paper; xIm.fillRect(0, 0, 320, 240);
+    xIm.strokeStyle = c.line; xIm.lineWidth = 0.6; for (let g = 1; g < 8; g++) { xIm.beginPath(); xIm.moveTo(g * 40, 0); xIm.lineTo(g * 40, 240); xIm.stroke(); } for (let g = 1; g < 6; g++) { xIm.beginPath(); xIm.moveTo(0, g * 40); xIm.lineTo(320, g * 40); xIm.stroke(); }
+    pts.forEach((p, k) => {
+      const o = obs[i][k]; if (!o) return;
+      const q = proyectar(aCamara(m.a.cams[i].R, m.a.cams[i].t, m.a.pts[k]), K);
+      xIm.strokeStyle = c.warm; xIm.lineWidth = 1; xIm.beginPath(); xIm.moveTo(o[0], o[1]); xIm.lineTo(q[0], q[1]); xIm.stroke();
+      xIm.fillStyle = c.muted; xIm.beginPath(); xIm.arc(o[0], o[1], 2, 0, 7); xIm.fill();
+      xIm.strokeStyle = c.accent; xIm.lineWidth = 1.2; xIm.beginPath(); xIm.moveTo(q[0] - 2.5, q[1]); xIm.lineTo(q[0] + 2.5, q[1]); xIm.moveTo(q[0], q[1] - 2.5); xIm.lineTo(q[0], q[1] + 2.5); xIm.stroke();
+    });
+    $("imc").textContent = `Cámara ${i + 1}: observado (gris), reproyectado (cruz) y su diferencia (trazo)`;
+  }
+  function grafica(c) {
+    xG.setTransform(2, 0, 0, 2, 0, 0); xG.clearRect(0, 0, 320, 100); xG.fillStyle = c.paper; xG.fillRect(0, 0, 320, 100);
+    const lo = Math.log10(0.1), hi = Math.log10(Math.max(100, hist[0] * 1.2)), X0 = 38, X1 = 312, Y0 = 8, Y1 = 84, N = Math.max(10, hist.length - 1);
+    const px = i => X0 + (X1 - X0) * i / N, py = v => Y1 - (Y1 - Y0) * (Math.log10(Math.max(0.1, v)) - lo) / (hi - lo);
+    xG.font = `600 8px ${c.fam}`; xG.fillStyle = c.muted; xG.strokeStyle = c.line; xG.lineWidth = 0.6; xG.textBaseline = "middle";
+    for (const v of [0.1, 1, 10, 100, 1000]) { if (Math.log10(v) > hi) break; xG.beginPath(); xG.moveTo(X0, py(v)); xG.lineTo(X1, py(v)); xG.stroke(); xG.fillText(nf(v, v < 1 ? 1 : 0) + " px", 4, py(v)); }
+    xG.fillText("iteración", X1 - 36, 94);
+    const sig = E.s * Math.SQRT2; if (E.s > 0) { xG.strokeStyle = c.good; xG.setLineDash([3, 3]); xG.beginPath(); xG.moveTo(X0, py(E.s * 0.9)); xG.lineTo(X1, py(E.s * 0.9)); xG.stroke(); xG.setLineDash([]); xG.fillStyle = c.good; xG.fillText("≈ σ", X1 - 18, py(E.s * 0.9) - 6); }
+    xG.strokeStyle = c.accent; xG.lineWidth = 1.6; xG.beginPath(); hist.forEach((v, i) => i ? xG.lineTo(px(i), py(v)) : xG.moveTo(px(i), py(v))); xG.stroke();
+    hist.forEach((v, i) => { xG.fillStyle = c.accent; xG.beginPath(); xG.arc(px(i), py(v), 2, 0, 7); xG.fill(); });
+  }
+  function lectura(m) {
+    const r = aj.lm.rms();
+    $("out").innerHTML = `<span>Iteración ${hist.length - 1}: error de reproyección <b class="${r < 1.5 * Math.max(E.s, 0.3) ? "ok" : "warn"}">${nf(r, 2)} px</b>` + (hist.length > 1 ? ` (partió de ${nf(hist[0], 1)} px).` : ".") +
+      `<br>Incógnitas: ${aj.nParam} (${6 * E.nc} de cámaras y ${3 * E.np} de puntos); observaciones: ${aj.nObs} (${2 * aj.nObs} ecuaciones).` +
+      `<br>Error 3D de los puntos tras alinear con la verdad: ${nf(m.e3, 2)} mm. Error de la posición de las cámaras (también tras alinear): ${nf(m.ec, 2)} mm. ` +
+      (terminado ? `<br><b class="ok">Convergió: ningún paso baja ya el error.</b>` : "") + `</span>`;
+  }
+  function paso() { if (terminado) return false; const ok = aj.lm.paso(); if (ok) hist.push(aj.lm.rms()); else terminado = true; if (ok && hist.length > 3 && hist[hist.length - 2] - hist[hist.length - 1] < 1e-5) terminado = true; refrescar(); return ok && !terminado; }
+  $("paso").addEventListener("click", paso);
+  $("run").addEventListener("click", () => {
+    if (corre) { clearInterval(timer); corre = false; } else { corre = true; timer = setInterval(() => { if (!paso()) { clearInterval(timer); corre = false; $("run").setAttribute("aria-pressed", false); $("run").textContent = "Ejecutar"; } }, 450); }
+    $("run").setAttribute("aria-pressed", corre); $("run").textContent = corre ? "Pausa" : "Ejecutar";
+  });
+  $("reini").addEventListener("click", preparar);
+  const lig = (id, k, fmt, tras) => { const el = $(id); el.addEventListener("input", () => { E[k] = parseFloat(el.value); $(id + "-o").textContent = fmt(E[k]); tras(); }); };
+  lig("nc", "nc", v => nf(v, 0), () => { $("c").max = E.nc; if (E.c > E.nc) { E.c = E.nc; $("c").value = E.nc; $("c-o").textContent = E.nc; } preparar(); });
+  lig("np", "np", v => nf(v, 0), preparar); lig("s", "s", v => nf(v, 1), preparar); lig("e", "e", v => nf(v, 1), preparar);
+  lig("c", "c", v => nf(v, 0), () => refrescar());
+  preparar();
+})();
+</script>
+</body>
+</html>

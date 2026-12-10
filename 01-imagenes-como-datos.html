@@ -1,0 +1,1532 @@
+<!doctype html>
+<html lang="es">
+<head>
+<!-- Google Tag Manager -->
+<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer','GTM-KX76XF8R');</script>
+<!-- End Google Tag Manager -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Imágenes como datos · Visión por computador · Visión por computador</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Cómo una computadora interpreta imágenes: filtros y bordes, características y correspondencias, geometría de cámaras y calibración, estéreo y reconstrucción 3D, flujo óptico, seguimiento, segmentación y detección de objetos, con una app que usa la cámara del lector.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;600&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" integrity="sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+" crossorigin="anonymous" referrerpolicy="no-referrer">
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js" integrity="sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KX76XF8R"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+<div class="wrap" data-page="imagenes-como-datos">
+<header class="topbar"><a class="brand" href="index.html">Visión por <b>computador</b></a><span class="eyebrow">Curso visual e interactivo · Computación</span><a class="al-sitio" href="https://aaramirez.github.io/">← Todos los cursos</a></header>
+<div class="layout">
+<nav class="toc" id="toc" aria-label="Ruta de aprendizaje"></nav>
+<main>
+<header class="page-head"><span class="num">CAPÍTULO 01 DE 11</span><h1>Imágenes como datos</h1><p class="lede">Para una computadora, una foto no es un paisaje: es una tabla de 230.400 números. Este capítulo sigue esos números desde la luz que entra por la lente hasta el archivo, mira qué guarda cada píxel y cómo se ordenan los colores, aprende a leer un histograma y a ecualizarlo, mide el ruido del sensor y lo que cuesta comprimir, y deja armada la mesa del curso: una escena con monedas, fichas y una taza, una app que lee la cámara de tu equipo cuadro por cuadro sin enviar nada a ninguna parte y una carpeta de práctica con el script que dibuja la misma mesa en Python.</p></header>
+<p class="aviso-curado" role="note">El material de Computación está en proceso de curado: puede tener errores.</p>
+<section><div class="prose"><p>Este capítulo abre el hilo del curso: a la app le da lo primero que necesita, <b>un cuadro</b>, y las herramientas para mirarlo como lo mira un programa: canales, histograma y color.</p></div></section>
+<section><h2>Historia: del proyecto de verano del MIT (1966) a ImageNet y la visión actual</h2><div class="analogia"><b>Imagínalo así</b><p>Enseñar a una computadora a ver se parece a enseñarle a leer a alguien que solo conoce los trazos de tinta: tiene la página entera, pero ninguna palabra. Cada generación de investigadores ha tenido que decidir qué es una «palabra» en una imagen: un borde, una esquina, un parche, una región o, hoy, lo que una red aprende por sí sola.</p></div><div class="prose"><p>La visión por computador (<i>computer vision</i>) es el campo que intenta extraer información útil de imágenes y video: qué hay, dónde, a qué distancia y cómo se mueve. Su primera fecha famosa es una subestimación célebre. En julio de 1966, Seymour Papert escribió en el MIT una nota de laboratorio, <i>The Summer Vision Project</i> (memorando AIM-100, <i>Artificial Intelligence Memo</i> 100, del Laboratorio de Inteligencia Artificial), que proponía usar a los estudiantes del verano para construir «una parte significativa de un sistema visual». Resultó ser el comienzo de un campo que, seis décadas después, sigue abierto.</p><p>Antes ya había un trabajo fundador: la tesis doctoral de Lawrence Roberts en el MIT (1963), <i>Machine Perception of Three-Dimensional Solids</i>, que extraía líneas de la foto de un bloque y las comparaba con modelos tridimensionales; de ahí viene el primer operador de bordes, la «cruz de Roberts». David Marr resumió en 1982, en su libro <i>Vision</i>, una manera de pensar el problema en tres niveles: la <b>teoría computacional</b> (qué problema se resuelve y por qué), la <b>representación y el algoritmo</b> (cómo se codifican la entrada y la salida y con qué pasos se pasa de una a otra) y la <b>implementación física</b> (en qué circuito o neuronas corre).</p></div><figure class="fig fig-esquema" id="01-diagrama-1"><div class="lienzo"><svg viewBox="0 0 900 400" style="min-width:760px" role="img" aria-label="Línea de tiempo de la visión por computador: 1963 Roberts y los sólidos tridimensionales; 1966 el Proyecto de verano de visión del MIT; 1979 a 1988 Otsu, Canny y Harris; 1982 Marr, Vision; 1999 y 2004 SIFT; 2001 Viola y Jones; 2009 ImageNet; 2012 AlexNet; 2014 a 2017 R-CNN, YOLO, U-Net y Mask R-CNN; 2020 NeRF, ViT y DETR; 2023 SAM." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="a01d1-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker><marker id="a01d1-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="a01d1-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">SEIS DÉCADAS DE VISIÓN POR COMPUTADOR: DE LOS SÓLIDOS DE BLOQUES A LOS MODELOS QUE SEGMENTAN CUALQUIER COSA</text>
+<path d="M40 215L880 215" class="ln" style="stroke-width:3"/>
+<path d="M60 210L60 220" class="ln"/>
+<text x="60" y="234" class="t t-s t-m" text-anchor="middle">1960</text>
+<path d="M182 210L182 220" class="ln"/>
+<text x="182" y="234" class="t t-s t-m" text-anchor="middle">1970</text>
+<path d="M304 210L304 220" class="ln"/>
+<text x="304" y="234" class="t t-s t-m" text-anchor="middle">1980</text>
+<path d="M426 210L426 220" class="ln"/>
+<text x="426" y="234" class="t t-s t-m" text-anchor="middle">1990</text>
+<path d="M548 210L548 220" class="ln"/>
+<text x="548" y="234" class="t t-s t-m" text-anchor="middle">2000</text>
+<path d="M670 210L670 220" class="ln"/>
+<text x="670" y="234" class="t t-s t-m" text-anchor="middle">2010</text>
+<path d="M792 210L792 220" class="ln"/>
+<text x="792" y="234" class="t t-s t-m" text-anchor="middle">2020</text>
+<path d="M96.6 215L96.6 160" class="ln" style="stroke-width:1.2"/>
+<circle cx="96.6" cy="215" r="4.5" class="c-tra"/>
+<rect x="21.6" y="95" width="150" height="65" rx="6" class="c-tra"/>
+<text x="96.6" y="112" class="t t-b t-s" text-anchor="middle">1963</text>
+<text x="96.6" y="129" class="t t-s" text-anchor="middle">Roberts: sólidos</text>
+<text x="96.6" y="144" class="t t-s" text-anchor="middle">3D desde imágenes</text>
+<path d="M133.2 215L133.2 270" class="ln" style="stroke-width:1.2"/>
+<circle cx="133.2" cy="215" r="4.5" class="c-apl"/>
+<rect x="58.2" y="270" width="150" height="65" rx="6" class="c-apl"/>
+<text x="133.2" y="287" class="t t-b t-s" text-anchor="middle">1966</text>
+<text x="133.2" y="304" class="t t-s" text-anchor="middle">Proyecto de verano</text>
+<text x="133.2" y="319" class="t t-s" text-anchor="middle">de visión (MIT)</text>
+<path d="M340.6 215L340.6 160" class="ln" style="stroke-width:1.2"/>
+<circle cx="340.6" cy="215" r="4.5" class="c-red"/>
+<rect x="265.6" y="112" width="150" height="48" rx="6" class="c-red"/>
+<text x="340.6" y="129" class="t t-b t-s" text-anchor="middle">1979–1988</text>
+<text x="340.6" y="146" class="t t-s" text-anchor="middle">Otsu, Canny, Harris</text>
+<path d="M328.4 215L328.4 270" class="ln" style="stroke-width:1.2"/>
+<circle cx="328.4" cy="215" r="4.5" class="c-tra"/>
+<rect x="268.4" y="270" width="120" height="48" rx="6" class="c-tra"/>
+<text x="328.4" y="287" class="t t-b t-s" text-anchor="middle">1982</text>
+<text x="328.4" y="304" class="t t-s" text-anchor="middle">Marr, Vision</text>
+<path d="M566.3 215L566.3 95" class="ln" style="stroke-width:1.2"/>
+<circle cx="566.3" cy="215" r="4.5" class="c-red"/>
+<rect x="511.3" y="47" width="110" height="48" rx="6" class="c-red"/>
+<text x="566.3" y="64" class="t t-b t-s" text-anchor="middle">1999–2004</text>
+<text x="566.3" y="81" class="t t-s" text-anchor="middle">SIFT (Lowe)</text>
+<path d="M560.2 215L560.2 270" class="ln" style="stroke-width:1.2"/>
+<circle cx="560.2" cy="215" r="4.5" class="c-enl"/>
+<rect x="500.2" y="270" width="120" height="48" rx="6" class="c-enl"/>
+<text x="560.2" y="287" class="t t-b t-s" text-anchor="middle">2001</text>
+<text x="560.2" y="304" class="t t-s" text-anchor="middle">Viola y Jones</text>
+<path d="M657.8 215L657.8 160" class="ln" style="stroke-width:1.2"/>
+<circle cx="657.8" cy="215" r="4.5" class="c-apl"/>
+<rect x="612.8" y="112" width="90" height="48" rx="6" class="c-apl"/>
+<text x="657.8" y="129" class="t t-b t-s" text-anchor="middle">2009</text>
+<text x="657.8" y="146" class="t t-s" text-anchor="middle">ImageNet</text>
+<path d="M694.4 215L694.4 270" class="ln" style="stroke-width:1.2"/>
+<circle cx="694.4" cy="215" r="4.5" class="c-apl"/>
+<rect x="649.4" y="270" width="90" height="48" rx="6" class="c-apl"/>
+<text x="694.4" y="287" class="t t-b t-s" text-anchor="middle">2012</text>
+<text x="694.4" y="304" class="t t-s" text-anchor="middle">AlexNet</text>
+<path d="M737.1 215L737.1 95" class="ln" style="stroke-width:1.2"/>
+<circle cx="737.1" cy="215" r="4.5" class="c-enl"/>
+<rect x="662.1" y="30" width="150" height="65" rx="6" class="c-enl"/>
+<text x="737.1" y="47" class="t t-b t-s" text-anchor="middle">2014–2017</text>
+<text x="737.1" y="64" class="t t-s" text-anchor="middle">R-CNN, YOLO, U-Net,</text>
+<text x="737.1" y="79" class="t t-s" text-anchor="middle">Mask R-CNN</text>
+<path d="M792 215L792 330" class="ln" style="stroke-width:1.2"/>
+<circle cx="792" cy="215" r="4.5" class="c-tra"/>
+<rect x="727" y="330" width="130" height="48" rx="6" class="c-tra"/>
+<text x="792" y="347" class="t t-b t-s" text-anchor="middle">2020</text>
+<text x="792" y="364" class="t t-s" text-anchor="middle">NeRF, ViT, DETR</text>
+<path d="M828.6 215L828.6 160" class="ln" style="stroke-width:1.2"/>
+<circle cx="828.6" cy="215" r="4.5" class="c-apl"/>
+<rect x="788.6" y="112" width="80" height="48" rx="6" class="c-apl"/>
+<text x="828.6" y="129" class="t t-b t-s" text-anchor="middle">2023</text>
+<text x="828.6" y="146" class="t t-s" text-anchor="middle">SAM</text>
+<text x="450" y="385" class="t t-s t-m" text-anchor="middle">De reglas escritas a mano (1960–2011) a modelos que aprenden de millones de imágenes (desde 2012).</text>
+</svg></div><figcaption><b>Una línea de tiempo.</b> El eje va de 1960 a 2025. Arriba y abajo, once hitos: Roberts (1963), el Proyecto de verano de visión (1966, memorando AIM-100), Otsu, Canny y Harris (1979 a 1988), Marr (1982), SIFT (<i>Scale-Invariant Feature Transform</i>) de Lowe (1999 y 2004), Viola y Jones (2001), ImageNet (2009), AlexNet (2012), R-CNN, YOLO (<i>You Only Look Once</i>), U-Net y Mask R-CNN (2014 a 2017), NeRF, ViT y DETR (2020) y SAM (2023). Hasta 2011, casi todo es una regla escrita a mano; desde 2012, casi todo aprende de datos.</figcaption></figure><div class="prose"><p>Los siguientes treinta años fueron de ingeniería de reglas: detectores de bordes (Canny, 1986), de esquinas (Harris y Stephens, 1988), características invariantes a la escala (SIFT, de David Lowe: 1999 y 2004) y el primer detector de caras en tiempo real (Viola y Jones, 2001). Todos aparecen en este curso, porque siguen vivos dentro de cámaras, robots y bibliotecas. El giro llegó con los datos: <b>ImageNet</b> (Deng y otros, 2009) reunió millones de imágenes etiquetadas (más de 15 millones en más de 22.000 categorías, según describe el artículo de AlexNet) y organizó un concurso anual sobre 1.000 categorías. En la edición de 2012, la red convolucional <b>AlexNet</b> (Krizhevsky, Sutskever y Hinton) bajó el error de los cinco mejores aciertos (<i>top-5</i>) a 15,3 %, mientras que la segunda mejor entrada tenía 26,2 %. Desde entonces el campo se reparte entre los métodos clásicos, que son rápidos, explicables y no necesitan datos, y los aprendidos, que son más potentes y necesitan muchos. La geometría de este curso sigue siendo la base de ambos.</p></div></section>
+<section><h2>Formación de la imagen: luz, lente y sensor; el mosaico de Bayer</h2><div class="analogia"><b>Imagínalo así</b><p>Una cámara estenopeica es una caja oscura con un agujerito: cada punto de la escena manda un solo rayo y pinta un punto en la pared del fondo. Un lente es un agujero grande con trampa: reúne muchos rayos del mismo punto en un solo lugar y deja entrar mucha más luz, pero solo enfoca bien lo que está a cierta distancia.</p></div><div class="prose"><p>Una imagen digital es el resultado de una cadena de tres piezas físicas y varias de cálculo. La <b>luz</b> de la escena se refleja en los objetos. La <b>lente</b> (<i>lens</i>) la reúne sobre un plano; con una lente delgada de <b>distancia focal</b> (<i>focal length</i>) <span class="math">f</span>, un objeto a distancia <span class="math">z</span> se enfoca a una distancia <span class="math">z'</span> detrás de la lente que cumple</p><div class="math-display">\frac{1}{f} = \frac{1}{z} + \frac{1}{z'}</div><p>Lo que está a otra distancia queda desenfocado: es el origen de la <b>profundidad de campo</b> (<i>depth of field</i>), el margen de distancias que se ve nítido. El <b>sensor</b> (<i>image sensor</i>) es una rejilla de millones de fotodiodos: cada uno, durante el <b>tiempo de exposición</b> (<i>exposure time</i>, lo que tarda el obturador abierto), cuenta fotones y los convierte en carga eléctrica (<i>fotones → electrones</i>). Casi todas las cámaras de consumo actuales usan sensores CMOS (<i>Complementary Metal-Oxide-Semiconductor</i>). Un convertidor analógico-digital (A/D) mide esa carga y la entrega como un número entero de 8 a 14 bits.</p></div><figure class="fig fig-flujo" id="01-diagrama-2"><div class="lienzo"><svg viewBox="0 0 900 420" style="min-width:760px" role="img" aria-label="Arriba, un objeto, una lente delgada y un sensor: el rayo por el centro de la lente y el rayo paralelo al eje se cruzan en el sensor y forman una imagen invertida; vale 1 sobre f igual a 1 sobre z más 1 sobre z prima. Abajo, seis etapas: luz, lente, filtro de color de Bayer, fotodiodos, convertidor analógico digital, y procesado con compresión; con el ruido de disparo, el de lectura y la cuantización marcados donde aparecen." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="a01d2-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker><marker id="a01d2-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="a01d2-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">DE LA LUZ A LOS NÚMEROS: LA CADENA QUE FORMA UNA IMAGEN</text>
+<path d="M40 150L700 150" class="ln ln-d" style="opacity:.5"/>
+<path d="M100 150L100 80" class="ln" style="stroke-width:3" marker-end="url(#a01d2-a)"/>
+<text x="100" y="166" class="t t-s" text-anchor="middle">objeto</text>
+<ellipse cx="360" cy="150" rx="9" ry="78" class="c-red"/>
+<text x="360" y="62" class="t t-s t-b" text-anchor="middle">lente</text>
+<path d="M620 70L620 240" class="ln" style="stroke-width:4"/>
+<text x="620" y="256" class="t t-s t-b" text-anchor="middle">sensor</text>
+<path d="M100 80L620 220" class="ln" style="stroke:var(--c-apl);stroke-width:1.5"/>
+<path d="M100 80L360 80" class="ln" style="stroke:var(--c-tra);stroke-width:1.5"/>
+<path d="M360 80L620 220" class="ln" style="stroke:var(--c-tra);stroke-width:1.5"/>
+<path d="M620 150L620 220" class="ln" style="stroke-width:3" marker-end="url(#a01d2-a)"/>
+<text x="628" y="224" class="t t-s" text-anchor="start">imagen invertida</text>
+<path d="M100 190L360 190" class="ln" marker-end="url(#a01d2-m)" marker-start="url(#a01d2-m)"/>
+<text x="230" y="186" class="t t-b" text-anchor="middle">z</text>
+<path d="M360 190L620 190" class="ln" marker-end="url(#a01d2-m)" marker-start="url(#a01d2-m)"/>
+<text x="490" y="186" class="t t-b" text-anchor="middle">z′</text>
+<text x="740" y="80" class="t t-b" text-anchor="start">Lente delgada</text>
+<text x="740" y="102" class="t t-mono t-b" text-anchor="start">1 / f = 1 / z + 1 / z′</text>
+<text x="740" y="124" class="t t-s t-m" text-anchor="start">f: distancia focal de la lente</text>
+<text x="740" y="140" class="t t-s t-m" text-anchor="start">z: distancia al objeto</text>
+<text x="740" y="156" class="t t-s t-m" text-anchor="start">z′: distancia al sensor</text>
+<text x="740" y="172" class="t t-s t-m" text-anchor="start">Lo que está a otra z queda</text>
+<text x="740" y="188" class="t t-s t-m" text-anchor="start">desenfocado en el sensor.</text>
+<rect x="28" y="262" width="130" height="56" rx="6" class="c-fis"/>
+<text x="93" y="286" class="t t-b" text-anchor="middle">Luz</text>
+<text x="93" y="304" class="t t-s t-m" text-anchor="middle">fotones</text>
+<text x="93" y="340" class="t t-s t-m" text-anchor="middle">luz de la escena</text>
+<text x="93" y="354" class="t t-s t-m" text-anchor="middle">(la ilumina la lámpara)</text>
+<path d="M159 290L171 290" class="ln" marker-end="url(#a01d2-m)"/>
+<rect x="172" y="262" width="130" height="56" rx="6" class="c-red"/>
+<text x="237" y="286" class="t t-b" text-anchor="middle">Lente</text>
+<text x="237" y="304" class="t t-s t-m" text-anchor="middle">enfoca</text>
+<text x="237" y="340" class="t t-s t-m" text-anchor="middle">pierde bordes: viñeteo,</text>
+<text x="237" y="354" class="t t-s t-m" text-anchor="middle">distorsión</text>
+<path d="M303 290L315 290" class="ln" marker-end="url(#a01d2-m)"/>
+<rect x="316" y="262" width="130" height="56" rx="6" class="c-enl"/>
+<text x="381" y="286" class="t t-b" text-anchor="middle">Filtro de Bayer</text>
+<text x="381" y="304" class="t t-s t-m" text-anchor="middle">un color por píxel</text>
+<text x="381" y="340" class="t t-s t-m" text-anchor="middle">sensor monocromo +</text>
+<text x="381" y="354" class="t t-s t-m" text-anchor="middle">filtro de color</text>
+<path d="M447 290L459 290" class="ln" marker-end="url(#a01d2-m)"/>
+<rect x="460" y="262" width="130" height="56" rx="6" class="c-apl"/>
+<text x="525" y="286" class="t t-b" text-anchor="middle">Fotodiodos</text>
+<text x="525" y="304" class="t t-s t-m" text-anchor="middle">fotones → electrones</text>
+<text x="525" y="340" class="t t-s t-m" text-anchor="middle">ruido de disparo:</text>
+<text x="525" y="354" class="t t-s t-m" text-anchor="middle">σ = √N fotones</text>
+<path d="M591 290L603 290" class="ln" marker-end="url(#a01d2-m)"/>
+<rect x="604" y="262" width="130" height="56" rx="6" class="c-tra"/>
+<text x="669" y="286" class="t t-b" text-anchor="middle">Convertidor A/D</text>
+<text x="669" y="304" class="t t-s t-m" text-anchor="middle">voltaje → número</text>
+<text x="669" y="340" class="t t-s t-m" text-anchor="middle">ruido de lectura;</text>
+<text x="669" y="354" class="t t-s t-m" text-anchor="middle">8 a 14 bits</text>
+<path d="M735 290L747 290" class="ln" marker-end="url(#a01d2-m)"/>
+<rect x="748" y="262" width="130" height="56" rx="6" class="c-red"/>
+<text x="813" y="286" class="t t-b" text-anchor="middle">Procesado</text>
+<text x="813" y="304" class="t t-s t-m" text-anchor="middle">demosaico, JPEG</text>
+<text x="813" y="340" class="t t-s t-m" text-anchor="middle">balance de blancos,</text>
+<text x="813" y="354" class="t t-s t-m" text-anchor="middle">gamma, compresión</text>
+<text x="450" y="400" class="t t-s t-m" text-anchor="middle">Cada etapa deja huella en los datos: lo que llega al algoritmo ya pasó por todas.</text>
+</svg></div><figcaption><b>De la luz a los números.</b> Arriba, una lente delgada: el rayo por el centro de la lente y el rayo paralelo al eje se cruzan en el sensor y dibujan la imagen invertida del objeto; la distancia al objeto es <span class="math">z</span> y la del sensor es <span class="math">z'</span>. Abajo, las seis etapas: luz, lente, filtro de Bayer, fotodiodos, convertidor A/D y procesado. Cada una deja una huella: el ruido de disparo aparece al contar fotones y el de lectura al medir la carga.</figcaption></figure><div class="prose"><p>Hay una complicación: un fotodiodo mide <b>cuánta</b> luz recibe, no de qué color. Para obtener color, cada fotodiodo lleva encima un filtro de uno de tres colores. Casi todas las cámaras usan el <b>mosaico de Bayer</b> (<i>Bayer filter mosaic</i>), patentado por Bryce Bayer, de Kodak, en 1976: filtros rojos, verdes y azules en un patrón que se repite cada 2 × 2 celdas, con <b>dos verdes por cada rojo y cada azul</b>, porque el ojo humano es más sensible al verde. Resultado: cada píxel del sensor mide un solo color, y los otros dos se <b>estiman</b> a partir de los vecinos. Este cálculo es el <b>demosaico</b> (<i>demosaicing</i>), y por eso dos de cada tres números de una foto en color son interpolados.</p></div><figure class="fig fig-esquema" id="01-diagrama-3"><div class="lienzo"><svg viewBox="0 0 900 400" style="min-width:760px" role="img" aria-label="A la izquierda, un mosaico de Bayer de 8 por 6 fotodiodos con el patrón rojo, verde, verde, azul repetido; una celda de 2 por 2 resaltada. En el centro, el demosaico: en un fotodiodo verde, el rojo se estima con la media de los dos rojos vecinos de la izquierda y la derecha, y el azul con la media de los dos azules de arriba y abajo. A la derecha, las proporciones: 50 por ciento verdes, 25 rojos y 25 azules." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="a01d3-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker><marker id="a01d3-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="a01d3-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">EL MOSAICO DE BAYER: CADA PÍXEL MIDE UN SOLO COLOR</text>
+<rect x="30" y="56" width="38" height="38" rx="0" class="c-apl"/>
+<text x="49" y="80" class="t t-b" text-anchor="middle">R</text>
+<rect x="68" y="56" width="38" height="38" rx="0" class="c-enl"/>
+<text x="87" y="80" class="t t-b" text-anchor="middle">G</text>
+<rect x="106" y="56" width="38" height="38" rx="0" class="c-apl"/>
+<text x="125" y="80" class="t t-b" text-anchor="middle">R</text>
+<rect x="144" y="56" width="38" height="38" rx="0" class="c-enl"/>
+<text x="163" y="80" class="t t-b" text-anchor="middle">G</text>
+<rect x="182" y="56" width="38" height="38" rx="0" class="c-apl"/>
+<text x="201" y="80" class="t t-b" text-anchor="middle">R</text>
+<rect x="220" y="56" width="38" height="38" rx="0" class="c-enl"/>
+<text x="239" y="80" class="t t-b" text-anchor="middle">G</text>
+<rect x="258" y="56" width="38" height="38" rx="0" class="c-apl"/>
+<text x="277" y="80" class="t t-b" text-anchor="middle">R</text>
+<rect x="296" y="56" width="38" height="38" rx="0" class="c-enl"/>
+<text x="315" y="80" class="t t-b" text-anchor="middle">G</text>
+<rect x="30" y="94" width="38" height="38" rx="0" class="c-enl"/>
+<text x="49" y="118" class="t t-b" text-anchor="middle">G</text>
+<rect x="68" y="94" width="38" height="38" rx="0" class="c-red"/>
+<text x="87" y="118" class="t t-b" text-anchor="middle">B</text>
+<rect x="106" y="94" width="38" height="38" rx="0" class="c-enl"/>
+<text x="125" y="118" class="t t-b" text-anchor="middle">G</text>
+<rect x="144" y="94" width="38" height="38" rx="0" class="c-red"/>
+<text x="163" y="118" class="t t-b" text-anchor="middle">B</text>
+<rect x="182" y="94" width="38" height="38" rx="0" class="c-enl"/>
+<text x="201" y="118" class="t t-b" text-anchor="middle">G</text>
+<rect x="220" y="94" width="38" height="38" rx="0" class="c-red"/>
+<text x="239" y="118" class="t t-b" text-anchor="middle">B</text>
+<rect x="258" y="94" width="38" height="38" rx="0" class="c-enl"/>
+<text x="277" y="118" class="t t-b" text-anchor="middle">G</text>
+<rect x="296" y="94" width="38" height="38" rx="0" class="c-red"/>
+<text x="315" y="118" class="t t-b" text-anchor="middle">B</text>
+<rect x="30" y="132" width="38" height="38" rx="0" class="c-apl"/>
+<text x="49" y="156" class="t t-b" text-anchor="middle">R</text>
+<rect x="68" y="132" width="38" height="38" rx="0" class="c-enl"/>
+<text x="87" y="156" class="t t-b" text-anchor="middle">G</text>
+<rect x="106" y="132" width="38" height="38" rx="0" class="c-apl"/>
+<text x="125" y="156" class="t t-b" text-anchor="middle">R</text>
+<rect x="144" y="132" width="38" height="38" rx="0" class="c-enl"/>
+<text x="163" y="156" class="t t-b" text-anchor="middle">G</text>
+<rect x="182" y="132" width="38" height="38" rx="0" class="c-apl"/>
+<text x="201" y="156" class="t t-b" text-anchor="middle">R</text>
+<rect x="220" y="132" width="38" height="38" rx="0" class="c-enl"/>
+<text x="239" y="156" class="t t-b" text-anchor="middle">G</text>
+<rect x="258" y="132" width="38" height="38" rx="0" class="c-apl"/>
+<text x="277" y="156" class="t t-b" text-anchor="middle">R</text>
+<rect x="296" y="132" width="38" height="38" rx="0" class="c-enl"/>
+<text x="315" y="156" class="t t-b" text-anchor="middle">G</text>
+<rect x="30" y="170" width="38" height="38" rx="0" class="c-enl"/>
+<text x="49" y="194" class="t t-b" text-anchor="middle">G</text>
+<rect x="68" y="170" width="38" height="38" rx="0" class="c-red"/>
+<text x="87" y="194" class="t t-b" text-anchor="middle">B</text>
+<rect x="106" y="170" width="38" height="38" rx="0" class="c-enl"/>
+<text x="125" y="194" class="t t-b" text-anchor="middle">G</text>
+<rect x="144" y="170" width="38" height="38" rx="0" class="c-red"/>
+<text x="163" y="194" class="t t-b" text-anchor="middle">B</text>
+<rect x="182" y="170" width="38" height="38" rx="0" class="c-enl"/>
+<text x="201" y="194" class="t t-b" text-anchor="middle">G</text>
+<rect x="220" y="170" width="38" height="38" rx="0" class="c-red"/>
+<text x="239" y="194" class="t t-b" text-anchor="middle">B</text>
+<rect x="258" y="170" width="38" height="38" rx="0" class="c-enl"/>
+<text x="277" y="194" class="t t-b" text-anchor="middle">G</text>
+<rect x="296" y="170" width="38" height="38" rx="0" class="c-red"/>
+<text x="315" y="194" class="t t-b" text-anchor="middle">B</text>
+<rect x="30" y="208" width="38" height="38" rx="0" class="c-apl"/>
+<text x="49" y="232" class="t t-b" text-anchor="middle">R</text>
+<rect x="68" y="208" width="38" height="38" rx="0" class="c-enl"/>
+<text x="87" y="232" class="t t-b" text-anchor="middle">G</text>
+<rect x="106" y="208" width="38" height="38" rx="0" class="c-apl"/>
+<text x="125" y="232" class="t t-b" text-anchor="middle">R</text>
+<rect x="144" y="208" width="38" height="38" rx="0" class="c-enl"/>
+<text x="163" y="232" class="t t-b" text-anchor="middle">G</text>
+<rect x="182" y="208" width="38" height="38" rx="0" class="c-apl"/>
+<text x="201" y="232" class="t t-b" text-anchor="middle">R</text>
+<rect x="220" y="208" width="38" height="38" rx="0" class="c-enl"/>
+<text x="239" y="232" class="t t-b" text-anchor="middle">G</text>
+<rect x="258" y="208" width="38" height="38" rx="0" class="c-apl"/>
+<text x="277" y="232" class="t t-b" text-anchor="middle">R</text>
+<rect x="296" y="208" width="38" height="38" rx="0" class="c-enl"/>
+<text x="315" y="232" class="t t-b" text-anchor="middle">G</text>
+<rect x="30" y="246" width="38" height="38" rx="0" class="c-enl"/>
+<text x="49" y="270" class="t t-b" text-anchor="middle">G</text>
+<rect x="68" y="246" width="38" height="38" rx="0" class="c-red"/>
+<text x="87" y="270" class="t t-b" text-anchor="middle">B</text>
+<rect x="106" y="246" width="38" height="38" rx="0" class="c-enl"/>
+<text x="125" y="270" class="t t-b" text-anchor="middle">G</text>
+<rect x="144" y="246" width="38" height="38" rx="0" class="c-red"/>
+<text x="163" y="270" class="t t-b" text-anchor="middle">B</text>
+<rect x="182" y="246" width="38" height="38" rx="0" class="c-enl"/>
+<text x="201" y="270" class="t t-b" text-anchor="middle">G</text>
+<rect x="220" y="246" width="38" height="38" rx="0" class="c-red"/>
+<text x="239" y="270" class="t t-b" text-anchor="middle">B</text>
+<rect x="258" y="246" width="38" height="38" rx="0" class="c-enl"/>
+<text x="277" y="270" class="t t-b" text-anchor="middle">G</text>
+<rect x="296" y="246" width="38" height="38" rx="0" class="c-red"/>
+<text x="315" y="270" class="t t-b" text-anchor="middle">B</text>
+<rect x="30" y="56" width="76" height="76" rx="0" class="caja" style="fill:none;stroke:var(--accent);stroke-width:3"/>
+<text x="182" y="306" class="t t-s t-m" text-anchor="middle">Sensor de 8 × 6 fotodiodos (patrón RGGB)</text>
+<text x="182" y="324" class="t t-s" text-anchor="middle" style="fill:var(--accent)">el cuadro azul es la celda de 2 × 2 que se repite</text>
+<text x="469" y="78" class="t t-b" text-anchor="middle">Demosaico en un píxel verde</text>
+<rect x="400" y="90" width="46" height="46" rx="0" class="c-red"/>
+<text x="423" y="118" class="t t-b" text-anchor="middle">B</text>
+<rect x="446" y="90" width="46" height="46" rx="0" class="c-enl"/>
+<text x="469" y="118" class="t t-b" text-anchor="middle">G</text>
+<rect x="492" y="90" width="46" height="46" rx="0" class="c-red"/>
+<text x="515" y="118" class="t t-b" text-anchor="middle">B</text>
+<rect x="400" y="136" width="46" height="46" rx="0" class="c-apl"/>
+<text x="423" y="164" class="t t-b" text-anchor="middle">R</text>
+<rect x="446" y="136" width="46" height="46" rx="0" class="c-enl"/>
+<text x="469" y="164" class="t t-b" text-anchor="middle">G</text>
+<rect x="492" y="136" width="46" height="46" rx="0" class="c-apl"/>
+<text x="515" y="164" class="t t-b" text-anchor="middle">R</text>
+<rect x="400" y="182" width="46" height="46" rx="0" class="c-red"/>
+<text x="423" y="210" class="t t-b" text-anchor="middle">B</text>
+<rect x="446" y="182" width="46" height="46" rx="0" class="c-enl"/>
+<text x="469" y="210" class="t t-b" text-anchor="middle">G</text>
+<rect x="492" y="182" width="46" height="46" rx="0" class="c-red"/>
+<text x="515" y="210" class="t t-b" text-anchor="middle">B</text>
+<rect x="446" y="136" width="46" height="46" rx="0" class="caja" style="fill:none;stroke:var(--accent);stroke-width:3"/>
+<text x="394" y="252" class="t t-s t-mono" text-anchor="start">G: se midió</text>
+<text x="394" y="268" class="t t-s t-mono" text-anchor="start">R = (R izq. + R der.) / 2</text>
+<text x="394" y="284" class="t t-s t-mono" text-anchor="start">B = (B arriba + B abajo) / 2</text>
+<text x="394" y="314" class="t t-s t-m" text-anchor="start">Dos de cada tres números de una foto en</text>
+<text x="394" y="330" class="t t-s t-m" text-anchor="start">color se estiman por interpolación.</text>
+<text x="640" y="70" class="t t-b" text-anchor="start">Proporción de fotodiodos</text>
+<rect x="640" y="90" width="160" height="30" rx="4" class="c-enl"/>
+<text x="808" y="110" class="t t-b" text-anchor="start">50 % verdes</text>
+<rect x="640" y="136" width="80" height="30" rx="4" class="c-apl"/>
+<text x="728" y="156" class="t t-b" text-anchor="start">25 % rojos</text>
+<rect x="640" y="182" width="80" height="30" rx="4" class="c-red"/>
+<text x="728" y="202" class="t t-b" text-anchor="start">25 % azules</text>
+<text x="640" y="245" class="t t-s t-m" text-anchor="start">El ojo humano es más sensible al verde,</text>
+<text x="640" y="261" class="t t-s t-m" text-anchor="start">y el mosaico lo refleja. La patente de</text>
+<text x="640" y="277" class="t t-s t-m" text-anchor="start">Bryce Bayer, de Kodak, es de 1976.</text>
+<text x="640" y="293" class="t t-s t-m" text-anchor="start">OpenCV lo desarma con cv2.cvtColor y</text>
+<text x="640" y="309" class="t t-s t-m" text-anchor="start">las constantes COLOR_Bayer…2BGR.</text>
+</svg></div><figcaption><b>El mosaico de Bayer.</b> A la izquierda, ocho por seis fotodiodos con el patrón rojo, verde, verde, azul; el cuadro azul marca la celda de 2 × 2 que se repite. En el centro, el demosaico de un píxel verde: su rojo es el promedio de los dos rojos a su izquierda y derecha, y su azul el de los dos azules de arriba y abajo. A la derecha, las proporciones: 50 % verdes, 25 % rojos y 25 % azules.</figcaption></figure><div class="prose"><p>Después del demosaico, el procesador de imagen (ISP, <i>Image Signal Processor</i>) hace el resto: el <b>balance de blancos</b> (<i>white balance</i>, corregir los colores para que lo blanco se vea blanco con cualquier luz), la reducción de ruido, la curva de tonos (gamma) y, al final, la compresión. Todo eso ocurre antes de que tu programa vea un solo píxel, y es la razón de que una foto de celular y una del mismo objeto con otra cámara se vean distintas. Lo que sí controlas es la exposición: el tiempo de exposición, la apertura de la lente y la <b>ganancia</b> (<i>gain</i>), que se expresa en la escala <b>ISO</b> (<i>International Organization for Standardization</i>, el organismo que fijó la escala de sensibilidad de la fotografía). Más luz recogida significa menos ruido; más ganancia, más ruido.</p></div></section>
+<section><h2>Píxeles, canales, profundidad de bits y espacios de color (RGB, HSV, Lab)</h2><div class="analogia"><b>Imagínalo así</b><p>Piensa en una hoja cuadriculada donde cada casilla lleva un número. Para una foto en gris, un número por casilla; para una en color, una pila de tres hojas, una por cada color primario. Un programa no ve «una moneda»: ve esas hojas, y lo único que puede hacer es operar con los números.</p></div><div class="prose"><p>Una imagen digital es una función <span class="math">I(x, y)</span> que asigna a cada punto de una cuadrícula un valor: un número (en gris) o tres (en color). Cada elemento de la cuadrícula es un <b>píxel</b> (<i>pixel</i>, de <i>picture element</i>), y cada número de un píxel, un <b>canal</b> (<i>channel</i>). En un arreglo de NumPy, una imagen en color es de forma <code>(alto, ancho, 3)</code>; la mesa de este curso mide 320 × 240 y ocupa <span class="math">240 \times 320 \times 3 = 230.400</span> bytes sin comprimir. El origen está <b>arriba a la izquierda</b>, x crece hacia la derecha e y hacia <b>abajo</b>, y se indexa <code>img[y, x]</code>: fila primero, columna después. Los dos descuidos más frecuentes de quien empieza con OpenCV son justo esos: el orden <code>[y, x]</code> y que OpenCV guarda los canales en orden <b>B, G, R</b> y no R, G, B.</p></div><figure class="fig fig-esquema" id="01-diagrama-4"><div class="lienzo"><svg viewBox="0 0 900 400" style="min-width:760px" role="img" aria-label="A la izquierda, un parche de 6 por 6 píxeles tomado del borde de la moneda M1, dibujado como cuadros de gris y como la tabla de niveles, de unos 50 en el fondo a unos 180 dentro de la moneda. A la derecha, la imagen en color como tres tablas apiladas, rojo, verde y azul, con forma 240 por 320 por 3, el origen arriba a la izquierda, x hacia la derecha e y hacia abajo, y el índice y, x, canal." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="a01d4-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker><marker id="a01d4-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="a01d4-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">UNA IMAGEN ES UNA TABLA DE NÚMEROS</text>
+<text x="30" y="56" class="t t-s t-b" text-anchor="start">Parche del borde de M1 (x de 44 a 49, y de 52 a 57)</text>
+<rect x="30" y="70" width="34" height="34" rx="0" class="caja" style="fill:rgb(52,52,52);stroke:var(--line)"/>
+<rect x="64" y="70" width="34" height="34" rx="0" class="caja" style="fill:rgb(55,55,55);stroke:var(--line)"/>
+<rect x="98" y="70" width="34" height="34" rx="0" class="caja" style="fill:rgb(47,47,47);stroke:var(--line)"/>
+<rect x="132" y="70" width="34" height="34" rx="0" class="caja" style="fill:rgb(138,138,138);stroke:var(--line)"/>
+<rect x="166" y="70" width="34" height="34" rx="0" class="caja" style="fill:rgb(177,177,177);stroke:var(--line)"/>
+<rect x="200" y="70" width="34" height="34" rx="0" class="caja" style="fill:rgb(177,177,177);stroke:var(--line)"/>
+<rect x="30" y="104" width="34" height="34" rx="0" class="caja" style="fill:rgb(49,49,49);stroke:var(--line)"/>
+<rect x="64" y="104" width="34" height="34" rx="0" class="caja" style="fill:rgb(54,54,54);stroke:var(--line)"/>
+<rect x="98" y="104" width="34" height="34" rx="0" class="caja" style="fill:rgb(50,50,50);stroke:var(--line)"/>
+<rect x="132" y="104" width="34" height="34" rx="0" class="caja" style="fill:rgb(158,158,158);stroke:var(--line)"/>
+<rect x="166" y="104" width="34" height="34" rx="0" class="caja" style="fill:rgb(174,174,174);stroke:var(--line)"/>
+<rect x="200" y="104" width="34" height="34" rx="0" class="caja" style="fill:rgb(181,181,181);stroke:var(--line)"/>
+<rect x="30" y="138" width="34" height="34" rx="0" class="caja" style="fill:rgb(52,52,52);stroke:var(--line)"/>
+<rect x="64" y="138" width="34" height="34" rx="0" class="caja" style="fill:rgb(54,54,54);stroke:var(--line)"/>
+<rect x="98" y="138" width="34" height="34" rx="0" class="caja" style="fill:rgb(52,52,52);stroke:var(--line)"/>
+<rect x="132" y="138" width="34" height="34" rx="0" class="caja" style="fill:rgb(173,173,173);stroke:var(--line)"/>
+<rect x="166" y="138" width="34" height="34" rx="0" class="caja" style="fill:rgb(177,177,177);stroke:var(--line)"/>
+<rect x="200" y="138" width="34" height="34" rx="0" class="caja" style="fill:rgb(181,181,181);stroke:var(--line)"/>
+<rect x="30" y="172" width="34" height="34" rx="0" class="caja" style="fill:rgb(49,49,49);stroke:var(--line)"/>
+<rect x="64" y="172" width="34" height="34" rx="0" class="caja" style="fill:rgb(50,50,50);stroke:var(--line)"/>
+<rect x="98" y="172" width="34" height="34" rx="0" class="caja" style="fill:rgb(48,48,48);stroke:var(--line)"/>
+<rect x="132" y="172" width="34" height="34" rx="0" class="caja" style="fill:rgb(171,171,171);stroke:var(--line)"/>
+<rect x="166" y="172" width="34" height="34" rx="0" class="caja" style="fill:rgb(172,172,172);stroke:var(--line)"/>
+<rect x="200" y="172" width="34" height="34" rx="0" class="caja" style="fill:rgb(180,180,180);stroke:var(--line)"/>
+<rect x="30" y="206" width="34" height="34" rx="0" class="caja" style="fill:rgb(51,51,51);stroke:var(--line)"/>
+<rect x="64" y="206" width="34" height="34" rx="0" class="caja" style="fill:rgb(49,49,49);stroke:var(--line)"/>
+<rect x="98" y="206" width="34" height="34" rx="0" class="caja" style="fill:rgb(49,49,49);stroke:var(--line)"/>
+<rect x="132" y="206" width="34" height="34" rx="0" class="caja" style="fill:rgb(156,156,156);stroke:var(--line)"/>
+<rect x="166" y="206" width="34" height="34" rx="0" class="caja" style="fill:rgb(175,175,175);stroke:var(--line)"/>
+<rect x="200" y="206" width="34" height="34" rx="0" class="caja" style="fill:rgb(176,176,176);stroke:var(--line)"/>
+<rect x="30" y="240" width="34" height="34" rx="0" class="caja" style="fill:rgb(50,50,50);stroke:var(--line)"/>
+<rect x="64" y="240" width="34" height="34" rx="0" class="caja" style="fill:rgb(42,42,42);stroke:var(--line)"/>
+<rect x="98" y="240" width="34" height="34" rx="0" class="caja" style="fill:rgb(47,47,47);stroke:var(--line)"/>
+<rect x="132" y="240" width="34" height="34" rx="0" class="caja" style="fill:rgb(138,138,138);stroke:var(--line)"/>
+<rect x="166" y="240" width="34" height="34" rx="0" class="caja" style="fill:rgb(178,178,178);stroke:var(--line)"/>
+<rect x="200" y="240" width="34" height="34" rx="0" class="caja" style="fill:rgb(177,177,177);stroke:var(--line)"/>
+<text x="289" y="92" class="t t-s t-mono" text-anchor="middle">52</text>
+<text x="327" y="92" class="t t-s t-mono" text-anchor="middle">55</text>
+<text x="365" y="92" class="t t-s t-mono" text-anchor="middle">47</text>
+<text x="403" y="92" class="t t-s t-mono" text-anchor="middle">138</text>
+<text x="441" y="92" class="t t-s t-mono" text-anchor="middle">177</text>
+<text x="479" y="92" class="t t-s t-mono" text-anchor="middle">177</text>
+<text x="289" y="126" class="t t-s t-mono" text-anchor="middle">49</text>
+<text x="327" y="126" class="t t-s t-mono" text-anchor="middle">54</text>
+<text x="365" y="126" class="t t-s t-mono" text-anchor="middle">50</text>
+<text x="403" y="126" class="t t-s t-mono" text-anchor="middle">158</text>
+<text x="441" y="126" class="t t-s t-mono" text-anchor="middle">174</text>
+<text x="479" y="126" class="t t-s t-mono" text-anchor="middle">181</text>
+<text x="289" y="160" class="t t-s t-mono" text-anchor="middle">52</text>
+<text x="327" y="160" class="t t-s t-mono" text-anchor="middle">54</text>
+<text x="365" y="160" class="t t-s t-mono" text-anchor="middle">52</text>
+<text x="403" y="160" class="t t-s t-mono" text-anchor="middle">173</text>
+<text x="441" y="160" class="t t-s t-mono" text-anchor="middle">177</text>
+<text x="479" y="160" class="t t-s t-mono" text-anchor="middle">181</text>
+<text x="289" y="194" class="t t-s t-mono" text-anchor="middle">49</text>
+<text x="327" y="194" class="t t-s t-mono" text-anchor="middle">50</text>
+<text x="365" y="194" class="t t-s t-mono" text-anchor="middle">48</text>
+<text x="403" y="194" class="t t-s t-mono" text-anchor="middle">171</text>
+<text x="441" y="194" class="t t-s t-mono" text-anchor="middle">172</text>
+<text x="479" y="194" class="t t-s t-mono" text-anchor="middle">180</text>
+<text x="289" y="228" class="t t-s t-mono" text-anchor="middle">51</text>
+<text x="327" y="228" class="t t-s t-mono" text-anchor="middle">49</text>
+<text x="365" y="228" class="t t-s t-mono" text-anchor="middle">49</text>
+<text x="403" y="228" class="t t-s t-mono" text-anchor="middle">156</text>
+<text x="441" y="228" class="t t-s t-mono" text-anchor="middle">175</text>
+<text x="479" y="228" class="t t-s t-mono" text-anchor="middle">176</text>
+<text x="289" y="262" class="t t-s t-mono" text-anchor="middle">50</text>
+<text x="327" y="262" class="t t-s t-mono" text-anchor="middle">42</text>
+<text x="365" y="262" class="t t-s t-mono" text-anchor="middle">47</text>
+<text x="403" y="262" class="t t-s t-mono" text-anchor="middle">138</text>
+<text x="441" y="262" class="t t-s t-mono" text-anchor="middle">178</text>
+<text x="479" y="262" class="t t-s t-mono" text-anchor="middle">177</text>
+<rect x="266" y="64" width="234" height="216" rx="6" class="caja" style="fill:none"/>
+<text x="389" y="302" class="t t-s t-m" text-anchor="middle">los mismos píxeles, en niveles de gris</text>
+<text x="132" y="302" class="t t-s t-m" text-anchor="middle">como se ven</text>
+<text x="30" y="330" class="t t-s" text-anchor="start">Gris de 8 bits: 256 niveles, de 0 (negro) a 255 (blanco).</text>
+<text x="30" y="346" class="t t-s" text-anchor="start">El fondo de la mesa está hacia 53 y el centro de una moneda plateada, hacia 198.</text>
+<rect x="684" y="56" width="190" height="140" rx="4" class="c-red"/>
+<text x="692" y="74" class="t t-s t-b" text-anchor="start">canal B</text>
+<rect x="662" y="78" width="190" height="140" rx="4" class="c-enl"/>
+<text x="670" y="96" class="t t-s t-b" text-anchor="start">canal G</text>
+<rect x="640" y="100" width="190" height="140" rx="4" class="c-apl"/>
+<text x="648" y="118" class="t t-s t-b" text-anchor="start">canal R</text>
+<path d="M634 250L830 250" class="ln" marker-end="url(#a01d4-m)"/>
+<text x="735" y="268" class="t t-s" text-anchor="middle">x (columna, 0 a 319)</text>
+<path d="M626 60L626 240" class="ln" marker-end="url(#a01d4-m)"/>
+<text x="618" y="140" class="t t-s" text-anchor="end">y (fila,</text>
+<text x="618" y="155" class="t t-s" text-anchor="end">0 a 239)</text>
+<text x="580" y="44" class="t t-s t-m" text-anchor="start">origen (0, 0): arriba a la izquierda</text>
+<text x="580" y="300" class="t t-s t-mono" text-anchor="start">forma (240, 320, 3), tipo uint8</text>
+<text x="580" y="316" class="t t-s t-mono" text-anchor="start">img[y, x] = (B, G, R) en OpenCV</text>
+<text x="580" y="332" class="t t-s t-mono" text-anchor="start">230.400 bytes sin comprimir</text>
+</svg></div><figcaption><b>Una imagen es una tabla de números.</b> A la izquierda, un parche de 6 × 6 píxeles del borde de la moneda M1, dibujado como cuadros de gris y como la tabla de niveles: de unos 50 en el fondo a unos 180 dentro de la moneda. A la derecha, una imagen en color como tres tablas apiladas, de forma (240, 320, 3), con el origen arriba a la izquierda.</figcaption></figure><div class="prose"><p>La <b>profundidad de bits</b> (<i>bit depth</i>) dice cuántos niveles distintos cabe en cada canal: 8 bits son 256 niveles (de 0 a 255), el estándar de casi todos los archivos; los sensores entregan 10, 12 o 14 bits en los formatos RAW (datos crudos del sensor), y la edición profesional usa 16 bits o números de punto flotante. Con 8 bits, el salto entre dos niveles seguidos es de menos de 0,4 % del rango; suficiente para el ojo en una pantalla, pero no para estirar el contraste de una foto muy oscura, como se verá en el histograma.</p><p>Un <b>espacio de color</b> (<i>color space</i>) es una manera de ordenar los colores con tres números. Hay tres que importan en este curso:</p><ul><li><b>RGB</b> (<i>red, green, blue</i>: rojo, verde, azul): cuánta luz de cada primario. Es el que miden los sensores y emiten las pantallas, normalmente en la variante sRGB (la norma de 1999, con una curva de tonos). Su problema para un algoritmo es que mezcla color y brillo: una ficha roja a la sombra y al sol tiene R, G y B muy distintos.</li><li><b>HSV</b> (<i>hue, saturation, value</i>: matiz, saturación y valor): el matiz <span class="math">H</span> es el color puro como un ángulo de 0° a 360° (rojo en 0°, verde en 120°, azul en 240°); la saturación <span class="math">S</span>, de 0 a 1, qué tan lejos está del gris, y el valor <span class="math">V</span>, de 0 a 1, el brillo. Con <span class="math">M = \max(R, G, B)</span> y <span class="math">m = \min(R, G, B)</span>: <span class="math">V = M</span>, <span class="math">S = (M - m)/M</span> y el matiz sale de qué canal es el máximo y de la diferencia entre los otros dos. Sirve para buscar «lo rojo» aunque cambie la luz. <b>En OpenCV, de 8 bits, <span class="math">H</span> va de 0 a 179</b> (los grados divididos entre 2), porque 360 no cabe en un byte; <span class="math">S</span> y <span class="math">V</span> van de 0 a 255.</li><li><b>Lab</b> (CIELAB, de 1976): <span class="math">L^*</span> es la claridad (0 a 100), <span class="math">a^*</span> va de verde (negativo) a rojo, y <span class="math">b^*</span>, de azul a amarillo. Se diseñó para que la <b>distancia euclídea</b> entre dos colores se parezca a cuánto los distingue el ojo: es el espacio de las comparaciones de color.</li></ul></div><figure class="fig fig-comparacion" id="01-diagrama-5"><div class="lienzo"><svg viewBox="0 0 900 480" style="min-width:760px" role="img" aria-label="Tres paneles. RGB: un cubo con los ejes rojo, verde y azul, el negro en el origen, el blanco en la esquina opuesta y los grises en la diagonal. HSV: un cilindro donde el ángulo es el matiz H, el radio la saturación S y la altura el valor V; la ficha roja cae en H 356 grados, S 0,76 y V 0,75. Lab: un eje vertical de claridad L estrella y dos ejes de color, a estrella de verde a rojo y b estrella de azul a amarillo, donde la distancia aproxima la diferencia que percibe el ojo." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="a01d5-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker><marker id="a01d5-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="a01d5-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">TRES MANERAS DE ORDENAR LOS COLORES: RGB, HSV Y LAB</text>
+<path d="M90 280L210 280" class="ln" style="stroke-width:1.6"/>
+<path d="M90 280L90 160" class="ln" style="stroke-width:1.6"/>
+<path d="M90 280L40 328" class="ln" style="stroke-width:1.6"/>
+<path d="M210 280L210 160" class="ln" style="stroke-width:1.6"/>
+<path d="M210 280L160 328" class="ln" style="stroke-width:1.6"/>
+<path d="M90 160L210 160" class="ln" style="stroke-width:1.6"/>
+<path d="M90 160L40 208" class="ln" style="stroke-width:1.6"/>
+<path d="M40 328L160 328" class="ln" style="stroke-width:1.6"/>
+<path d="M40 328L40 208" class="ln" style="stroke-width:1.6"/>
+<path d="M210 160L160 208" class="ln" style="stroke-width:1.6"/>
+<path d="M160 328L160 208" class="ln" style="stroke-width:1.6"/>
+<path d="M40 208L160 208" class="ln" style="stroke-width:1.6"/>
+<path d="M90 280L160 208" class="ln ln-d" style="stroke:var(--accent);stroke-width:2"/>
+<text x="218" y="286" class="t t-b k-apl" text-anchor="start">R</text>
+<text x="86" y="152" class="t t-b k-enl" text-anchor="start">G</text>
+<text x="22" y="342" class="t t-b k-red" text-anchor="start">B</text>
+<circle cx="90" cy="280" r="5" class="caja" style="fill:var(--ink)"/>
+<circle cx="160" cy="208" r="5" class="caja" style="fill:var(--card);stroke:var(--ink);stroke-width:2"/>
+<text x="150" y="74" class="t t-b" text-anchor="start">RGB</text>
+<text x="24" y="428" class="t t-s t-m" text-anchor="start">Mezcla de luz de tres primarios:</text>
+<text x="24" y="443" class="t t-s t-m" text-anchor="start">así miden los sensores y así</text>
+<text x="24" y="458" class="t t-s t-m" text-anchor="start">emiten las pantallas.</text>
+<text x="30" y="384" class="t t-s" text-anchor="start" style="fill:var(--accent)">los grises están en la diagonal punteada (R = G = B)</text>
+<text x="30" y="402" class="t t-s" text-anchor="start">● negro (0, 0, 0)    ○ blanco (255, 255, 255)</text>
+<ellipse cx="450" cy="335" rx="90" ry="28" class="caja"/>
+<ellipse cx="450" cy="205" rx="90" ry="28" class="caja"/>
+<path d="M360 205L360 335" class="ln"/>
+<path d="M540 205L540 335" class="ln"/>
+<path d="M450 335L450 161" class="ln" marker-end="url(#a01d5-m)"/>
+<text x="458" y="159" class="t t-s t-b" text-anchor="start">V (valor, 0 a 1)</text>
+<path d="M450 205L540 205" class="ln" style="stroke:var(--accent);stroke-width:2" marker-end="url(#a01d5-a)"/>
+<text x="495" y="223" class="t t-b" text-anchor="middle" style="fill:var(--accent)">S</text>
+<path d="M490 181.0A44 13 0 0 1 406 185.0" class="ln" style="stroke:var(--warm);stroke-width:2" marker-end="url(#a01d5-w)"/>
+<text x="398" y="175" class="t t-s t-b" text-anchor="end" style="fill:var(--warm)">H (matiz, 0 a 360°)</text>
+<circle cx="516.348" cy="242.182" r="5" class="c-apl"/>
+<text x="550" y="274" class="t t-s t-b" text-anchor="start">ficha roja:</text>
+<text x="550" y="290" class="t t-s" text-anchor="start">H 356°, S 0,76,</text>
+<text x="550" y="306" class="t t-s" text-anchor="start">V 0,75</text>
+<text x="450" y="74" class="t t-b" text-anchor="middle">HSV</text>
+<text x="340" y="428" class="t t-s t-m" text-anchor="start">Separa el color (H) del brillo (V):</text>
+<text x="340" y="443" class="t t-s t-m" text-anchor="start">útil para buscar «lo rojo» aunque</text>
+<text x="340" y="458" class="t t-s t-m" text-anchor="start">cambie la luz. En OpenCV H va de 0 a 179.</text>
+<path d="M770 360L770 160" class="ln" marker-end="url(#a01d5-m)"/>
+<text x="778" y="170" class="t t-s t-b" text-anchor="start">L* (claridad, 0 a 100)</text>
+<ellipse cx="770" cy="270" rx="90" ry="28" class="caja" style="fill:none"/>
+<path d="M680 270L860 270" class="ln" style="stroke:var(--c-enl)"/>
+<path d="M760 298L780 242" class="ln" style="stroke:var(--c-red)"/>
+<text x="676" y="274" class="t t-s k-enl" text-anchor="end">verde</text>
+<text x="864" y="274" class="t t-s k-apl" text-anchor="start">rojo</text>
+<text x="784" y="238" class="t t-s" text-anchor="start">amarillo</text>
+<text x="756" y="314" class="t t-s" text-anchor="end">azul</text>
+<text x="660" y="340" class="t t-s" text-anchor="start">a*: de verde (−) a rojo (+)</text>
+<text x="660" y="355" class="t t-s" text-anchor="start">b*: de azul (−) a amarillo (+)</text>
+<text x="770" y="74" class="t t-b" text-anchor="middle">Lab (CIELAB)</text>
+<text x="640" y="428" class="t t-s t-m" text-anchor="start">Pensado para que la distancia</text>
+<text x="640" y="443" class="t t-s t-m" text-anchor="start">euclídea se parezca a la diferencia</text>
+<text x="640" y="458" class="t t-s t-m" text-anchor="start">que percibe el ojo (CIE, 1976).</text>
+</svg></div><figcaption><b>Tres maneras de ordenar los colores.</b> RGB es un cubo con el negro en un vértice, el blanco en el opuesto y los grises en la diagonal. HSV es un cilindro: el ángulo es el matiz, el radio la saturación y la altura el valor; la ficha roja de la mesa cae en H = 356°, S = 0,76, V = 0,75. Lab tiene un eje de claridad <span class="math">L^*</span> y dos ejes de color, verde a rojo y azul a amarillo.</figcaption></figure><div class="prose"><p>La conversión a gris más usada pondera los canales según la sensibilidad del ojo (los coeficientes de la recomendación <b>ITU-R BT.601</b>, de la Unión Internacional de Telecomunicaciones, <i>International Telecommunication Union, Radiocommunication Sector</i>, que son los que usa OpenCV):</p><div class="math-display">Y = 0{,}299\,R + 0{,}587\,G + 0{,}114\,B</div><p>Con la mesa del curso, la ficha roja tiene <span class="math">(R, G, B) \approx (191, 45, 56)</span>, que en HSV es <span class="math">H \approx 356°</span>, <span class="math">S \approx 0{,}76</span> y <span class="math">V \approx 0{,}75</span>, y en gris solo vale unos 90: <b>más oscura que el umbral que se calculará en el capítulo 2</b>, así que el primer conteo la dejará fuera. Las monedas doradas tienen tono <span class="math">H \approx 42°</span> y <span class="math">S \approx 0{,}6</span>; las plateadas, <span class="math">S</span> casi 0: son casi grises. El color distingue lo que el gris no puede.</p></div><div class="lab" id="01-lab-1"><div class="lab-title"><span class="tag">Laboratorio</span><h3>La cámara en vivo con su histograma: cambia el espacio de color y mira cada canal por separado</h3></div><p class="hint">Con el video de muestra y «Color», ves el cuadro y, a la derecha, los histogramas de R, G y B. Elige «Canal R», «Canal G» y «Canal B»: las monedas plateadas son claras en los tres; la dorada, clara en R y G pero oscura en B; la ficha azul es clara solo en B. Pasa a HSV: en S las monedas plateadas se apagan y las fichas y las doradas se encienden; en H ves los colores puros (la ficha roja sale moteada porque el rojo está en 0° y en 360°). En Lab, a* separa la ficha roja (positiva) de la verde (negativa). Haz clic sobre un píxel y lee sus valores en los tres espacios. Pulsa «Usar mi cámara» para hacer lo mismo con tu propia imagen: se detiene con el mismo botón y nada sale de tu equipo.</p><style>
+[id="01-lab-1"] .v11-par{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
+[id="01-lab-1"] .v11-par figure{margin:0;display:grid;gap:4px}
+[id="01-lab-1"] .v11-par figcaption{font:600 .78rem var(--f-display);color:var(--muted)}
+[id="01-lab-1"] .v11-par canvas{width:100%;max-width:640px;height:auto;display:block;border-radius:8px;border:1px solid var(--line);background:var(--paper)}
+[id="01-lab-1"] .v11-px{image-rendering:pixelated}
+[id="01-lab-1"] .v11-chk{display:flex;align-items:center;gap:6px;font:500 .84rem var(--f-display);color:var(--muted)}
+[id="01-lab-1"] .v11-ley{display:flex;flex-wrap:wrap;gap:4px 14px;font:500 .8rem var(--f-display);color:var(--muted)}
+[id="01-lab-1"] .v11-ley i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+@media (max-width:700px){[id="01-lab-1"] .v11-par{grid-template-columns:minmax(0,1fr)}}
+</style>
+<div class="opciones">
+  <label>Fuente de cuadros
+    <select id="v11-modo"><option value="video" selected>Video de muestra</option><option value="mesa">La mesa fija</option></select>
+  </label>
+  <label>Ver el cuadro como
+    <select id="v11-ver">
+      <option value="color" selected>Color: R, G y B juntos</option>
+      <option value="r">Canal R (rojo)</option><option value="g">Canal G (verde)</option><option value="b">Canal B (azul)</option>
+      <option value="gris">Gris (0,299 R + 0,587 G + 0,114 B)</option>
+      <option value="h">HSV: H, el matiz (en su color)</option><option value="s">HSV: S, la saturación</option><option value="v">HSV: V, el valor</option>
+      <option value="L">Lab: L*, la claridad</option><option value="a">Lab: a* (verde a rojo)</option><option value="bb">Lab: b* (azul a amarillo)</option>
+    </select>
+  </label>
+</div>
+<div class="btns">
+  <button type="button" id="v11-cam">Usar mi cámara</button>
+  <button type="button" id="v11-pausa" aria-pressed="false">Pausa</button>
+  <label class="v11-chk"><input type="checkbox" id="v11-log"> Histograma en escala logarítmica</label>
+</div>
+<div class="v11-par">
+  <figure><canvas id="v11-img" class="v11-px" width="320" height="240" role="img" aria-label="El cuadro actual de la mesa del curso en el espacio de color elegido; un clic elige el píxel que se mide"></canvas><figcaption>El cuadro (320 × 240). Haz clic para medir un píxel.</figcaption></figure>
+  <figure><canvas id="v11-his" width="512" height="240" role="img" aria-label="Histograma del canal elegido: cuántos píxeles hay de cada nivel, de 0 a 255"></canvas><figcaption>Histograma: píxeles por nivel, de 0 (izquierda) a 255 (derecha)</figcaption></figure>
+</div>
+<div class="readout" id="v11-out" aria-live="polite"></div>
+<p class="hint">Todo corre en tu navegador: la cámara se abre solo si pulsas el botón, ningún cuadro sale de tu equipo y se puede detener en cualquier momento. Sin cámara, el video de muestra (10 s, 15 cuadros por segundo) hace lo mismo. En «Color» se superponen los histogramas de R, G y B; en los demás espacios, el del canal elegido. El matiz H es circular: el rojo está en 0° y en 360°, y por eso la ficha roja sale moteada.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Mira un píxel y los canales de la mesa en RGB y en HSV</h3></div><p>Necesitas la carpeta <code>vision</code> y <code>mesa.png</code>, que genera la práctica de la sección «La app del curso», más abajo: si quieres seguir en orden, hazla primero (son dos minutos) y vuelve aquí, o pasa tu propia foto de un objeto sin personas. Con el entorno activado, el script lee la imagen, mide un píxel en RGB y HSV y separa los canales.</p><ol class="steps"><li><span>Guarda este script como <code>color.py</code>:</span></li></ol><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">"""color.py: un píxel en RGB y HSV, y los canales de la mesa del curso.</span>
+<span class="ln"></span>
+<span class="ln">Uso: python color.py            (usa mesa.png)</span>
+<span class="ln">     python color.py foto.jpg   (o una foto tuya)</span>
+<span class="ln">"""</span>
+<span class="ln">import sys</span>
+<span class="ln"></span>
+<span class="ln">import cv2</span>
+<span class="ln">import numpy as np</span>
+<span class="ln"></span>
+<span class="ln">nombre = sys.argv[1] if len(sys.argv) &gt; 1 else "mesa.png"</span>
+<span class="ln">img = cv2.imread(nombre)                         # OJO: OpenCV guarda BGR, no RGB</span>
+<span class="ln">if img is None:</span>
+<span class="ln">    sys.exit(f"No encuentro {nombre}. Corre antes: python mesa.py")</span>
+<span class="ln">alto, ancho = img.shape[:2]</span>
+<span class="ln">print(f"{nombre}: {ancho} x {alto} px, {img.shape[2]} canales, tipo {img.dtype}")</span>
+<span class="ln"></span>
+<span class="ln"># 1. Un píxel: la ficha roja de la mesa está en (x, y) = (245, 42); en un arreglo se indexa [y, x]</span>
+<span class="ln">if nombre == "mesa.png":</span>
+<span class="ln">    b, g, r = (int(v) for v in img[42, 245])</span>
+<span class="ln">    h, s, v = (int(c) for c in cv2.cvtColor(img[42:43, 245:246], cv2.COLOR_BGR2HSV)[0, 0])</span>
+<span class="ln">    print(f"ficha roja: R={r} G={g} B={b}  -&gt;  H={h * 2} grados, S={s / 255:.2f}, V={v / 255:.2f}")</span>
+<span class="ln"></span>
+<span class="ln"># 2. Canales por separado (rojo, verde, azul) y en HSV, lado a lado</span>
+<span class="ln">azul, verde, rojo = cv2.split(img)</span>
+<span class="ln">hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)</span>
+<span class="ln">matiz, saturacion, valor = cv2.split(hsv)       # en OpenCV de 8 bits, H va de 0 a 179 (grados / 2)</span>
+<span class="ln">fila1 = np.hstack([rojo, verde, azul])</span>
+<span class="ln">matiz = (matiz.astype(np.uint16) * 255 // 179).astype(np.uint8)   # llevar H de 0..179 a 0..255 para verlo</span>
+<span class="ln">fila2 = np.hstack([matiz, saturacion, valor])</span>
+<span class="ln">cv2.imwrite("canales.png", np.vstack([fila1, fila2]))</span>
+<span class="ln">print("guardé canales.png (arriba R, G, B; abajo H, S, V)")</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 32 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><ol class="steps" start="2" style="counter-reset:st 1"><li><span>Ejecútalo y abre <code>canales.png</code>:</span></li></ol><div class="cmds"><div class="cmd-panel" data-so="win mac linux"><div class="cmd-l"><code>python color.py</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps" start="3" style="counter-reset:st 2"><li><span>Prueba con una foto tuya: <code>python color.py foto.jpg</code>.</span></li></ol><p><b>Qué observar:</b> la ficha roja en <code>(245, 42)</code> sale como <code>R=191 G=45 B=56</code> y en HSV <code>H=356</code>, <code>S=0.76</code>, <code>V=0.75</code>: si hubieras indexado <code>[245, 42]</code> en vez de <code>[42, 245]</code>, estarías en otro lugar de la imagen. En <code>canales.png</code>, la fila de arriba (R, G, B) muestra que las monedas son claras en los tres canales y las fichas, solo en el suyo; en la de abajo (H, S, V), la saturación enciende las fichas y las monedas doradas y apaga las plateadas, y el matiz de la ficha roja aparece moteado porque el rojo envuelve de 359° a 0°.</p></div></section>
+<section><h2>Histogramas, brillo, contraste y ecualización</h2><div class="analogia"><b>Imagínalo así</b><p>Imagina todos los píxeles de la foto formando fila frente a diez cajas numeradas por su nivel de gris, de la más oscura a la más clara. El <b>histograma</b> es la altura de cada pila. Una foto oscura apila todo en las primeras cajas, una demasiado clara en las últimas, y una bien expuesta reparte la gente por todo el pasillo.</p></div><div class="prose"><p>El <b>histograma</b> (<i>histogram</i>) de una imagen en gris cuenta, para cada nivel <span class="math">v</span> de 0 a 255, cuántos píxeles lo tienen: <span class="math">h(v)</span>. Dividido entre el número total de píxeles <span class="math">N</span>, es una distribución de probabilidad <span class="math">p(v) = h(v)/N</span>, y de ella salen las dos medidas más usadas: el <b>brillo</b> (<i>brightness</i>) es la media y el <b>contraste</b> (<i>contrast</i>) la desviación estándar. El histograma pierde toda la información espacial (dónde está cada píxel), pero dice mucho: el de la mesa del curso tiene dos montañas, una enorme hacia el nivel 53 (el paño oscuro) y otra pequeña y dispersa hacia 200 (las monedas y la taza). Esa forma de dos montañas es la que explota el umbral del capítulo siguiente.</p><p>Para cambiar brillo y contraste se aplica una función a cada píxel. La más simple es lineal: <span class="math">g = \alpha f + \beta</span>, con <span class="math">\alpha</span> el contraste y <span class="math">\beta</span> el brillo, y recorte a <span class="math">[0, 255]</span>. La <b>corrección gamma</b> (<i>gamma correction</i>), <span class="math">g = 255\,(f/255)^{\gamma}</span>, aclara las sombras si <span class="math">\gamma &lt; 1</span> sin quemar las luces. Y la <b>ecualización del histograma</b> (<i>histogram equalization</i>) elige la función de modo que el histograma de salida sea lo más plano posible. La idea es de probabilidad: si <span class="math">F</span> es la distribución acumulada de una variable <span class="math">X</span>, entonces <span class="math">F(X)</span> es uniforme en <span class="math">[0, 1]</span>. Aplicada a los niveles de gris, con la acumulada discreta <span class="math">F(v) = \sum_{u \le v} h(u)</span> y <span class="math">F_m</span> su primer valor no nulo:</p><div class="math-display">T(v) = \operatorname{round}\!\left(255\,\frac{F(v) - F_m}{N - F_m}\right)</div></div><figure class="fig fig-comparacion" id="01-diagrama-6"><div class="lienzo"><svg viewBox="0 0 900 440" style="min-width:760px" role="img" aria-label="A la izquierda, el histograma de la mesa con luz 0,4: todo el gris está entre 9 y 92, con el fondo en torno al nivel 21, y la curva de la distribución acumulada que sube de 0 a 1 en esa franja. En el centro, la fórmula de la transformación. A la derecha, el histograma después de ecualizar: los niveles ocupan de 0 a 255, pero quedan separados por huecos." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="a01d6-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker><marker id="a01d6-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="a01d6-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">ECUALIZAR: USAR LA DISTRIBUCIÓN ACUMULADA COMO CURVA DE TRANSFORMACIÓN</text>
+<rect x="20" y="56" width="370" height="272" rx="8" class="caja"/>
+<text x="34" y="74" class="t t-s t-b" text-anchor="start">Antes (luz 0,4): alto = raíz de la cuenta</text>
+<rect x="35" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="40.3125" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="45.625" y="278.457" width="4.5125" height="5.54251" rx="0" class="c-red"/>
+<rect x="50.9375" y="240.795" width="4.5125" height="43.2049" rx="0" class="c-red"/>
+<rect x="56.25" y="150.282" width="4.5125" height="133.718" rx="0" class="c-red"/>
+<rect x="61.5625" y="104" width="4.5125" height="180" rx="0" class="c-red"/>
+<rect x="66.875" y="178.234" width="4.5125" height="105.766" rx="0" class="c-red"/>
+<rect x="72.1875" y="253.777" width="4.5125" height="30.2234" rx="0" class="c-red"/>
+<rect x="77.5" y="265.667" width="4.5125" height="18.3332" rx="0" class="c-red"/>
+<rect x="82.8125" y="266.785" width="4.5125" height="17.2149" rx="0" class="c-red"/>
+<rect x="88.125" y="271.939" width="4.5125" height="12.0609" rx="0" class="c-red"/>
+<rect x="93.4375" y="275.185" width="4.5125" height="8.81488" rx="0" class="c-red"/>
+<rect x="98.75" y="275.879" width="4.5125" height="8.12136" rx="0" class="c-red"/>
+<rect x="104.062" y="275.934" width="4.5125" height="8.06554" rx="0" class="c-red"/>
+<rect x="109.375" y="273.121" width="4.5125" height="10.8794" rx="0" class="c-red"/>
+<rect x="114.688" y="266.917" width="4.5125" height="17.0832" rx="0" class="c-red"/>
+<rect x="120" y="263.327" width="4.5125" height="20.6727" rx="0" class="c-red"/>
+<rect x="125.312" y="259.25" width="4.5125" height="24.7504" rx="0" class="c-red"/>
+<rect x="130.625" y="258.388" width="4.5125" height="25.6115" rx="0" class="c-red"/>
+<rect x="135.938" y="256.125" width="4.5125" height="27.8751" rx="0" class="c-red"/>
+<rect x="141.25" y="256.028" width="4.5125" height="27.9722" rx="0" class="c-red"/>
+<rect x="146.562" y="263.881" width="4.5125" height="20.119" rx="0" class="c-red"/>
+<rect x="151.875" y="276.699" width="4.5125" height="7.30119" rx="0" class="c-red"/>
+<rect x="157.188" y="282.656" width="4.5125" height="1.34426" rx="0" class="c-red"/>
+<rect x="162.5" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="167.812" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="173.125" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="178.438" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="183.75" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="189.062" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="194.375" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="199.688" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="205" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="210.312" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="215.625" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="220.938" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="226.25" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="231.562" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="236.875" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="242.188" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="247.5" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="252.812" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="258.125" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="263.438" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="268.75" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="274.062" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="279.375" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="284.688" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="290" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="295.312" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="300.625" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="305.938" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="311.25" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="316.562" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="321.875" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="327.188" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="332.5" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="337.812" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="343.125" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="348.438" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="353.75" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="359.062" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="364.375" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="369.688" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<path d="M35.0 284.0 L37.7 284.0 L40.3 284.0 L43.0 284.0 L45.7 284.0 L48.3 284.0 L51.0 283.7 L53.7 282.0 L56.3 273.5 L59.0 251.0 L61.7 210.8 L64.3 166.4 L67.0 135.4 L69.7 122.2 L72.3 118.4 L75.0 117.5 L77.7 117.0 L80.3 116.6 L83.0 116.2 L85.7 115.7 L88.3 115.5 L91.0 115.3 L93.7 115.2 L96.3 115.1 L99.0 115.0 L101.7 114.9 L104.3 114.8 L107.0 114.7 L109.7 114.7 L112.3 114.5 L115.0 114.3 L117.7 113.9 L120.3 113.4 L123.0 112.8 L125.7 112.1 L128.3 111.3 L131.0 110.5 L133.7 109.6 L136.3 108.7 L139.0 107.7 L141.7 106.7 L144.3 105.6 L147.0 104.8 L149.7 104.3 L152.3 104.1 L155.0 104.0 L157.7 104.0 L160.3 104.0 L163.0 104.0 L165.7 104.0 L168.3 104.0 L171.0 104.0 L173.7 104.0 L176.3 104.0 L179.0 104.0 L181.7 104.0 L184.3 104.0 L187.0 104.0 L189.7 104.0 L192.3 104.0 L195.0 104.0 L197.7 104.0 L200.3 104.0 L203.0 104.0 L205.7 104.0 L208.3 104.0 L211.0 104.0 L213.7 104.0 L216.3 104.0 L219.0 104.0 L221.7 104.0 L224.3 104.0 L227.0 104.0 L229.7 104.0 L232.3 104.0 L235.0 104.0 L237.7 104.0 L240.3 104.0 L243.0 104.0 L245.7 104.0 L248.3 104.0 L251.0 104.0 L253.7 104.0 L256.3 104.0 L259.0 104.0 L261.7 104.0 L264.3 104.0 L267.0 104.0 L269.7 104.0 L272.3 104.0 L275.0 104.0 L277.7 104.0 L280.3 104.0 L283.0 104.0 L285.7 104.0 L288.3 104.0 L291.0 104.0 L293.7 104.0 L296.3 104.0 L299.0 104.0 L301.7 104.0 L304.3 104.0 L307.0 104.0 L309.7 104.0 L312.3 104.0 L315.0 104.0 L317.7 104.0 L320.3 104.0 L323.0 104.0 L325.7 104.0 L328.3 104.0 L331.0 104.0 L333.7 104.0 L336.3 104.0 L339.0 104.0 L341.7 104.0 L344.3 104.0 L347.0 104.0 L349.7 104.0 L352.3 104.0 L355.0 104.0 L357.7 104.0 L360.3 104.0 L363.0 104.0 L365.7 104.0 L368.3 104.0 L371.0 104.0 L373.7 104.0" class="ln" style="stroke:var(--warm);stroke-width:2.5"/>
+<text x="235" y="148" class="t t-s t-b" text-anchor="start" style="fill:var(--warm)">distribución acumulada</text>
+<path d="M35 284L375 284" class="ln"/>
+<text x="35" y="304" class="t t-s t-m" text-anchor="middle">0</text>
+<text x="120.333" y="304" class="t t-s t-m" text-anchor="middle">64</text>
+<text x="205.667" y="304" class="t t-s t-m" text-anchor="middle">128</text>
+<text x="291" y="304" class="t t-s t-m" text-anchor="middle">192</text>
+<text x="375" y="304" class="t t-s t-m" text-anchor="middle">255</text>
+<rect x="530" y="56" width="370" height="272" rx="8" class="caja"/>
+<text x="544" y="74" class="t t-s t-b" text-anchor="start">Después de ecualizar</text>
+<rect x="545" y="230.266" width="4.5125" height="53.7338" rx="0" class="c-red"/>
+<rect x="550.312" y="219.92" width="4.5125" height="64.0796" rx="0" class="c-red"/>
+<rect x="555.625" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="560.938" y="195.309" width="4.5125" height="88.6908" rx="0" class="c-red"/>
+<rect x="566.25" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="571.562" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="576.875" y="171.55" width="4.5125" height="112.45" rx="0" class="c-red"/>
+<rect x="582.188" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="587.5" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="592.812" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="598.125" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="603.438" y="144.84" width="4.5125" height="139.16" rx="0" class="c-red"/>
+<rect x="608.75" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="614.062" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="619.375" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="624.688" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="630" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="635.312" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="640.625" y="122.664" width="4.5125" height="161.336" rx="0" class="c-red"/>
+<rect x="645.938" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="651.25" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="656.562" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="661.875" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="667.188" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="672.5" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="677.812" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="683.125" y="107.475" width="4.5125" height="176.525" rx="0" class="c-red"/>
+<rect x="688.438" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="693.75" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="699.062" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="704.375" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="709.688" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="715" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="720.312" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="725.625" y="104" width="4.5125" height="180" rx="0" class="c-red"/>
+<rect x="730.938" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="736.25" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="741.562" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="746.875" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="752.188" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="757.5" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="762.812" y="109.162" width="4.5125" height="174.838" rx="0" class="c-red"/>
+<rect x="768.125" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="773.438" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="778.75" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="784.062" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="789.375" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="794.688" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="800" y="124.961" width="4.5125" height="159.039" rx="0" class="c-red"/>
+<rect x="805.312" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="810.625" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="815.938" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="821.25" y="147.023" width="4.5125" height="136.977" rx="0" class="c-red"/>
+<rect x="826.562" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="831.875" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="837.188" y="174.369" width="4.5125" height="109.631" rx="0" class="c-red"/>
+<rect x="842.5" y="284" width="4.5125" height="0" rx="0" class="c-red"/>
+<rect x="847.812" y="201.576" width="4.5125" height="82.424" rx="0" class="c-red"/>
+<rect x="853.125" y="205.529" width="4.5125" height="78.4706" rx="0" class="c-red"/>
+<rect x="858.438" y="219.609" width="4.5125" height="64.3907" rx="0" class="c-red"/>
+<rect x="863.75" y="225.319" width="4.5125" height="58.6812" rx="0" class="c-red"/>
+<rect x="869.062" y="219.998" width="4.5125" height="64.0016" rx="0" class="c-red"/>
+<rect x="874.375" y="219.274" width="4.5125" height="64.726" rx="0" class="c-red"/>
+<rect x="879.688" y="222.088" width="4.5125" height="61.9122" rx="0" class="c-red"/>
+<path d="M545 284L885 284" class="ln"/>
+<text x="545" y="304" class="t t-s t-m" text-anchor="middle">0</text>
+<text x="630.333" y="304" class="t t-s t-m" text-anchor="middle">64</text>
+<text x="715.667" y="304" class="t t-s t-m" text-anchor="middle">128</text>
+<text x="801" y="304" class="t t-s t-m" text-anchor="middle">192</text>
+<text x="885" y="304" class="t t-s t-m" text-anchor="middle">255</text>
+<rect x="392" y="92" width="136" height="170" rx="8" class="caja"/>
+<text x="460" y="114" class="t t-s t-mono" text-anchor="middle">T(v) =</text>
+<text x="460" y="131" class="t t-s t-mono" text-anchor="middle">255 · (F(v) − Fm)</text>
+<text x="460" y="148" class="t t-s t-mono" text-anchor="middle">/ (N − Fm)</text>
+<text x="460" y="196" class="t t-s t-m" text-anchor="middle">F: distribución acumulada,</text>
+<text x="460" y="210" class="t t-s t-m" text-anchor="middle">Fm: su primer valor no nulo,</text>
+<text x="460" y="224" class="t t-s t-m" text-anchor="middle">N: número de píxeles</text>
+<path d="M404 280L516 280" class="ln" style="stroke-width:3" marker-end="url(#a01d6-m)"/>
+<text x="20" y="400" class="t t-s t-m" text-anchor="start">Antes: gris de 9 a 92, media 24.4. Después: de 0 a 255, media 138.2.</text>
+<text x="20" y="416" class="t t-s t-m" text-anchor="start">Los niveles que no se usaban quedan como huecos: la ecualización reparte los niveles que existen, no inventa los que faltan.</text>
+</svg></div><figcaption><b>Ecualizar.</b> A la izquierda, el histograma de la mesa con luz 0,4 (el alto es la raíz de la cuenta, para que se vea algo más que el fondo) y su distribución acumulada: todo el gris está entre 9 y 92. En el centro, la fórmula. A la derecha, el histograma después: los niveles ocupan de 0 a 255 pero quedan separados por huecos, porque la ecualización reparte los niveles que había y no inventa los que faltan.</figcaption></figure><div class="prose"><p><code>cv2.equalizeHist</code> hace exactamente eso. Sirve para recuperar detalle en una foto oscura, pero tiene un costo, que el laboratorio deja medir: <b>amplifica el ruido</b>, porque el fondo, que ocupa casi toda la imagen, recibe casi todo el rango; y no es una operación local, así que una zona clara aislada puede arruinar el resultado. La variante que se usa en la práctica es CLAHE (<i>Contrast Limited Adaptive Histogram Equalization</i>: ecualización adaptativa con límite de contraste, en OpenCV <code>cv2.createCLAHE</code>), que ecualiza por mosaicos y limita la amplificación.</p></div><div class="lab" id="01-lab-2"><div class="lab-title"><span class="tag">Laboratorio</span><h3>Ecualiza el histograma de una foto oscura y compara antes y después</h3></div><p class="hint">Con luz 0,4 la mesa vive entre los niveles 9 y 92 (en la lectura aparece el rango y cuántos niveles distintos se usan). Con «Ecualizar», el rango pasa a 0–255, pero el paño, que era liso (desviación 2,7 en el parche de fondo), sale granulado (desviación mayor que 60): ecualizar multiplicó el ruido por más de 20. «Estirar el contraste» da un resultado más limpio con el mismo rango y «Gamma» con γ = 0,5 aclara las sombras sin tocar el máximo. Baja el ruido del sensor a 0 y vuelve a ecualizar. Sube la luz a 1,5 para ver una foto sobreexpuesta, con las monedas quemadas.</p><style>
+[id="01-lab-2"] .v12-par{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
+[id="01-lab-2"] .v12-par figure{margin:0;display:grid;gap:4px}
+[id="01-lab-2"] .v12-par figcaption{font:600 .78rem var(--f-display);color:var(--muted)}
+[id="01-lab-2"] .v12-par canvas{width:100%;max-width:640px;height:auto;display:block;border-radius:8px;border:1px solid var(--line);background:var(--paper)}
+[id="01-lab-2"] .v12-px{image-rendering:pixelated}
+[id="01-lab-2"] .v12-chk{display:flex;align-items:center;gap:6px;font:500 .84rem var(--f-display);color:var(--muted)}
+[id="01-lab-2"] .v12-ley{display:flex;flex-wrap:wrap;gap:4px 14px;font:500 .8rem var(--f-display);color:var(--muted)}
+[id="01-lab-2"] .v12-ley i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+@media (max-width:700px){[id="01-lab-2"] .v12-par{grid-template-columns:minmax(0,1fr)}}
+</style>
+<div class="ctls">
+  <label class="ctl">Luz de la escena <output id="v12-luz-o">0,40</output><input id="v12-luz" type="range" min="0.2" max="1.6" step="0.05" value="0.4"></label>
+  <label class="ctl">Ruido del sensor (σ, en niveles) <output id="v12-rui-o">4</output><input id="v12-rui" type="range" min="0" max="12" step="1" value="4"></label>
+  <label class="ctl">Gamma γ (solo en la operación Gamma) <output id="v12-gam-o">0,50</output><input id="v12-gam" type="range" min="0.2" max="3" step="0.05" value="0.5"></label>
+</div>
+<div class="opciones">
+  <label>Operación sobre el gris
+    <select id="v12-op">
+      <option value="eq" selected>Ecualizar el histograma</option>
+      <option value="est">Estirar el contraste (mín. a 0, máx. a 255)</option>
+      <option value="gam">Corrección gamma</option>
+    </select>
+  </label>
+</div>
+<div class="btns"><button type="button" id="v12-oscura">Foto oscura (luz 0,4)</button><button type="button" id="v12-clara">Foto sobreexpuesta (luz 1,5)</button><button type="button" id="v12-normal">Luz normal (1)</button></div>
+<div class="v12-par">
+  <figure><canvas id="v12-a" class="v12-px" width="320" height="240" role="img" aria-label="La mesa en gris, antes de la operación"></canvas><figcaption>Antes</figcaption></figure>
+  <figure><canvas id="v12-d" class="v12-px" width="320" height="240" role="img" aria-label="La mesa en gris, después de la operación"></canvas><figcaption>Después</figcaption></figure>
+  <figure><canvas id="v12-ha" width="400" height="190" role="img" aria-label="Histograma del gris antes, con la curva de transformación que se aplica"></canvas><figcaption>Histograma antes y la curva de transformación (línea cálida: gris de entrada contra gris de salida)</figcaption></figure>
+  <figure><canvas id="v12-hd" width="400" height="190" role="img" aria-label="Histograma del gris después de la operación"></canvas><figcaption>Histograma después</figcaption></figure>
+</div>
+<div class="readout" id="v12-out" aria-live="polite"></div>
+<p class="hint">La escena es la mesa del curso con una sola foto (semilla 42): lo único que cambia es la luz y el ruido del sensor. Con luz 0,4 el fondo cae en torno al nivel 21 y todo vive en menos de la tercera parte de la escala. Ecualizar reparte los niveles, pero también reparte el ruido: fíjate en la desviación del parche de fondo (un cuadrado de 24 × 24 píxeles de paño, en la esquina de arriba a la izquierda) y en los huecos del histograma de abajo.</p></div></section>
+<section><h2>Ruido del sensor y compresión</h2><div class="analogia"><b>Imagínalo así</b><p>Contar gotas de lluvia en un cubo durante un segundo no da siempre el mismo número, aunque llueva igual: unas veces caen 98 y otras 103. El sensor cuenta fotones, y la luz también llega «a gotas»: de ahí sale un ruido que no es un defecto del aparato, sino de la física.</p></div><div class="prose"><p>El <b>ruido del sensor</b> (<i>sensor noise</i>) tiene dos fuentes principales. El <b>ruido de disparo</b> (<i>shot noise</i>) viene de que los fotones llegan al azar: si un fotodiodo espera en promedio <span class="math">N</span> fotones, la cuenta real varía con desviación <span class="math">\sqrt{N}</span> (una distribución de Poisson), de modo que la relación señal-ruido (SNR, <i>signal-to-noise ratio</i>) es <span class="math">\mathrm{SNR} = N/\sqrt{N} = \sqrt{N}</span>: mejora con la raíz de la luz. El <b>ruido de lectura</b> (<i>read noise</i>) es el que añade la electrónica al medir la carga, y no depende de la luz. Con poca luz domina el segundo, y la cámara sube la ganancia, que amplifica los dos: por eso las fotos nocturnas son granuladas. Los laboratorios del curso modelan el ruido como gaussiano con <span class="math">\sigma = 4</span> niveles, semilla fija.</p><p>Promediar cuadros del mismo objeto quieto reduce el ruido con la raíz del número de cuadros: con <span class="math">\sigma = 4</span> en un cuadro, el promedio de 4 cuadros deja <span class="math">\sigma = 2{,}0</span>, el de 16, 1,0, y el de 64, 0,5 (cifras medidas con la mesa). Es lo que hace una cámara al apilar fotos en modo nocturno, y por qué el filtrado del capítulo 2 es tan importante antes de derivar.</p><p>Guardar la imagen cuesta bytes, y ahí entra la <b>compresión</b> (<i>compression</i>). El formato <b>PNG</b> (<i>Portable Network Graphics</i>) comprime <b>sin pérdida</b>: recupera cada píxel exacto, pero sacar provecho de la repetición es difícil cuando hay ruido; la mesa, que ocupa 230.400 bytes sin comprimir, pesa unos 138.000 en PNG. <b>JPEG</b> (<i>Joint Photographic Experts Group</i>, norma de 1992) comprime <b>con pérdida</b>: pasa el color a <b>luminancia</b> (<i>luma</i>, el brillo) y <b>crominancia</b> (<i>chroma</i>, el color puro), lo que se llama el espacio YCbCr, reduce la resolución del color, divide la imagen en bloques de 8 × 8 píxeles, les aplica la <b>transformada discreta del coseno</b> (DCT, <i>Discrete Cosine Transform</i>), redondea (cuantiza) los coeficientes de frecuencias altas, que el ojo nota poco, y codifica el resultado. Con calidad 95 la mesa pesa unos 25.700 bytes; con 75, unos 7.000; con 10, unos 2.500: de 5 a 55 veces menos que en PNG... pero con artefactos de bloque y «halos» junto a los bordes, que un algoritmo de bordes puede confundir con bordes reales. Moraleja: el algoritmo ve lo que dejó la compresión. Para medir con precisión, se trabaja con las imágenes sin pérdida o con la calidad más alta posible.</p></div><figure class="fig fig-flujo" id="01-diagrama-8"><div class="lienzo"><svg viewBox="0 0 900 300" style="min-width:760px" role="img" aria-label="Cinco etapas en fila de la compresión JPEG: pasar el color a YCbCr, reducir la resolución del color, dividir en bloques de 8 por 8 y aplicar la transformada del coseno, cuantizar los coeficientes y codificar el resultado con códigos cortos para lo frecuente. Las etapas 2 y 4 pierden información; las otras tres se pueden deshacer." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="a01d8-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">JPEG EN CINCO ETAPAS: DÓNDE SE PIERDE INFORMACIÓN Y DÓNDE NO</text>
+<rect x="20" y="60" width="150" height="110" rx="8" class="c-red"/>
+<text x="95" y="90" class="t t-b t-s" text-anchor="middle">1 Pasar el color</text>
+<text x="95" y="116" class="t t-s" text-anchor="middle">a YCbCr</text>
+<text x="95" y="134" class="t t-s" text-anchor="middle">(brillo y dos de color)</text>
+<path d="M171 115L189 115" class="ln" marker-end="url(#a01d8-m)"/>
+<rect x="195" y="60" width="150" height="110" rx="8" class="c-fis"/>
+<text x="270" y="90" class="t t-b t-s" text-anchor="middle">2 Reducir el color</text>
+<text x="270" y="116" class="t t-s" text-anchor="middle">Cb y Cr a la mitad</text>
+<text x="270" y="134" class="t t-s" text-anchor="middle">de resolución (4:2:0)</text>
+<path d="M346 115L364 115" class="ln" marker-end="url(#a01d8-m)"/>
+<rect x="370" y="60" width="150" height="110" rx="8" class="c-red"/>
+<text x="445" y="90" class="t t-b t-s" text-anchor="middle">3 Bloques de 8 × 8</text>
+<text x="445" y="116" class="t t-s" text-anchor="middle">y transformada</text>
+<text x="445" y="134" class="t t-s" text-anchor="middle">del coseno (DCT)</text>
+<path d="M521 115L539 115" class="ln" marker-end="url(#a01d8-m)"/>
+<rect x="545" y="60" width="150" height="110" rx="8" class="c-fis"/>
+<text x="620" y="90" class="t t-b t-s" text-anchor="middle">4 Cuantizar</text>
+<text x="620" y="116" class="t t-s" text-anchor="middle">dividir y redondear:</text>
+<text x="620" y="134" class="t t-s" text-anchor="middle">pierde lo fino</text>
+<path d="M696 115L714 115" class="ln" marker-end="url(#a01d8-m)"/>
+<rect x="720" y="60" width="150" height="110" rx="8" class="c-red"/>
+<text x="795" y="90" class="t t-b t-s" text-anchor="middle">5 Codificar</text>
+<text x="795" y="116" class="t t-s" text-anchor="middle">códigos cortos para</text>
+<text x="795" y="134" class="t t-s" text-anchor="middle">lo más frecuente</text>
+<rect x="20" y="210" width="16" height="16" rx="3" class="c-fis"/>
+<text x="44" y="223" class="t t-s" text-anchor="start">con pérdida: no se puede recuperar lo que se descarta</text>
+<rect x="20" y="236" width="16" height="16" rx="3" class="c-red"/>
+<text x="44" y="249" class="t t-s" text-anchor="start">sin pérdida (casi): se puede deshacer</text>
+<text x="450" y="283" class="t t-s t-m" text-anchor="middle">Para descomprimir, la misma cadena corre al revés: decodificar, multiplicar, DCT inversa y volver a RGB.</text>
+</svg></div><figcaption><b>JPEG en cinco etapas.</b> De izquierda a derecha: pasar el color a YCbCr, reducir la resolución de Cb y Cr (submuestreo 4:2:0), dividir en bloques de 8 × 8 y aplicar la DCT, cuantizar los coeficientes y codificar con códigos cortos para lo frecuente. En naranja, las dos etapas que pierden información (reducir el color y cuantizar); la mayor parte del ahorro sale de la cuantización. Para descomprimir se recorre la cadena al revés.</figcaption></figure><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Mide el histograma, la ecualización y el peso del JPEG de la mesa</h3></div><p>Necesitas la misma carpeta <code>vision</code>, con el entorno activado y <code>mesa.png</code> creado (la práctica de «La app del curso», más abajo, lo genera). El script calcula el histograma del gris, ecualiza y compara el peso del PNG con el del JPEG.</p><ol class="steps"><li><span>Guarda este script como <code>histo.py</code>:</span></li></ol><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">"""histo.py: histograma, ecualización y compresión de la mesa del curso.</span>
+<span class="ln"></span>
+<span class="ln">Uso: python histo.py            (usa mesa.png)</span>
+<span class="ln">     python histo.py foto.jpg   (o una foto tuya)</span>
+<span class="ln">"""</span>
+<span class="ln">import sys</span>
+<span class="ln"></span>
+<span class="ln">import cv2</span>
+<span class="ln">import numpy as np</span>
+<span class="ln"></span>
+<span class="ln">nombre = sys.argv[1] if len(sys.argv) &gt; 1 else "mesa.png"</span>
+<span class="ln">img = cv2.imread(nombre)</span>
+<span class="ln">if img is None:</span>
+<span class="ln">    sys.exit(f"No encuentro {nombre}. Corre antes: python mesa.py")</span>
+<span class="ln">ancho = img.shape[1]</span>
+<span class="ln"></span>
+<span class="ln"># 1. Histograma del gris (con los pesos de ITU-R BT.601 que usa OpenCV)</span>
+<span class="ln">gris = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)</span>
+<span class="ln">hist = cv2.calcHist([gris], [0], None, [256], [0, 256]).ravel()</span>
+<span class="ln">print(f"gris: mínimo {gris.min()}, máximo {gris.max()}, media {gris.mean():.1f}; nivel más frecuente: {hist.argmax()}")</span>
+<span class="ln"></span>
+<span class="ln"></span>
+<span class="ln">def dibujar_histograma(h, alto=120):</span>
+<span class="ln">    lienzo = np.full((alto, 256), 255, np.uint8)</span>
+<span class="ln">    escala = alto - 1 if h.max() == 0 else (alto - 1) / h.max()</span>
+<span class="ln">    for nivel, cuenta in enumerate(h):</span>
+<span class="ln">        cv2.line(lienzo, (nivel, alto - 1), (nivel, alto - 1 - int(cuenta * escala)), 0)</span>
+<span class="ln">    return lienzo</span>
+<span class="ln"></span>
+<span class="ln"></span>
+<span class="ln"># 2. Ecualización: la distribución acumulada reparte los niveles en 0..255</span>
+<span class="ln">eq = cv2.equalizeHist(gris)</span>
+<span class="ln">cv2.imwrite("ecualizada.png", np.vstack([np.hstack([gris, eq]),</span>
+<span class="ln">            np.hstack([cv2.resize(dibujar_histograma(hist), (ancho, 120)),</span>
+<span class="ln">                       cv2.resize(dibujar_histograma(cv2.calcHist([eq], [0], None, [256], [0, 256]).ravel()), (ancho, 120))])]))</span>
+<span class="ln">print(f"ecualizada: mínimo {eq.min()}, máximo {eq.max()}, media {eq.mean():.1f}  (guardé ecualizada.png)")</span>
+<span class="ln"></span>
+<span class="ln"># 3. Compresión: lo que pesa la misma imagen con PNG (sin pérdida) y JPEG (con pérdida)</span>
+<span class="ln">print(f"sin comprimir: {img.size} bytes")</span>
+<span class="ln">print(f"PNG: {len(cv2.imencode('.png', img)[1])} bytes")</span>
+<span class="ln">for calidad in (95, 75, 50, 10):</span>
+<span class="ln">    jpg = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, calidad])[1]</span>
+<span class="ln">    dec = cv2.imdecode(jpg, cv2.IMREAD_COLOR)</span>
+<span class="ln">    psnr = 10 * np.log10(255 ** 2 / np.mean((dec.astype(float) - img) ** 2))</span>
+<span class="ln">    print(f"JPEG calidad {calidad:3d}: {len(jpg):6d} bytes, PSNR {psnr:.1f} dB")</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 45 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><ol class="steps" start="2" style="counter-reset:st 1"><li><span>Ejecútalo y abre <code>ecualizada.png</code>:</span></li></ol><div class="cmds"><div class="cmd-panel" data-so="win mac linux"><div class="cmd-l"><code>python histo.py</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps" start="3" style="counter-reset:st 2"><li><span>Prueba con una foto tuya, de un objeto de la casa sin personas: <code>python histo.py foto.jpg</code>.</span></li></ol><p><b>Qué observar:</b> en el histograma del gris, el nivel más frecuente es 53 (el paño). Con la ecualización, el gris pasa de 37–218 a 0–255. Y en la compresión: sin comprimir son 230.400 bytes, PNG unos 138.000 y JPEG con calidad 75, unos 7.000, con un PSNR (<i>Peak Signal-to-Noise Ratio</i>, relación señal-ruido de pico) de unos 34 dB: el JPEG «limpia» parte del ruido, y por eso su PSNR contra la imagen ruidosa no pasa de unos 36 dB ni con calidad 95.</p></div></section>
+<section><h2>La app del curso: la cámara en el navegador, cuadro por cuadro, sin enviar nada</h2><div class="analogia"><b>Imagínalo así</b><p>Piensa en una mesa de trabajo con una lupa encima: cada capítulo le agrega a la lupa un instrumento (un filtro, una regla, un contador) y la mesa siempre es la misma. Así se recorre este curso: una sola escena, unas pocas piezas, y cada vez más cosas que la app sabe hacer con ellas.</p></div><div class="prose"><p>El hilo del curso es <b>una app con la cámara que crece capítulo a capítulo</b>: al final cuenta y sigue objetos en vivo (capítulo <a href="11-la-app-completa.html">11</a>). Todos los laboratorios comparten la misma apariencia y la misma <b>mesa del curso</b>: una imagen de 320 × 240 píxeles de un paño oscuro con diez objetos, vista desde arriba por una cámara a 300 mm de la mesa. Con esa cámara, <b>1 píxel equivale a 1 mm</b> sobre la mesa, de modo que las medidas en píxeles son medidas reales (el capítulo <a href="04-geometria-de-camaras.html">4</a> explica por qué).</p><div class="tbl"><table><thead><tr><th>Objeto</th><th>Cantidad</th><th>Posición (x, y), en píxeles</th><th>Radio</th></tr></thead><tbody><tr><td>Monedas plateadas M1, M3, M4, M6</td><td>4</td><td>(60, 55), (78, 112), (150, 178), (262, 200)</td><td>13, 13, 12, 12</td></tr><tr><td>Monedas doradas M2, M5</td><td>2</td><td>(112, 48), (173, 182)</td><td>12, 13</td></tr><tr><td>Fichas roja, azul y verde</td><td>3</td><td>(245, 42), (290, 118), (36, 196)</td><td>10</td></tr><tr><td>La taza vista desde arriba</td><td>1</td><td>(196, 92)</td><td>36 (café: 27)</td></tr></tbody></table></div><p>Las monedas M4 y M5 <b>se tocan</b> a propósito: serán el problema de los capítulos 2 y 7. Además de la escena fija hay un <b>video de muestra</b> de 10 segundos a 15 cuadros por segundo, 150 cuadros: las monedas y la taza no se mueven y las tres fichas atraviesan la imagen en línea recta. Este curso no tiene personajes: son «tú», «la app», «la mesa del curso» y «el video de muestra».</p><p>Cada laboratorio saca sus cuadros de una <b>fuente de cuadros</b> (<i>frame source</i>) con tres opciones: el video de muestra (por omisión), la mesa fija, o <b>tu cámara</b>, que solo se abre si pulsas el botón «Usar mi cámara». En un navegador, la cámara se pide con <code>navigator.mediaDevices.getUserMedia</code>, que solo funciona en una página segura (HTTPS, <i>Hypertext Transfer Protocol Secure</i>, o <code>localhost</code>) y siempre pide permiso; el cuadro se copia a un lienzo (<code>canvas</code>) con <code>drawImage</code> y se lee con <code>getImageData</code>, que entrega los píxeles <b>RGBA</b> (<i>red, green, blue, alpha</i>; alpha es la transparencia) como el arreglo de números de las secciones anteriores. <b>Ningún cuadro sale de tu equipo</b>: no hay envíos a ningún servidor, el proceso ocurre en tu navegador y hay un botón para detener la cámara. Si el permiso falla, el laboratorio lo dice y sigue con el video de muestra. La privacidad de las imágenes de personas es un tema serio: aquí se evita (solo objetos sobre una mesa) y se retoma en el capítulo 11 y en el curso de <a href="https://aaramirez.github.io/etica-de-la-computacion/06-privacidad-y-vigilancia.html" target="_blank" rel="noopener">Ética y sociedad de la computación</a>.</p></div><figure class="fig fig-arquitectura" id="01-diagrama-7"><div class="lienzo"><svg viewBox="0 0 900 480" style="min-width:760px" role="img" aria-label="A la izquierda, la fuente de cuadros con tres opciones: el video de muestra por omisión, la mesa fija y la cámara del lector, que solo se abre al pulsar un botón. Todo lo demás ocurre dentro de un recuadro que dice que nada sale del equipo: el cuadro de 320 por 240 píxeles pasa por la tubería de la app, que crece capítulo a capítulo: gris, color e histograma en el capítulo 1; filtros, bordes, umbral y conteo en el 2; esquinas y emparejamientos en el 3; geometría de cámaras, estéreo y reconstrucción en los 4 a 6; segmentación y detección en el 7 y el 8; flujo óptico y seguimiento en el 9 y el 10; y la app completa en el 11. Abajo, la carpeta de práctica vision con mesa.py y un script por capítulo." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="a01d7-m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="fl-muted"/></marker><marker id="a01d7-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--accent)"/></marker><marker id="a01d7-w" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--warm)"/></marker></defs>
+<text x="20" y="24" class="t t-xs t-b t-m" text-anchor="start">LA APP DEL CURSO: DE LA FUENTE DE CUADROS A CONTAR Y SEGUIR OBJETOS</text>
+<rect x="20" y="50" width="190" height="190" rx="10" class="caja"/>
+<text x="115" y="74" class="t t-b" text-anchor="middle">Fuente de cuadros</text>
+<rect x="34" y="88" width="162" height="40" rx="6" class="c-enl"/>
+<text x="115" y="106" class="t t-s t-b" text-anchor="middle">Video de muestra</text>
+<text x="115" y="120" class="t t-s t-m" text-anchor="middle">10 s, 15 cuadros/s</text>
+<rect x="34" y="136" width="162" height="40" rx="6" class="c-red"/>
+<text x="115" y="154" class="t t-s t-b" text-anchor="middle">La mesa fija</text>
+<text x="115" y="168" class="t t-s t-m" text-anchor="middle">la imagen de mesa.py</text>
+<rect x="34" y="184" width="162" height="40" rx="6" class="c-fis"/>
+<text x="115" y="202" class="t t-s t-b" text-anchor="middle">Tu cámara (opcional)</text>
+<text x="115" y="216" class="t t-s t-m" text-anchor="middle">solo al pulsar el botón</text>
+<rect x="235" y="40" width="650" height="330" rx="12" class="caja" style="fill:none;stroke:var(--good);stroke-width:2;stroke-dasharray:7 5"/>
+<text x="250" y="60" class="t t-s t-b" text-anchor="start" style="fill:var(--good)">Tu equipo: ningún cuadro sale de aquí (no hay envíos a ningún servidor)</text>
+<path d="M212 145L262 145" class="ln" style="stroke-width:2" marker-end="url(#a01d7-m)"/>
+<rect x="264" y="118" width="96" height="56" rx="6" class="caja"/>
+<text x="312" y="142" class="t t-b" text-anchor="middle">Cuadro</text>
+<text x="312" y="158" class="t t-s t-m" text-anchor="middle">320 × 240</text>
+<rect x="384" y="70" width="120" height="86" rx="6" class="c-apl"/>
+<text x="444" y="94" class="t t-b" text-anchor="middle">Cap. 1</text>
+<text x="444" y="116" class="t t-s" text-anchor="middle">gris, color,</text>
+<text x="444" y="132" class="t t-s" text-anchor="middle">histograma</text>
+<rect x="514" y="70" width="120" height="86" rx="6" class="c-apl"/>
+<text x="574" y="94" class="t t-b" text-anchor="middle">Cap. 2</text>
+<text x="574" y="116" class="t t-s" text-anchor="middle">filtros, bordes,</text>
+<text x="574" y="132" class="t t-s" text-anchor="middle">umbral y conteo</text>
+<rect x="644" y="70" width="120" height="86" rx="6" class="c-apl"/>
+<text x="704" y="94" class="t t-b" text-anchor="middle">Cap. 3</text>
+<text x="704" y="116" class="t t-s" text-anchor="middle">esquinas y</text>
+<text x="704" y="132" class="t t-s" text-anchor="middle">emparejamiento</text>
+<rect x="384" y="190" width="120" height="86" rx="6" class="caja"/>
+<text x="444" y="214" class="t t-b" text-anchor="middle">Caps. 4–6</text>
+<text x="444" y="236" class="t t-s" text-anchor="middle">cámara, estéreo,</text>
+<text x="444" y="252" class="t t-s" text-anchor="middle">reconstrucción 3D</text>
+<rect x="514" y="190" width="120" height="86" rx="6" class="caja"/>
+<text x="574" y="214" class="t t-b" text-anchor="middle">Caps. 7–8</text>
+<text x="574" y="236" class="t t-s" text-anchor="middle">segmentación y</text>
+<text x="574" y="252" class="t t-s" text-anchor="middle">detección</text>
+<rect x="644" y="190" width="120" height="86" rx="6" class="caja"/>
+<text x="704" y="214" class="t t-b" text-anchor="middle">Caps. 9–10</text>
+<text x="704" y="236" class="t t-s" text-anchor="middle">flujo óptico y</text>
+<text x="704" y="252" class="t t-s" text-anchor="middle">seguimiento</text>
+<path d="M362 146L382 112" class="ln" marker-end="url(#a01d7-m)"/>
+<path d="M362 146L382 232" class="ln" marker-end="url(#a01d7-m)"/>
+<path d="M505 113L512 113" class="ln" marker-end="url(#a01d7-m)"/>
+<path d="M635 113L642 113" class="ln" marker-end="url(#a01d7-m)"/>
+<path d="M505 233L512 233" class="ln" marker-end="url(#a01d7-m)"/>
+<path d="M635 233L642 233" class="ln" marker-end="url(#a01d7-m)"/>
+<rect x="780" y="120" width="90" height="120" rx="6" class="c-enl"/>
+<text x="825" y="148" class="t t-b" text-anchor="middle">Cap. 11</text>
+<text x="825" y="168" class="t t-s" text-anchor="middle">la app</text>
+<text x="825" y="183" class="t t-s" text-anchor="middle">completa:</text>
+<text x="825" y="198" class="t t-s" text-anchor="middle">cuenta</text>
+<text x="825" y="213" class="t t-s" text-anchor="middle">2 → y 1 ←</text>
+<path d="M766 113L778 150" class="ln" marker-end="url(#a01d7-m)"/>
+<path d="M766 233L778 205" class="ln" marker-end="url(#a01d7-m)"/>
+<text x="250" y="345" class="t t-s t-m" text-anchor="start">En rosa, lo que se construye en los capítulos 1 a 3.</text>
+<rect x="20" y="392" width="865" height="72" rx="8" class="caja"/>
+<text x="34" y="414" class="t t-s t-b" text-anchor="start">Carpeta de práctica «vision» (con su entorno virtual .venv)</text>
+<text x="34" y="436" class="t t-s t-mono" text-anchor="start">mesa.py (cap. 1)   ver.py (cap. 1)   contar.py (cap. 2)   emparejar.py (cap. 3)   calibrar.py (4)   estereo.py (5)   …   app.py (11)</text>
+<text x="34" y="454" class="t t-s t-m" text-anchor="start">Lo que crea un capítulo lo usa el siguiente: mesa.png y video/ salen de mesa.py.</text>
+</svg></div><figcaption><b>La app del curso.</b> A la izquierda, la fuente de cuadros: el video de muestra, la mesa fija o tu cámara. Dentro del recuadro de «tu equipo», donde no sale ningún cuadro, el cuadro de 320 × 240 entra a la tubería que crece: gris, color e histograma (capítulo 1); filtros, bordes, umbral y conteo (2); esquinas y emparejamiento (3); cámaras, estéreo y reconstrucción (4 a 6); segmentación y detección (7 y 8); flujo y seguimiento (9 y 10); y la app completa del 11, que cuenta cuántas fichas cruzan una línea. Abajo, la carpeta de práctica y los scripts de cada capítulo.</figcaption></figure><div class="prose"><p>La parte de código del curso vive en una carpeta, <code>vision</code>, con su entorno virtual de Python y la biblioteca de visión más usada, <b>OpenCV</b> (<i>Open Source Computer Vision Library</i>), junto con NumPy. El primer script, <code>mesa.py</code>, dibuja en Python la misma mesa que ven los laboratorios y la guarda como imagen; los demás capítulos lo usan para tener siempre la misma escena, con las mismas cifras.</p></div><div class="practica"><div class="practica-title"><span class="tag">En la terminal</span><h3>Prepara la carpeta <code>vision</code> y genera la mesa del curso</h3></div><p>Necesitas Python 3.9 o más reciente (<code>python --version</code> lo dice; si no lo tienes, instálalo desde python.org). Todo es local y gratuito. La instalación baja unos cuantos megabytes de OpenCV y NumPy.</p><div class="cmds"><div class="cmd-tabs" role="tablist" aria-label="Sistema operativo"><button type="button" role="tab" data-so="win">Windows</button><button type="button" role="tab" data-so="mac linux">macOS y Linux</button></div><div class="cmd-panel" role="tabpanel" data-so="win"><p class="cmd-nota">Windows (PowerShell)</p><div class="cmd-l"><code>cd ~</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>mkdir vision</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>cd vision</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python -m venv .venv</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>.venv\Scripts\Activate.ps1</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>pip install opencv-python numpy</code><button type="button" class="copiar">Copiar</button></div></div><div class="cmd-panel" role="tabpanel" data-so="mac linux"><div class="cmd-l"><code>cd ~</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>mkdir vision</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>cd vision</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python3 -m venv .venv</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>source .venv/bin/activate</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>pip install opencv-python numpy</code><button type="button" class="copiar">Copiar</button></div></div></div><p>Si PowerShell se niega a activar el entorno («la ejecución de scripts está deshabilitada»), escribe <code>Set-ExecutionPolicy -Scope Process RemoteSigned</code>, que solo vale para esa ventana, y repite la línea de <code>Activate.ps1</code>.</p><ol class="steps"><li><span>Guarda este script en la carpeta <code>vision</code> con el nombre <code>mesa.py</code>:</span></li></ol><div class="code-copia code-lineas"><pre tabindex="0"><code><span class="ln">"""mesa.py: dibuja la mesa del curso «Visión por computador» (la misma escena de los laboratorios).</span>
+<span class="ln"></span>
+<span class="ln">Uso:</span>
+<span class="ln">    python mesa.py                 -&gt; mesa.png (escena fija)</span>
+<span class="ln">    python mesa.py --madera        -&gt; mesa-madera.png (fondo de madera clara)</span>
+<span class="ln">    python mesa.py --video         -&gt; carpeta video/ con los 150 cuadros (10 s a 15 cuadros/s)</span>
+<span class="ln"></span>
+<span class="ln">320 x 240 px; 1 px = 1 mm sobre la mesa (cámara a 300 mm, f = 300 px). Ruido gaussiano de sigma 4 con semilla fija.</span>
+<span class="ln">"""</span>
+<span class="ln">import sys</span>
+<span class="ln">from pathlib import Path</span>
+<span class="ln"></span>
+<span class="ln">import cv2</span>
+<span class="ln">import numpy as np</span>
+<span class="ln"></span>
+<span class="ln">ANCHO, ALTO, FPS, CUADROS = 320, 240, 15, 150</span>
+<span class="ln">COLOR = {  # RGB</span>
+<span class="ln">    "plateada": (196, 198, 204), "dorada": (212, 172, 82),</span>
+<span class="ln">    "roja": (196, 48, 52), "azul": (44, 88, 196), "verde": (40, 140, 70),</span>
+<span class="ln">    "taza": (232, 232, 226), "cafe": (78, 50, 34),</span>
+<span class="ln">}</span>
+<span class="ln">ESCENA = [  # id, color, x, y, r (px = mm); la taza tiene además el café de radio 27</span>
+<span class="ln">    ("M1", "plateada", 60, 55, 13), ("M2", "dorada", 112, 48, 12), ("M3", "plateada", 78, 112, 13),</span>
+<span class="ln">    ("M4", "plateada", 150, 178, 12), ("M5", "dorada", 173, 182, 13), ("M6", "plateada", 262, 200, 12),</span>
+<span class="ln">    ("roja", "roja", 245, 42, 10), ("azul", "azul", 290, 118, 10), ("verde", "verde", 36, 196, 10),</span>
+<span class="ln">    ("taza", "taza", 196, 92, 36),</span>
+<span class="ln">]</span>
+<span class="ln">TRAYECTOS = {  # x0, y0, x1, y1, t0, t1</span>
+<span class="ln">    "roja": (-15, 140, 335, 140, 1.0, 8.0),</span>
+<span class="ln">    "azul": (335, 152, -15, 152, 1.5, 8.5),</span>
+<span class="ln">    "verde": (-15, 228, 335, 228, 0.5, 7.0),</span>
+<span class="ln">}</span>
+<span class="ln"></span>
+<span class="ln"></span>
+<span class="ln">def objetos(t=None):</span>
+<span class="ln">    out = []</span>
+<span class="ln">    for oid, col, x, y, r in ESCENA:</span>
+<span class="ln">        if t is not None and oid in TRAYECTOS:</span>
+<span class="ln">            x0, y0, x1, y1, t0, t1 = TRAYECTOS[oid]</span>
+<span class="ln">            u = min(1.0, max(0.0, (t - t0) / (t1 - t0)))</span>
+<span class="ln">            x, y = x0 + (x1 - x0) * u, y0 + (y1 - y0) * u</span>
+<span class="ln">        out.append((oid, col, x, y, r))</span>
+<span class="ln">    return out</span>
+<span class="ln"></span>
+<span class="ln"></span>
+<span class="ln">def mesa(t=None, madera=False, luz=1.0, semilla=42):</span>
+<span class="ln">    yy, xx = np.mgrid[0:ALTO, 0:ANCHO].astype(np.float64) + 0.5</span>
+<span class="ln">    dc = np.hypot(xx - 160, yy - 120) / 200</span>
+<span class="ln">    if madera:</span>
+<span class="ln">        veta = 10 * np.sin(yy * 0.23 + 3 * np.sin(xx * 0.021)) + 6 * np.sin(yy * 0.071)</span>
+<span class="ln">        k = 1 - 0.18 * dc ** 2</span>
+<span class="ln">        img = np.stack([(186 + veta) * k, (146 + veta * 0.8) * k, (102 + veta * 0.5) * k], axis=-1)</span>
+<span class="ln">    else:</span>
+<span class="ln">        k = 1 + 0.25 * (1 - dc ** 2)</span>
+<span class="ln">        img = np.stack([38 * k, 46 * k, 58 * k], axis=-1)</span>
+<span class="ln">    for oid, col, x, y, r in objetos(t):</span>
+<span class="ln">        d = np.hypot(xx - x, yy - y)</span>
+<span class="ln">        cob = np.clip(r - d + 0.5, 0, 1)[..., None]</span>
+<span class="ln">        c = np.array(COLOR[col], dtype=np.float64)[None, None, :].repeat(ALTO, 0).repeat(ANCHO, 1)</span>
+<span class="ln">        if oid == "taza":</span>
+<span class="ln">            cin = np.clip(27 - d + 0.5, 0, 1)[..., None]</span>
+<span class="ln">            c = c * (1 - cin) + np.array(COLOR["cafe"]) * cin</span>
+<span class="ln">        sh = (1 - 0.15 * (d / r) ** 2)[..., None]</span>
+<span class="ln">        img = img * (1 - cob) + c * sh * cob</span>
+<span class="ln">    rng = np.random.default_rng(semilla)</span>
+<span class="ln">    img = img * luz + rng.normal(0, 4, img.shape)</span>
+<span class="ln">    return cv2.cvtColor(np.clip(np.round(img), 0, 255).astype(np.uint8), cv2.COLOR_RGB2BGR)</span>
+<span class="ln"></span>
+<span class="ln"></span>
+<span class="ln">if __name__ == "__main__":</span>
+<span class="ln">    if "--video" in sys.argv:</span>
+<span class="ln">        Path("video").mkdir(exist_ok=True)</span>
+<span class="ln">        for k in range(CUADROS):</span>
+<span class="ln">            cv2.imwrite(f"video/cuadro-{k:03d}.png", mesa(t=k / FPS, semilla=1000 + k))</span>
+<span class="ln">        print(f"{CUADROS} cuadros en video/")</span>
+<span class="ln">    elif "--madera" in sys.argv:</span>
+<span class="ln">        cv2.imwrite("mesa-madera.png", mesa(madera=True))</span>
+<span class="ln">        print("mesa-madera.png")</span>
+<span class="ln">    else:</span>
+<span class="ln">        cv2.imwrite("mesa.png", mesa())</span>
+<span class="ln">        print("mesa.png")</span></code></pre><button type="button" class="ver-todo" aria-expanded="false">Ver las 81 líneas</button><button type="button" class="copiar copiar-todo">Copiar</button></div><ol class="steps" start="2" style="counter-reset:st 1"><li><span>Con el entorno activado, ejecútalo de tres maneras:</span></li></ol><div class="cmds"><div class="cmd-panel" data-so="win mac linux"><div class="cmd-l"><code>python mesa.py</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python mesa.py --madera</code><button type="button" class="copiar">Copiar</button></div><div class="cmd-l"><code>python mesa.py --video</code><button type="button" class="copiar">Copiar</button></div></div></div><ol class="steps" start="3" style="counter-reset:st 2"><li><span>Abre <code>mesa.png</code> y <code>mesa-madera.png</code> con cualquier visor, y mira la carpeta <code>video</code>.</span></li></ol><p><b>Qué observar:</b> <code>mesa.png</code> es la misma escena que ven los laboratorios: un paño oscuro, seis monedas, tres fichas y una taza, con M4 y M5 pegadas. <code>video/</code> tiene 150 cuadros (<code>cuadro-000.png</code> a <code>cuadro-149.png</code>) donde las fichas atraviesan la imagen. El ruido es gaussiano de σ = 4 con semilla fija, así que obtienes <b>exactamente</b> los mismos píxeles que cualquier otro lector: en los capítulos siguientes las cifras (el umbral de Otsu en 118, las 6 regiones) salen iguales para todos.</p></div><div class="ml"><b>En la práctica</b><p><b>Dónde vive esto hoy.</b> Todo lo de este capítulo está dentro de cualquier teléfono. El sensor con su mosaico de Bayer y el procesador de imagen (ISP) hacen el demosaico, el balance de blancos y el apilado de varias fotos antes de que una app reciba el cuadro; lo que una app recibe ya es una imagen procesada. En el navegador, la API (<i>Application Programming Interface</i>, interfaz de programación) <code>getUserMedia</code> y el lienzo (<code>canvas</code>) dan acceso a los píxeles; en Python, OpenCV y NumPy son el estándar, y en el aprendizaje profundo, bibliotecas como PyTorch trabajan con los mismos arreglos (con el orden de ejes cambiado: canales primero). ImageNet, de 2009, sigue siendo el banco de pruebas con el que se entrenan y comparan los modelos de visión.</p></div></section>
+<section><h2>La idea clave</h2><div class="prose"><p>Una imagen es una función que asigna un color a cada punto de una cuadrícula, y se puede operar como cualquier dato. El sensor cuenta fotones a través de un mosaico de Bayer y entrega un número por píxel con su ruido; el espacio de color decide qué significan esos números (RGB mezcla color y brillo, HSV los separa y Lab mide diferencias que el ojo percibe); el histograma resume la distribución de los niveles, y la ecualización la reparte, a costa de amplificar el ruido. En la mesa del curso, donde un píxel es un milímetro, la app ya tiene su primera capacidad: leer un cuadro, de la cámara o del video de muestra, sin enviarlo a ninguna parte.</p></div></section>
+<section><h2>Pruébate</h2><div class="quiz"><h3>Pruébate</h3><details><summary>En NumPy, ¿qué píxel es <code>img[42, 245]</code> en la mesa del curso, y en qué orden vienen sus tres números en OpenCV?</summary><p>La fila 42 y la columna 245, o sea el punto (x, y) = (245, 42): la ficha roja. Los tres números vienen en orden B, G, R.</p></details><details><summary>Un sensor recoge en promedio 10.000 fotones en un píxel. ¿Cuánto es el ruido de disparo y qué relación señal-ruido tiene?</summary><p><span class="math">\sqrt{10000} = 100</span> fotones, y SNR <span class="math">= 10000/100 = 100</span>. Con 100 veces menos luz (100 fotones), SNR = 10.</p></details><details><summary>¿Por qué un mosaico de Bayer tiene el doble de verdes que de rojos o azules?</summary><p>Porque el ojo humano es más sensible al verde: tener más muestras en ese canal da más detalle de brillo percibido. Los otros dos colores de cada píxel se interpolan con el demosaico.</p></details><details><summary>¿Por qué ecualizar la foto oscura de la mesa multiplica el ruido del fondo?</summary><p>Porque el fondo ocupa casi toda la imagen y por tanto casi todo el histograma: la acumulada lo estira sobre medio rango, y las pequeñas diferencias de ruido entre un nivel y el siguiente quedan separadas por muchos niveles.</p></details><details><summary>La ficha roja tiene H = 356° y una moneda dorada, unos 42°. ¿Por qué al buscar «los píxeles rojos» en HSV hay que mirar los dos extremos del matiz?</summary><p>Porque el matiz es un ángulo: el rojo está tanto cerca de 0° como cerca de 360°, y una condición como <span class="math">H &lt; 10°</span> pierde los píxeles de 350° a 360°.</p></details></div></section>
+<section><h2>Para investigar</h2><div class="investiga"><h3>Para investigar</h3><p class="hint">Estas preguntas no se responden en el capítulo: búscalas por tu cuenta.</p><ol><li>¿Qué es la curva gamma de sRGB y por qué promediar dos píxeles directamente en sRGB no da la media física de la luz?<small>Pista: busca «sRGB gamma linear light».</small></li><li>¿Qué es el obturador rodante (<i>rolling shutter</i>) y qué deformación produce en una cámara que se mueve?<small>Pista: busca «rolling shutter distortion CMOS».</small></li><li>¿Qué significan los tres números de 4:4:4, 4:2:2 y 4:2:0, y en qué imagen se nota más el submuestreo de crominancia (por ejemplo, texto rojo sobre fondo azul)?<small>Pista: busca «chroma subsampling 4:2:0 4:2:2 4:4:4 explained».</small></li><li>¿Qué es un archivo DNG (<i>Digital Negative</i>, un formato abierto de RAW) y cómo se abre un RAW en Python (por ejemplo con <code>rawpy</code>) para ver los números del sensor antes del procesado, con su nivel de negro y su patrón de Bayer?<small>Pista: busca «rawpy DNG black level Bayer pattern».</small></li><li>¿Qué diferencia hay entre un sensor CCD (<i>Charge-Coupled Device</i>) y uno CMOS?<small>Pista: busca «CCD vs CMOS sensor».</small></li></ol></div></section>
+<section><h2>Para saber más</h2><div class="vids"><span>Para saber más</span><a class="vid" href="https://szeliski.org/Book/" target="_blank" rel="noopener">Richard Szeliski, <i>Computer Vision: Algorithms and Applications</i> (2.ª ed., 2022) <small>el libro de referencia, gratuito en línea; el capítulo 2 trata la formación de la imagen, en inglés</small></a><a class="vid" href="https://en.wikipedia.org/wiki/Computer_vision" target="_blank" rel="noopener">Visión por computador (<i>computer vision</i>) <small>la historia del campo y el memorando de Papert de 1966, en inglés</small></a><a class="vid" href="https://papers.nips.cc/paper_files/paper/2012/hash/c399862d3b9d6b76c8436e924a68c45b-Abstract.html" target="_blank" rel="noopener">Krizhevsky, Sutskever y Hinton, «ImageNet Classification with Deep Convolutional Neural Networks» (NeurIPS 2012) <small>el artículo de AlexNet, en inglés</small></a><a class="vid" href="https://en.wikipedia.org/wiki/HSL_and_HSV" target="_blank" rel="noopener">HSL y HSV <small>las fórmulas del matiz, la saturación y el valor, en inglés</small></a><a class="vid" href="https://en.wikipedia.org/wiki/Histogram_equalization" target="_blank" rel="noopener">Ecualización del histograma <small>la derivación con la distribución acumulada y CLAHE, en inglés</small></a><a class="vid" href="https://developer.mozilla.org/es/docs/Web/API/MediaDevices/getUserMedia" target="_blank" rel="noopener">MDN: <code>MediaDevices.getUserMedia()</code> <small>cómo pide permiso el navegador para usar la cámara</small></a><a class="vid" href="https://en.wikipedia.org/wiki/ImageNet" target="_blank" rel="noopener">ImageNet <small>el conjunto de datos y el concurso, en inglés</small></a></div></section>
+<label class="got"><input type="checkbox" id="got"> Lo tengo claro</label>
+<nav class="pager" id="pager" aria-label="Capítulo anterior y siguiente"></nav>
+</main>
+</div>
+<footer><span>Generado, editado y curado por <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">Alexander A. Ramírez M.</a></span><span>El contenido se comparte bajo la licencia <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener">CC BY-SA 4.0, Atribución/Reconocimiento-CompartirIgual 4.0 Internacional</a>.</span><span>© 2002–<span data-anio>2026</span> Alexander A. Ramírez M. · <a href="https://www.linkedin.com/in/alexander-ramirez-morales/" target="_blank" rel="noopener">LinkedIn</a> · <a href="https://github.com/aaramirez" target="_blank" rel="noopener">GitHub</a></span><script>document.querySelectorAll('[data-anio]').forEach(function (e) { e.textContent = new Date().getFullYear(); });</script></footer>
+</div>
+<script src="assets/lab.js"></script>
+<script>
+(function () {
+  const raiz = document.querySelector('[id="01-lab-1"]');
+  const $ = id => raiz.querySelector("#v11-" + id);
+    const ANCHO = 320, ALTO = 240;
+  // ---------- Azar con semilla (mulberry32, el mismo de los demás cursos) ----------
+  function azar(semilla) {
+    let a = semilla >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function normal(rnd) { // Box-Muller
+    const u = Math.max(rnd(), 1e-12), v = rnd();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+  }
+
+  // ---------- La mesa del curso ----------
+  const COLOR = {
+    plateada: [196, 198, 204], dorada: [212, 172, 82],
+    roja: [196, 48, 52], azul: [44, 88, 196], verde: [40, 140, 70],
+    taza: [232, 232, 226], cafe: [78, 50, 34],
+  };
+  // Escena fija (caps. 1, 2, 7 y 8). r en px (= mm). M4 y M5 se tocan: el umbral las une en una sola mancha.
+  const ESCENA = [
+    { id: "M1", tipo: "moneda", color: "plateada", x: 60, y: 55, r: 13 },
+    { id: "M2", tipo: "moneda", color: "dorada", x: 112, y: 48, r: 12 },
+    { id: "M3", tipo: "moneda", color: "plateada", x: 78, y: 112, r: 13 },
+    { id: "M4", tipo: "moneda", color: "plateada", x: 150, y: 178, r: 12 },
+    { id: "M5", tipo: "moneda", color: "dorada", x: 173, y: 182, r: 13 },
+    { id: "M6", tipo: "moneda", color: "plateada", x: 262, y: 200, r: 12 },
+    { id: "roja", tipo: "ficha", color: "roja", x: 245, y: 42, r: 10 },
+    { id: "azul", tipo: "ficha", color: "azul", x: 290, y: 118, r: 10 },
+    { id: "verde", tipo: "ficha", color: "verde", x: 36, y: 196, r: 10 },
+    { id: "taza", tipo: "taza", color: "taza", x: 196, y: 92, r: 36, rIn: 27 },
+  ];
+  // Video de muestra (caps. 9 a 11): 10 s a 15 cuadros/s = 150 cuadros; las monedas y la taza quedan quietas,
+  // las tres fichas se deslizan en línea recta. Línea de conteo vertical en x = 160.
+  const FPS = 15, CUADROS = 150, LINEA_X = 160;
+  const TRAYECTOS = {
+    roja: { x0: -15, y0: 140, x1: 335, y1: 140, t0: 1.0, t1: 8.0 },   // izquierda -> derecha
+    azul: { x0: 335, y0: 152, x1: -15, y1: 152, t0: 1.5, t1: 8.5 },   // derecha -> izquierda
+    verde: { x0: -15, y0: 228, x1: 335, y1: 228, t0: 0.5, t1: 7.0 },  // izquierda -> derecha
+  };
+  function objetosEn(t) { // t en segundos; t = null da la escena fija
+    if (t == null) return ESCENA.map(o => Object.assign({}, o));
+    const out = [];
+    for (const o of ESCENA) {
+      const tr = TRAYECTOS[o.id];
+      if (!tr) { out.push(Object.assign({}, o)); continue; }
+      const u = Math.min(1, Math.max(0, (t - tr.t0) / (tr.t1 - tr.t0)));
+      out.push(Object.assign({}, o, { x: tr.x0 + (tr.x1 - tr.x0) * u, y: tr.y0 + (tr.y1 - tr.y0) * u }));
+    }
+    return out;
+  }
+  // mesa({t, cuadro, luz, fondo, ruido, semilla}) -> {ancho, alto, datos (RGBA), objetos}
+  // fondo: "pano" (paño oscuro, por omisión) o "madera" (clara, con vetas). luz multiplica todo (1 = normal).
+  function mesa(op) {
+    op = op || {};
+    const cuadro = op.cuadro != null ? op.cuadro : null;
+    const t = cuadro != null ? cuadro / FPS : (op.t != null ? op.t : null);
+    const luz = op.luz != null ? op.luz : 1, fondo = op.fondo || "pano";
+    const sigma = op.ruido != null ? op.ruido : 4;
+    const rnd = azar(op.semilla != null ? op.semilla : (cuadro != null ? 1000 + cuadro : 42));
+    const objs = objetosEn(t);
+    const datos = new Uint8ClampedArray(ANCHO * ALTO * 4);
+    for (let y = 0; y < ALTO; y++) for (let x = 0; x < ANCHO; x++) {
+      const px = x + 0.5, py = y + 0.5;
+      const dc = Math.hypot(px - 160, py - 120) / 200;
+      let c;
+      if (fondo === "madera") {
+        const veta = 10 * Math.sin(py * 0.23 + 3 * Math.sin(px * 0.021)) + 6 * Math.sin(py * 0.071);
+        const k = 1 - 0.18 * dc * dc;
+        c = [(186 + veta) * k, (146 + veta * 0.8) * k, (102 + veta * 0.5) * k];
+      } else {
+        const k = 1 + 0.25 * (1 - dc * dc);
+        c = [38 * k, 46 * k, 58 * k];
+      }
+      for (const o of objs) {
+        const d = Math.hypot(px - o.x, py - o.y);
+        const cob = Math.min(1, Math.max(0, o.r - d + 0.5));
+        if (cob <= 0) continue;
+        let col = COLOR[o.color];
+        if (o.tipo === "taza") {
+          const cin = Math.min(1, Math.max(0, o.rIn - d + 0.5));
+          col = col.map((v, i) => v * (1 - cin) + COLOR.cafe[i] * cin);
+        }
+        const sh = 1 - 0.15 * (d / o.r) * (d / o.r);
+        for (let i = 0; i < 3; i++) c[i] = c[i] * (1 - cob) + col[i] * sh * cob;
+      }
+      const j = 4 * (y * ANCHO + x);
+      for (let i = 0; i < 3; i++) datos[j + i] = Math.round(c[i] * luz + sigma * normal(rnd));
+      datos[j + 3] = 255;
+    }
+    return { ancho: ANCHO, alto: ALTO, datos, objetos: objs };
+  }
+
+  // ---------- Color e histogramas ----------
+  function gris(img) {
+    const n = img.ancho * img.alto, g = new Float32Array(n), d = img.datos;
+    for (let i = 0; i < n; i++) g[i] = 0.299 * d[4 * i] + 0.587 * d[4 * i + 1] + 0.114 * d[4 * i + 2];
+    return g;
+  }
+  function aRGBA(g, w, h) { // gris (o binaria 0/1 si max <= 1) -> RGBA para putImageData
+    let mx = 0; for (let i = 0; i < g.length; i++) if (g[i] > mx) mx = g[i];
+    const esc = mx <= 1 ? 255 : 1, out = new Uint8ClampedArray(w * h * 4);
+    for (let i = 0; i < w * h; i++) { const v = g[i] * esc; out[4 * i] = out[4 * i + 1] = out[4 * i + 2] = v; out[4 * i + 3] = 255; }
+    return out;
+  }
+  function rgbAHsv(r, g, b) { // H en grados 0..360, S y V en 0..1 (como el modelo, no la escala 0..179 de OpenCV)
+    r /= 255; g /= 255; b /= 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+    let h = 0;
+    if (d > 0) h = mx === r ? 60 * (((g - b) / d) % 6) : mx === g ? 60 * ((b - r) / d + 2) : 60 * ((r - g) / d + 4);
+    if (h < 0) h += 360;
+    return [h, mx === 0 ? 0 : d / mx, mx];
+  }
+  function histograma(g) { const h = new Uint32Array(256); for (let i = 0; i < g.length; i++) h[Math.min(255, Math.max(0, Math.round(g[i])))]++; return h; }
+  function ecualizar(g) { // ecualización clásica con la función de distribución acumulada
+    const h = histograma(g), n = g.length, cdf = new Float64Array(256);
+    let s = 0; for (let i = 0; i < 256; i++) { s += h[i]; cdf[i] = s; }
+    let c0 = 0; for (let i = 0; i < 256; i++) if (cdf[i] > 0) { c0 = cdf[i]; break; }
+    const out = new Float32Array(n);
+    for (let i = 0; i < n; i++) out[i] = Math.round((cdf[Math.min(255, Math.max(0, Math.round(g[i])))] - c0) / (n - c0) * 255);
+    return out;
+  }
+  function otsu(h) { // devuelve el umbral T: primer plano = gris > T (como cv2.threshold con THRESH_OTSU)
+    let n = 0, suma = 0; for (let i = 0; i < 256; i++) { n += h[i]; suma += i * h[i]; }
+    let w0 = 0, s0 = 0, mejor = -1, T = 0;
+    for (let t = 0; t < 256; t++) {
+      w0 += h[t]; s0 += t * h[t];
+      const w1 = n - w0; if (w0 === 0 || w1 === 0) continue;
+      const m0 = s0 / w0, m1 = (suma - s0) / w1, v = w0 * w1 * (m0 - m1) * (m0 - m1);
+      if (v > mejor) { mejor = v; T = t; }
+    }
+    return T;
+  }
+  function umbral(g, T) { const b = new Uint8Array(g.length); for (let i = 0; i < g.length; i++) b[i] = g[i] > T ? 1 : 0; return b; }
+
+  // ---------- Fuente de cuadros: la cámara del lector o el video de muestra ----------
+  // En el navegador: const f = fuente(lienzoOculto320x240); f.usarCamara().catch(() => aviso); f.cuadro() -> ImageData-like
+  // La cámara se pide SOLO al pulsar un botón; si falla o el lector no quiere, sigue el video de muestra.
+  // Ninguna imagen sale del equipo: no hay fetch ni envío; el stream se detiene con f.detener().
+  function fuente(lienzo) {
+    let video = null, flujo = null, k = 0;
+    const ctx = lienzo.getContext("2d", { willReadFrequently: true });
+    return {
+      get enVivo() { return !!flujo; },
+      async usarCamara() {
+        flujo = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 }, audio: false });
+        video = document.createElement("video"); video.muted = true; video.playsInline = true;
+        video.srcObject = flujo; await video.play();
+      },
+      detener() { if (flujo) flujo.getTracks().forEach(t => t.stop()); flujo = null; video = null; },
+      cuadro() { // devuelve {ancho, alto, datos}
+        if (flujo && video && video.videoWidth) {
+          const vw = video.videoWidth, vh = video.videoHeight, esc = Math.max(ANCHO / vw, ALTO / vh);
+          const sw = ANCHO / esc, sh = ALTO / esc;
+          ctx.drawImage(video, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, ANCHO, ALTO);
+          const id = ctx.getImageData(0, 0, ANCHO, ALTO);
+          return { ancho: ANCHO, alto: ALTO, datos: id.data };
+        }
+        const img = mesa({ cuadro: k }); k = (k + 1) % CUADROS; return img;
+      },
+      irA(c) { k = ((c % CUADROS) + CUADROS) % CUADROS; },
+    };
+  }
+
+    // ---------- Utilidades de los laboratorios ----------
+  const cssVar = n => getComputedStyle(raiz).getPropertyValue(n).trim() || "#888";
+  function f(x, d) { // coma decimal, punto de miles, signo menos tipográfico
+    if (d === undefined) d = 2;
+    const s = Math.abs(x).toFixed(d).split(".");
+    s[0] = s[0].replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+    return (x < 0 && Number(Math.abs(x).toFixed(d)) !== 0 ? "−" : "") + s.join(",");
+  }
+  function pintar(canvas, datos, w, h) { canvas.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(datos), w, h), 0, 0); }
+  function aviso(t) { $("out").innerHTML = "<span>" + t + "</span>"; }
+  // Mapa de grises (0..255 o binaria 0/1) a RGBA con un color opcional para los 1 de una máscara.
+  function mascaraRGBA(b, w, h, color) {
+    const o = new Uint8ClampedArray(w * h * 4), c = color || [255, 255, 255];
+    for (let i = 0; i < w * h; i++) { const v = b[i] ? 1 : 0; o[4 * i] = v * c[0]; o[4 * i + 1] = v * c[1]; o[4 * i + 2] = v * c[2]; o[4 * i + 3] = 255; }
+    return o;
+  }
+  function colorRGB(css) { // "#rrggbb" o "rgb(r, g, b)" -> [r, g, b]
+    let m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(css);
+    if (m) return [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)];
+    m = /(\d+)[ ,]+(\d+)[ ,]+(\d+)/.exec(css);
+    return m ? [+m[1], +m[2], +m[3]] : [128, 128, 128];
+  }
+  // La fuente de cuadros del curso: la mesa fija, el video de muestra o la cámara del lector (solo al pulsar el botón).
+  // Ninguna imagen sale del equipo: no hay fetch ni envíos. Devuelve {cambioImagen, repintar, estado}.
+  function crearFuente(o) {
+    const pref = o.pref, sel = $(pref + "modo"), bCam = $(pref + "cam"), bPausa = $(pref + "pausa");
+    const oculto = document.createElement("canvas"); oculto.width = ANCHO; oculto.height = ALTO;
+    const fte = fuente(oculto);
+    let enCamara = false, pausa = false, kv = 0, ultimo = null, sucio = true, tUlt = 0, visible = true, nota = "";
+    if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) pausa = true;
+    function etPausa() { bPausa.textContent = pausa ? "Reanudar" : "Pausa"; bPausa.setAttribute("aria-pressed", pausa ? "true" : "false"); }
+    function obtener() {
+      if (enCamara) return { img: fte.cuadro(), camara: true, cuadro: null };
+      if (o.extra && o.extra[sel.value]) return { img: o.extra[sel.value](), camara: false, cuadro: null };
+      if (sel.value === "video") return { img: mesa(Object.assign({}, o.mesaOp(), { cuadro: kv })), camara: false, cuadro: kv };
+      return { img: mesa(o.mesaOp()), camara: false, cuadro: null };
+    }
+    const estado = () => ({ camara: enCamara, modo: enCamara ? "camara" : sel.value, cuadro: ultimo ? ultimo.cuadro : null, nota });
+    function animada() { return enCamara || sel.value === "video"; }
+    function bucle(t) {
+      requestAnimationFrame(bucle);
+      if (document.hidden || !visible) return;
+      if (t - tUlt < 1000 / (o.fps || 15)) return;
+      if (animada() && !pausa) { if (!enCamara && ultimo) kv = (kv + 1) % CUADROS; ultimo = null; sucio = true; }
+      if (sucio) { if (!ultimo) ultimo = obtener(); sucio = false; tUlt = t; o.procesar(ultimo, estado()); }
+    }
+    if (window.IntersectionObserver) new IntersectionObserver(es => { visible = es[0].isIntersecting; }).observe(raiz);
+    sel.addEventListener("change", () => { nota = ""; ultimo = null; sucio = true; bPausa.disabled = !animada(); });
+    bPausa.addEventListener("click", () => { pausa = !pausa; etPausa(); });
+    bCam.addEventListener("click", () => {
+      if (enCamara) { fte.detener(); enCamara = false; bCam.textContent = "Usar mi cámara"; nota = "Cámara detenida: vuelve la fuente de muestra."; ultimo = null; sucio = true; bPausa.disabled = !animada(); return; }
+      if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) { nota = "Este lector no ofrece cámara al navegador: sigue la fuente de muestra."; ultimo = null; sucio = true; return; }
+      bCam.disabled = true;
+      fte.usarCamara().then(() => { enCamara = true; bCam.textContent = "Detener la cámara"; nota = "Cámara en vivo: ningún cuadro sale de tu equipo."; bPausa.disabled = false; })
+        .catch(e => { nota = "No se pudo abrir la cámara (" + ((e && e.name) || "error") + "): sigue la fuente de muestra."; })
+        .then(() => { bCam.disabled = false; ultimo = null; sucio = true; });
+    });
+    window.addEventListener("pagehide", () => fte.detener());
+    etPausa(); bPausa.disabled = !animada();
+    setTimeout(() => requestAnimationFrame(bucle), 0);
+    return { cambioImagen() { ultimo = null; sucio = true; }, repintar() { sucio = true; }, estado };
+  }
+
+  // Lab* (D65): sRGB -> XYZ lineal -> L*, a*, b*
+  const LIN = new Float32Array(256); for (let i = 0; i < 256; i++) { const c = i / 255; LIN[i] = c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
+  function rgbALab(r, g, b) {
+    const R = LIN[r], G = LIN[g], B = LIN[b];
+    const X = (0.4124564 * R + 0.3575761 * G + 0.1804375 * B) / 0.95047, Y = 0.2126729 * R + 0.7151522 * G + 0.0721750 * B, Z = (0.0193339 * R + 0.1191920 * G + 0.9503041 * B) / 1.08883;
+    const fn = t => t > 216 / 24389 ? Math.cbrt(t) : (24389 / 27 * t + 16) / 116, fx = fn(X), fy = fn(Y), fz = fn(Z);
+    return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
+  }
+  const cv = $("img"), ch = $("his"), W = ANCHO, H = ALTO;
+  let sel = [112, 48], ult = null;
+  function hsvRGB(h) { // matiz puro (S = V = 1) -> RGB
+    const x = 1 - Math.abs((h / 60) % 2 - 1), s = Math.floor(h / 60) % 6;
+    const t = [[1, x, 0], [x, 1, 0], [0, 1, x], [0, x, 1], [x, 0, 1], [1, 0, x]][s];
+    return [t[0] * 255, t[1] * 255, t[2] * 255];
+  }
+  function procesar(fr, est) {
+    const img = fr.img, d = img.datos, n = W * H, modo = $("ver").value;
+    ult = fr;
+    const out = new Uint8ClampedArray(n * 4), vals = new Float32Array(n); // vals: valor 0..255 del canal mostrado
+    const hr = new Uint32Array(256), hg = new Uint32Array(256), hb = new Uint32Array(256);
+    for (let i = 0; i < n; i++) {
+      const r = d[4 * i], g = d[4 * i + 1], b = d[4 * i + 2];
+      hr[r]++; hg[g]++; hb[b]++;
+      let v = 0, rgb = null;
+      if (modo === "color") { rgb = [r, g, b]; v = 0.299 * r + 0.587 * g + 0.114 * b; }
+      else if (modo === "r") v = r; else if (modo === "g") v = g; else if (modo === "b") v = b;
+      else if (modo === "gris") v = 0.299 * r + 0.587 * g + 0.114 * b;
+      else if (modo === "h" || modo === "s" || modo === "v") {
+        const hsv = rgbAHsv(r, g, b);
+        if (modo === "h") { v = hsv[0] / 360 * 255; rgb = hsvRGB(hsv[0]); } else v = (modo === "s" ? hsv[1] : hsv[2]) * 255;
+      } else {
+        const lab = rgbALab(r, g, b);
+        v = modo === "L" ? lab[0] * 2.55 : modo === "a" ? lab[1] + 128 : lab[2] + 128;
+      }
+      v = Math.max(0, Math.min(255, Math.round(v))); vals[i] = v;
+      if (!rgb) rgb = [v, v, v];
+      out[4 * i] = rgb[0]; out[4 * i + 1] = rgb[1]; out[4 * i + 2] = rgb[2]; out[4 * i + 3] = 255;
+    }
+    pintar(cv, out, W, H);
+    const c = cv.getContext("2d"); c.strokeStyle = cssVar("--accent"); c.lineWidth = 1.5;
+    c.strokeRect(sel[0] - 4.5, sel[1] - 4.5, 9, 9); c.strokeStyle = "#fff"; c.lineWidth = 0.5; c.strokeRect(sel[0] - 5.5, sel[1] - 5.5, 11, 11);
+    // histograma
+    const log = $("log").checked, g2 = ch.getContext("2d"), hw = ch.width, hh = ch.height;
+    g2.clearRect(0, 0, hw, hh); g2.fillStyle = cssVar("--paper"); g2.fillRect(0, 0, hw, hh);
+    const hs = modo === "color" ? [[hr, "rgba(214,48,49,.75)"], [hg, "rgba(22,160,90,.75)"], [hb, "rgba(40,90,220,.75)"]] : (() => { const h1 = new Uint32Array(256); for (let i = 0; i < n; i++) h1[vals[i]]++; return [[h1, cssVar("--accent")]]; })();
+    const tr = x => log ? Math.log(1 + x) : x;
+    let mx = 1; for (const [h1] of hs) for (let i = 0; i < 256; i++) mx = Math.max(mx, tr(h1[i]));
+    g2.lineWidth = 2;
+    for (const [h1, col] of hs) {
+      g2.strokeStyle = col; g2.beginPath();
+      for (let i = 0; i < 256; i++) { const x = 8 + i * (hw - 16) / 255, y = hh - 18 - tr(h1[i]) / mx * (hh - 34); if (i === 0) g2.moveTo(x, y); else g2.lineTo(x, y); }
+      g2.stroke();
+    }
+    g2.fillStyle = cssVar("--muted"); g2.font = "11px sans-serif"; g2.fillText("0", 6, hh - 4); g2.fillText("128", hw / 2 - 10, hh - 4); g2.fillText("255", hw - 26, hh - 4);
+    // lectura
+    const j = sel[1] * W + sel[0], r = d[4 * j], g = d[4 * j + 1], b = d[4 * j + 2], hsv = rgbAHsv(r, g, b), lab = rgbALab(r, g, b);
+    let mn = 255, mxv = 0, su = 0; for (let i = 0; i < n; i++) { const v = vals[i]; if (v < mn) mn = v; if (v > mxv) mxv = v; su += v; }
+    const origen = est.camara ? "cámara en vivo" : est.modo === "video" ? "cuadro " + est.cuadro + " de " + CUADROS + " del video de muestra" : "la mesa fija";
+    aviso("Fuente: " + origen + (est.nota ? ". " + est.nota : "") + "<br>Píxel (" + sel[0] + ", " + sel[1] + "): R " + r + " · G " + g + " · B " + b + " · gris " + f(0.299 * r + 0.587 * g + 0.114 * b, 0) +
+      "<br>HSV: H " + f(hsv[0], 0) + "° · S " + f(hsv[1], 2) + " · V " + f(hsv[2], 2) + " · Lab: L* " + f(lab[0], 0) + " · a* " + f(lab[1], 0) + " · b* " + f(lab[2], 0) +
+      "<br>Canal mostrado: mínimo " + mn + ", máximo " + mxv + ", media " + f(su / n, 1));
+  }
+  const fte = crearFuente({ pref: "", mesaOp: () => ({}), procesar });
+  $("ver").addEventListener("change", () => fte.repintar());
+  $("log").addEventListener("change", () => fte.repintar());
+  cv.addEventListener("click", e => {
+    const r = cv.getBoundingClientRect();
+    sel = [Math.max(0, Math.min(W - 1, Math.floor((e.clientX - r.left) / r.width * W))), Math.max(0, Math.min(H - 1, Math.floor((e.clientY - r.top) / r.height * H)))];
+    fte.repintar();
+  });
+})();
+</script>
+<script>
+(function () {
+  const raiz = document.querySelector('[id="01-lab-2"]');
+  const $ = id => raiz.querySelector("#v12-" + id);
+    const ANCHO = 320, ALTO = 240;
+  // ---------- Azar con semilla (mulberry32, el mismo de los demás cursos) ----------
+  function azar(semilla) {
+    let a = semilla >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function normal(rnd) { // Box-Muller
+    const u = Math.max(rnd(), 1e-12), v = rnd();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+  }
+
+  // ---------- La mesa del curso ----------
+  const COLOR = {
+    plateada: [196, 198, 204], dorada: [212, 172, 82],
+    roja: [196, 48, 52], azul: [44, 88, 196], verde: [40, 140, 70],
+    taza: [232, 232, 226], cafe: [78, 50, 34],
+  };
+  // Escena fija (caps. 1, 2, 7 y 8). r en px (= mm). M4 y M5 se tocan: el umbral las une en una sola mancha.
+  const ESCENA = [
+    { id: "M1", tipo: "moneda", color: "plateada", x: 60, y: 55, r: 13 },
+    { id: "M2", tipo: "moneda", color: "dorada", x: 112, y: 48, r: 12 },
+    { id: "M3", tipo: "moneda", color: "plateada", x: 78, y: 112, r: 13 },
+    { id: "M4", tipo: "moneda", color: "plateada", x: 150, y: 178, r: 12 },
+    { id: "M5", tipo: "moneda", color: "dorada", x: 173, y: 182, r: 13 },
+    { id: "M6", tipo: "moneda", color: "plateada", x: 262, y: 200, r: 12 },
+    { id: "roja", tipo: "ficha", color: "roja", x: 245, y: 42, r: 10 },
+    { id: "azul", tipo: "ficha", color: "azul", x: 290, y: 118, r: 10 },
+    { id: "verde", tipo: "ficha", color: "verde", x: 36, y: 196, r: 10 },
+    { id: "taza", tipo: "taza", color: "taza", x: 196, y: 92, r: 36, rIn: 27 },
+  ];
+  // Video de muestra (caps. 9 a 11): 10 s a 15 cuadros/s = 150 cuadros; las monedas y la taza quedan quietas,
+  // las tres fichas se deslizan en línea recta. Línea de conteo vertical en x = 160.
+  const FPS = 15, CUADROS = 150, LINEA_X = 160;
+  const TRAYECTOS = {
+    roja: { x0: -15, y0: 140, x1: 335, y1: 140, t0: 1.0, t1: 8.0 },   // izquierda -> derecha
+    azul: { x0: 335, y0: 152, x1: -15, y1: 152, t0: 1.5, t1: 8.5 },   // derecha -> izquierda
+    verde: { x0: -15, y0: 228, x1: 335, y1: 228, t0: 0.5, t1: 7.0 },  // izquierda -> derecha
+  };
+  function objetosEn(t) { // t en segundos; t = null da la escena fija
+    if (t == null) return ESCENA.map(o => Object.assign({}, o));
+    const out = [];
+    for (const o of ESCENA) {
+      const tr = TRAYECTOS[o.id];
+      if (!tr) { out.push(Object.assign({}, o)); continue; }
+      const u = Math.min(1, Math.max(0, (t - tr.t0) / (tr.t1 - tr.t0)));
+      out.push(Object.assign({}, o, { x: tr.x0 + (tr.x1 - tr.x0) * u, y: tr.y0 + (tr.y1 - tr.y0) * u }));
+    }
+    return out;
+  }
+  // mesa({t, cuadro, luz, fondo, ruido, semilla}) -> {ancho, alto, datos (RGBA), objetos}
+  // fondo: "pano" (paño oscuro, por omisión) o "madera" (clara, con vetas). luz multiplica todo (1 = normal).
+  function mesa(op) {
+    op = op || {};
+    const cuadro = op.cuadro != null ? op.cuadro : null;
+    const t = cuadro != null ? cuadro / FPS : (op.t != null ? op.t : null);
+    const luz = op.luz != null ? op.luz : 1, fondo = op.fondo || "pano";
+    const sigma = op.ruido != null ? op.ruido : 4;
+    const rnd = azar(op.semilla != null ? op.semilla : (cuadro != null ? 1000 + cuadro : 42));
+    const objs = objetosEn(t);
+    const datos = new Uint8ClampedArray(ANCHO * ALTO * 4);
+    for (let y = 0; y < ALTO; y++) for (let x = 0; x < ANCHO; x++) {
+      const px = x + 0.5, py = y + 0.5;
+      const dc = Math.hypot(px - 160, py - 120) / 200;
+      let c;
+      if (fondo === "madera") {
+        const veta = 10 * Math.sin(py * 0.23 + 3 * Math.sin(px * 0.021)) + 6 * Math.sin(py * 0.071);
+        const k = 1 - 0.18 * dc * dc;
+        c = [(186 + veta) * k, (146 + veta * 0.8) * k, (102 + veta * 0.5) * k];
+      } else {
+        const k = 1 + 0.25 * (1 - dc * dc);
+        c = [38 * k, 46 * k, 58 * k];
+      }
+      for (const o of objs) {
+        const d = Math.hypot(px - o.x, py - o.y);
+        const cob = Math.min(1, Math.max(0, o.r - d + 0.5));
+        if (cob <= 0) continue;
+        let col = COLOR[o.color];
+        if (o.tipo === "taza") {
+          const cin = Math.min(1, Math.max(0, o.rIn - d + 0.5));
+          col = col.map((v, i) => v * (1 - cin) + COLOR.cafe[i] * cin);
+        }
+        const sh = 1 - 0.15 * (d / o.r) * (d / o.r);
+        for (let i = 0; i < 3; i++) c[i] = c[i] * (1 - cob) + col[i] * sh * cob;
+      }
+      const j = 4 * (y * ANCHO + x);
+      for (let i = 0; i < 3; i++) datos[j + i] = Math.round(c[i] * luz + sigma * normal(rnd));
+      datos[j + 3] = 255;
+    }
+    return { ancho: ANCHO, alto: ALTO, datos, objetos: objs };
+  }
+
+  // ---------- Color e histogramas ----------
+  function gris(img) {
+    const n = img.ancho * img.alto, g = new Float32Array(n), d = img.datos;
+    for (let i = 0; i < n; i++) g[i] = 0.299 * d[4 * i] + 0.587 * d[4 * i + 1] + 0.114 * d[4 * i + 2];
+    return g;
+  }
+  function aRGBA(g, w, h) { // gris (o binaria 0/1 si max <= 1) -> RGBA para putImageData
+    let mx = 0; for (let i = 0; i < g.length; i++) if (g[i] > mx) mx = g[i];
+    const esc = mx <= 1 ? 255 : 1, out = new Uint8ClampedArray(w * h * 4);
+    for (let i = 0; i < w * h; i++) { const v = g[i] * esc; out[4 * i] = out[4 * i + 1] = out[4 * i + 2] = v; out[4 * i + 3] = 255; }
+    return out;
+  }
+  function rgbAHsv(r, g, b) { // H en grados 0..360, S y V en 0..1 (como el modelo, no la escala 0..179 de OpenCV)
+    r /= 255; g /= 255; b /= 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+    let h = 0;
+    if (d > 0) h = mx === r ? 60 * (((g - b) / d) % 6) : mx === g ? 60 * ((b - r) / d + 2) : 60 * ((r - g) / d + 4);
+    if (h < 0) h += 360;
+    return [h, mx === 0 ? 0 : d / mx, mx];
+  }
+  function histograma(g) { const h = new Uint32Array(256); for (let i = 0; i < g.length; i++) h[Math.min(255, Math.max(0, Math.round(g[i])))]++; return h; }
+  function ecualizar(g) { // ecualización clásica con la función de distribución acumulada
+    const h = histograma(g), n = g.length, cdf = new Float64Array(256);
+    let s = 0; for (let i = 0; i < 256; i++) { s += h[i]; cdf[i] = s; }
+    let c0 = 0; for (let i = 0; i < 256; i++) if (cdf[i] > 0) { c0 = cdf[i]; break; }
+    const out = new Float32Array(n);
+    for (let i = 0; i < n; i++) out[i] = Math.round((cdf[Math.min(255, Math.max(0, Math.round(g[i])))] - c0) / (n - c0) * 255);
+    return out;
+  }
+  function otsu(h) { // devuelve el umbral T: primer plano = gris > T (como cv2.threshold con THRESH_OTSU)
+    let n = 0, suma = 0; for (let i = 0; i < 256; i++) { n += h[i]; suma += i * h[i]; }
+    let w0 = 0, s0 = 0, mejor = -1, T = 0;
+    for (let t = 0; t < 256; t++) {
+      w0 += h[t]; s0 += t * h[t];
+      const w1 = n - w0; if (w0 === 0 || w1 === 0) continue;
+      const m0 = s0 / w0, m1 = (suma - s0) / w1, v = w0 * w1 * (m0 - m1) * (m0 - m1);
+      if (v > mejor) { mejor = v; T = t; }
+    }
+    return T;
+  }
+  function umbral(g, T) { const b = new Uint8Array(g.length); for (let i = 0; i < g.length; i++) b[i] = g[i] > T ? 1 : 0; return b; }
+
+    // ---------- Utilidades de los laboratorios ----------
+  const cssVar = n => getComputedStyle(raiz).getPropertyValue(n).trim() || "#888";
+  function f(x, d) { // coma decimal, punto de miles, signo menos tipográfico
+    if (d === undefined) d = 2;
+    const s = Math.abs(x).toFixed(d).split(".");
+    s[0] = s[0].replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+    return (x < 0 && Number(Math.abs(x).toFixed(d)) !== 0 ? "−" : "") + s.join(",");
+  }
+  function pintar(canvas, datos, w, h) { canvas.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(datos), w, h), 0, 0); }
+  function aviso(t) { $("out").innerHTML = "<span>" + t + "</span>"; }
+  // Mapa de grises (0..255 o binaria 0/1) a RGBA con un color opcional para los 1 de una máscara.
+  function mascaraRGBA(b, w, h, color) {
+    const o = new Uint8ClampedArray(w * h * 4), c = color || [255, 255, 255];
+    for (let i = 0; i < w * h; i++) { const v = b[i] ? 1 : 0; o[4 * i] = v * c[0]; o[4 * i + 1] = v * c[1]; o[4 * i + 2] = v * c[2]; o[4 * i + 3] = 255; }
+    return o;
+  }
+  function colorRGB(css) { // "#rrggbb" o "rgb(r, g, b)" -> [r, g, b]
+    let m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(css);
+    if (m) return [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)];
+    m = /(\d+)[ ,]+(\d+)[ ,]+(\d+)/.exec(css);
+    return m ? [+m[1], +m[2], +m[3]] : [128, 128, 128];
+  }
+  // La fuente de cuadros del curso: la mesa fija, el video de muestra o la cámara del lector (solo al pulsar el botón).
+  // Ninguna imagen sale del equipo: no hay fetch ni envíos. Devuelve {cambioImagen, repintar, estado}.
+  function crearFuente(o) {
+    const pref = o.pref, sel = $(pref + "modo"), bCam = $(pref + "cam"), bPausa = $(pref + "pausa");
+    const oculto = document.createElement("canvas"); oculto.width = ANCHO; oculto.height = ALTO;
+    const fte = fuente(oculto);
+    let enCamara = false, pausa = false, kv = 0, ultimo = null, sucio = true, tUlt = 0, visible = true, nota = "";
+    if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) pausa = true;
+    function etPausa() { bPausa.textContent = pausa ? "Reanudar" : "Pausa"; bPausa.setAttribute("aria-pressed", pausa ? "true" : "false"); }
+    function obtener() {
+      if (enCamara) return { img: fte.cuadro(), camara: true, cuadro: null };
+      if (o.extra && o.extra[sel.value]) return { img: o.extra[sel.value](), camara: false, cuadro: null };
+      if (sel.value === "video") return { img: mesa(Object.assign({}, o.mesaOp(), { cuadro: kv })), camara: false, cuadro: kv };
+      return { img: mesa(o.mesaOp()), camara: false, cuadro: null };
+    }
+    const estado = () => ({ camara: enCamara, modo: enCamara ? "camara" : sel.value, cuadro: ultimo ? ultimo.cuadro : null, nota });
+    function animada() { return enCamara || sel.value === "video"; }
+    function bucle(t) {
+      requestAnimationFrame(bucle);
+      if (document.hidden || !visible) return;
+      if (t - tUlt < 1000 / (o.fps || 15)) return;
+      if (animada() && !pausa) { if (!enCamara && ultimo) kv = (kv + 1) % CUADROS; ultimo = null; sucio = true; }
+      if (sucio) { if (!ultimo) ultimo = obtener(); sucio = false; tUlt = t; o.procesar(ultimo, estado()); }
+    }
+    if (window.IntersectionObserver) new IntersectionObserver(es => { visible = es[0].isIntersecting; }).observe(raiz);
+    sel.addEventListener("change", () => { nota = ""; ultimo = null; sucio = true; bPausa.disabled = !animada(); });
+    bPausa.addEventListener("click", () => { pausa = !pausa; etPausa(); });
+    bCam.addEventListener("click", () => {
+      if (enCamara) { fte.detener(); enCamara = false; bCam.textContent = "Usar mi cámara"; nota = "Cámara detenida: vuelve la fuente de muestra."; ultimo = null; sucio = true; bPausa.disabled = !animada(); return; }
+      if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) { nota = "Este lector no ofrece cámara al navegador: sigue la fuente de muestra."; ultimo = null; sucio = true; return; }
+      bCam.disabled = true;
+      fte.usarCamara().then(() => { enCamara = true; bCam.textContent = "Detener la cámara"; nota = "Cámara en vivo: ningún cuadro sale de tu equipo."; bPausa.disabled = false; })
+        .catch(e => { nota = "No se pudo abrir la cámara (" + ((e && e.name) || "error") + "): sigue la fuente de muestra."; })
+        .then(() => { bCam.disabled = false; ultimo = null; sucio = true; });
+    });
+    window.addEventListener("pagehide", () => fte.detener());
+    etPausa(); bPausa.disabled = !animada();
+    setTimeout(() => requestAnimationFrame(bucle), 0);
+    return { cambioImagen() { ultimo = null; sucio = true; }, repintar() { sucio = true; }, estado };
+  }
+
+  const W = ANCHO, H = ALTO, N = W * H;
+  function lut(op, h, gam) {
+    const t = new Float32Array(256);
+    if (op === "eq") {
+      let s = 0, c0 = 0; const cdf = new Float64Array(256);
+      for (let i = 0; i < 256; i++) { s += h[i]; cdf[i] = s; }
+      for (let i = 0; i < 256; i++) if (cdf[i] > 0) { c0 = cdf[i]; break; }
+      for (let i = 0; i < 256; i++) t[i] = Math.max(0, Math.round((cdf[i] - c0) / (N - c0) * 255));
+    } else if (op === "est") {
+      let mn = 0, mx = 255; while (mn < 255 && !h[mn]) mn++; while (mx > 0 && !h[mx]) mx--;
+      for (let i = 0; i < 256; i++) t[i] = mx > mn ? Math.max(0, Math.min(255, Math.round((i - mn) / (mx - mn) * 255))) : i;
+    } else for (let i = 0; i < 256; i++) t[i] = Math.round(255 * Math.pow(i / 255, gam));
+    return t;
+  }
+  function estad(g, lim) { // g: gris; parche de fondo 24 x 24 en (4, 4)
+    let mn = 255, mx = 0, s = 0; for (let i = 0; i < N; i++) { if (g[i] < mn) mn = g[i]; if (g[i] > mx) mx = g[i]; s += g[i]; }
+    let ps = 0, pq = 0, k = 0; for (let y = 4; y < 28; y++) for (let x = 4; x < 28; x++) { const v = g[y * W + x]; ps += v; pq += v * v; k++; }
+    const pm = ps / k, hh = histograma(g); let niv = 0; for (let i = 0; i < 256; i++) if (hh[i]) niv++;
+    return { mn: Math.round(mn), mx: Math.round(mx), media: s / N, desv: Math.sqrt(Math.max(0, pq / k - pm * pm)), niv, T: otsu(hh) };
+  }
+  function dibujarHist(canvas, h, t) {
+    const c = canvas.getContext("2d"), w = canvas.width, hh = canvas.height;
+    c.fillStyle = cssVar("--paper"); c.fillRect(0, 0, w, hh);
+    let mx = 1; for (let i = 0; i < 256; i++) mx = Math.max(mx, h[i]);
+    const X = i => 10 + i * (w - 20) / 255, Y = v => hh - 20 - v * (hh - 34);
+    c.strokeStyle = cssVar("--accent"); c.lineWidth = 2; c.beginPath();
+    for (let i = 0; i < 256; i++) { const y = Y(Math.sqrt(h[i] / mx)); if (i === 0) c.moveTo(X(i), y); else c.lineTo(X(i), y); }
+    c.stroke();
+    if (t) { c.strokeStyle = cssVar("--warm"); c.lineWidth = 2; c.setLineDash([5, 3]); c.beginPath(); for (let i = 0; i < 256; i++) { const y = Y(t[i] / 255); if (i === 0) c.moveTo(X(i), y); else c.lineTo(X(i), y); } c.stroke(); c.setLineDash([]); }
+    c.fillStyle = cssVar("--muted"); c.font = "11px sans-serif"; c.fillText("0", 8, hh - 5); c.fillText("128", w / 2 - 10, hh - 5); c.fillText("255", w - 28, hh - 5);
+    c.fillText("alto = raíz de la cuenta (para que se vea el fondo)", 10, 12);
+  }
+  function dibujar() {
+    const luz = +$("luz").value, rui = +$("rui").value, gam = +$("gam").value, op = $("op").value;
+    $("luz-o").textContent = f(luz, 2); $("rui-o").textContent = String(rui); $("gam-o").textContent = f(gam, 2);
+    const img = mesa({ luz, ruido: rui }), g = gris(img), h = histograma(g), t = lut(op, h, gam);
+    const g2 = new Float32Array(N); for (let i = 0; i < N; i++) g2[i] = t[Math.max(0, Math.min(255, Math.round(g[i])))];
+    pintar($("a"), aRGBA(g, W, H), W, H); pintar($("d"), aRGBA(g2, W, H), W, H);
+    dibujarHist($("ha"), h, t); dibujarHist($("hd"), histograma(g2), null);
+    const a = estad(g), d = estad(g2);
+    const nombre = op === "eq" ? "Ecualización" : op === "est" ? "Estiramiento" : "Gamma " + f(gam, 2);
+    aviso(nombre + " con luz " + f(luz, 2) + " y ruido σ = " + f(rui, 0) + "." +
+      "<br>Antes: gris de " + a.mn + " a " + a.mx + ", media " + f(a.media, 1) + ", " + a.niv + " niveles distintos usados, umbral de Otsu " + a.T + "." +
+      "<br>Después: gris de " + d.mn + " a " + d.mx + ", media " + f(d.media, 1) + ", " + d.niv + " niveles distintos usados, umbral de Otsu " + d.T + "." +
+      "<br>Desviación del parche de fondo: " + f(a.desv, 1) + " antes y " + f(d.desv, 1) + " después" + (a.desv > 0.05 ? " (el ruido se multiplica por " + f(d.desv / a.desv, 1) + ")." : "."));
+  }
+  ["luz", "rui", "gam"].forEach(k => $(k).addEventListener("input", dibujar));
+  $("op").addEventListener("change", dibujar);
+  $("oscura").addEventListener("click", () => { $("luz").value = 0.4; dibujar(); });
+  $("clara").addEventListener("click", () => { $("luz").value = 1.5; dibujar(); });
+  $("normal").addEventListener("click", () => { $("luz").value = 1; dibujar(); });
+  setTimeout(dibujar, 0);
+})();
+</script>
+</body>
+</html>
